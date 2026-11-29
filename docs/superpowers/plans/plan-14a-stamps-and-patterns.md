@@ -4,7 +4,7 @@ Rectangular selection in both families: capture a map area, preview and place ex
 
 ## Status
 
-Open. Not started; needs a spec first.
+Open. Spec written (user rulings recorded): [2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md](../specs/2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md). Open questions 5-8 are settled there (S8, S17, S18, B1-B11). Next: user approves the spec, then the step plan and execution.
 
 ## Depends on
 
