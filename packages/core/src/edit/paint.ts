@@ -32,12 +32,15 @@ function pickMerge<B extends object>(keys: readonly (keyof B)[], existing: B | u
  * Builds one output block with the block's OWN keys: a copy of `existing`,
  * each of whose keys is overwritten by the cell's value when the cell has a
  * non-null one. A cell key the block lacks is ignored, never added. One
- * spread and a loop over the (at most three) cell keys: no per-cell key list.
+ * spread and a loop over the block's keys: no per-cell key list.
  */
 function overlayOwn<B extends object>(existing: B, cell: Partial<B>): B {
   const out = { ...existing };
-  for (const key in cell) {
-    if (!(key in existing)) continue;
+  // Walk the BLOCK's keys and read the cell's value directly: a cell key the
+  // block lacks (or one only inherited, like `__proto__` from a parsed JSON
+  // stamp) can never be added, and a getter-backed cell value still reads.
+  for (const key in existing) {
+    if (!Object.prototype.hasOwnProperty.call(existing, key)) continue;
     const value = cell[key];
     if (value != null) (out as Record<string, unknown>)[key] = value;
   }
@@ -70,11 +73,20 @@ function overlayOwn<B extends object>(existing: B, cell: Partial<B>): B {
  * holding onto the original `blocks` reference (e.g. EditSession.blocks
  * before a command applies) never sees it change out from under it.
  */
-export function paintCells<B extends { metatileId: number }, K extends keyof B = keyof B>(
+export function paintCells<B extends { metatileId: number }>(
   blocks: B[], gridWidth: number, gridHeight: number,
   targets: { x: number; y: number }[], stamp: Stamp<Partial<NoInfer<B>>>, originX: number, originY: number,
-  keys?: readonly K[],
-): Pick<B, K>[] {
+): B[];
+export function paintCells<B extends { metatileId: number }, K extends keyof B>(
+  blocks: B[], gridWidth: number, gridHeight: number,
+  targets: { x: number; y: number }[], stamp: Stamp<Partial<NoInfer<B>>>, originX: number, originY: number,
+  keys: readonly K[],
+): Pick<B, K>[];
+export function paintCells<B extends { metatileId: number }>(
+  blocks: B[], gridWidth: number, gridHeight: number,
+  targets: { x: number; y: number }[], stamp: Stamp<Partial<NoInfer<B>>>, originX: number, originY: number,
+  keys?: readonly (keyof B)[],
+): B[] {
   const out: B[] = blocks.map((b) => keys ? pickMerge<B>(keys, b) : { ...b });
   for (const t of targets) {
     if (t.x < 0 || t.y < 0 || t.x >= gridWidth || t.y >= gridHeight) continue;
@@ -105,10 +117,18 @@ export function paintCells<B extends { metatileId: number }, K extends keyof B =
  * every output block to exactly that list. An out-of-grid start returns an
  * equal fresh array, and the input is never mutated.
  */
-export function floodFill<B extends { metatileId: number }, K extends keyof B = keyof B>(
+export function floodFill<B extends { metatileId: number }>(
   blocks: B[], gridWidth: number, gridHeight: number, x: number, y: number,
-  replacement: Partial<NoInfer<B>>, keys?: readonly K[],
-): Pick<B, K>[] {
+  replacement: Partial<NoInfer<B>>,
+): B[];
+export function floodFill<B extends { metatileId: number }, K extends keyof B>(
+  blocks: B[], gridWidth: number, gridHeight: number, x: number, y: number,
+  replacement: Partial<NoInfer<B>>, keys: readonly K[],
+): Pick<B, K>[];
+export function floodFill<B extends { metatileId: number }>(
+  blocks: B[], gridWidth: number, gridHeight: number, x: number, y: number,
+  replacement: Partial<NoInfer<B>>, keys?: readonly (keyof B)[],
+): B[] {
   const copyAll = (): B[] => blocks.map((b) => keys ? pickMerge<B>(keys, b) : { ...b });
   const start = readBlock(blocks, gridWidth, gridHeight, x, y);
   if (!start) return copyAll();

@@ -233,3 +233,19 @@ describe("generic key list (`keys`) edge cases", () => {
     expect(out).toEqual([{ metatileId: 8 }, { metatileId: 8, collision: 3 }]);
   });
 });
+
+describe("overlay of own keys only", () => {
+  it("a JSON stamp with a __proto__ key never changes a block's prototype or adds keys", () => {
+    const blocks = gbaGrid(1, 1, 1);
+    const cell = JSON.parse('{"metatileId":9,"__proto__":{"collision":3}}');
+    const out = paintCells(blocks, 1, 1, [{ x: 0, y: 0 }], { width: 1, height: 1, cells: [cell] }, 0, 0);
+    expect(Object.getPrototypeOf(out[0])).toBe(Object.prototype);
+    expect(out[0]).toEqual({ metatileId: 9, collision: 0, elevation: 0 });
+  });
+
+  it("a getter-backed stamp value still paints", () => {
+    class Cell { get metatileId() { return 9; } }
+    const out = paintCells(gbaGrid(1, 1, 1), 1, 1, [{ x: 0, y: 0 }], { width: 1, height: 1, cells: [new Cell()] }, 0, 0);
+    expect(out[0]!.metatileId).toBe(9);
+  });
+});
