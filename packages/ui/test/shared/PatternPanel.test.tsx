@@ -240,7 +240,7 @@ describe("PatternPanel save as pattern (S5, S10, S18)", () => {
     const view = family === "gba"
       ? render(<PatternPanel family="gba" library={lib} brush={gbaBrush} onLoad={onLoad} tilesetFiles={[P1, S1]} split={SPLIT} {...over} />)
       : render(<PatternPanel family="gbc" library={lib} brush={gbcBrush} onLoad={onLoad} tilesetFiles={["data/tilesets/johto_metatiles.bin"]} {...over} />);
-    await waitFor(() => expect(lib.list).toHaveBeenCalled());
+    await waitFor(() => expect((screen.getByRole("button", { name: /save as pattern/i }) as HTMLButtonElement).disabled).toBe(false)); // the first list has loaded
     fireEvent.click(screen.getByRole("button", { name: /save as pattern/i }));
     return { ...view, input: screen.getByRole("textbox", { name: /pattern name/i }) as HTMLInputElement };
   };
@@ -312,6 +312,7 @@ describe("PatternPanel save as pattern (S5, S10, S18)", () => {
 
   it("with no brush, Save as pattern is disabled and says to pick or capture one", async () => {
     mountGba(fakeLibrary([]), { brush: null });
+    await screen.findByText(/no saved patterns/i);
     const button = screen.getByRole("button", { name: /save as pattern/i }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(screen.getByText(/pick or capture/i)).toBeTruthy();
@@ -319,6 +320,7 @@ describe("PatternPanel save as pattern (S5, S10, S18)", () => {
 
   it("GBA: a brush picked from the palette (no collision/elevation) cannot be saved; it says to capture with the Dropper", async () => {
     mountGba(fakeLibrary([]), { brush: { width: 1, height: 1, cells: [{ metatileId: 3 }] } });
+    await screen.findByText(/no saved patterns/i);
     expect((screen.getByRole("button", { name: /save as pattern/i }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/dropper/i)).toBeTruthy();
   });
@@ -360,7 +362,7 @@ describe("PatternPanel review fixes (Plan 14A 14A-6)", () => {
   it("Save re-checks the brush when committing: a palette brush picked while the field is open is not sent", async () => {
     const lib = fakeLibrary([]);
     const view = mountGba(lib);
-    await waitFor(() => expect(lib.list).toHaveBeenCalled());
+    await waitFor(() => expect((screen.getByRole("button", { name: /save as pattern/i }) as HTMLButtonElement).disabled).toBe(false)); // the first list has loaded
     fireEvent.click(screen.getByRole("button", { name: /save as pattern/i }));
     const input = screen.getByRole("textbox", { name: /pattern name/i });
     view.rerender(<PatternPanel family="gba" library={lib} brush={{ width: 1, height: 1, cells: [{ metatileId: 3 }] }} onLoad={vi.fn()} tilesetFiles={[P1, S1]} split={SPLIT} />);
@@ -383,6 +385,37 @@ describe("PatternPanel review fixes (Plan 14A 14A-6)", () => {
     expect(screen.queryByRole("button", { name: /confirm delete/i })).toBeNull();
     expect(outer).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(row);
+  });
+
+  it("Escape with the confirmation open reaches a window CAPTURE listener (stopPropagation cannot hide it) from inside a data-escape-local element, so the in-context exit skips it (14A-9 finding 1)", async () => {
+    // The world overlay's exit listener (`useWorldContext`) is a window capture listener: it runs before React's bubble
+    // handlers, so the panel's `stopPropagation` never reaches it. What it can see is the DOM as the key press found it.
+    const seen: { local: boolean; target: EventTarget | null }[] = [];
+    const capture = (e: KeyboardEvent) => {
+      if (e.key === "Escape") seen.push({ local: e.target instanceof Element && e.target.closest('[data-escape-local="true"]') !== null, target: e.target });
+    };
+    mountGba(fakeLibrary([gba("a", "House")]));
+    const row = await findRow(/House/);
+    window.addEventListener("keydown", capture, true);
+    try {
+      fireEvent.keyDown(row, { key: "Escape" });
+      expect(seen).toEqual([{ local: false, target: row }]); // no confirmation open: Escape is the overlay's
+      seen.length = 0;
+      fireEvent.keyDown(row, { key: "Delete" });
+      fireEvent.keyDown(row, { key: "Escape" });
+      expect(seen).toEqual([{ local: true, target: row }]); // the confirmation was open when the key press arrived
+      expect(screen.queryByRole("button", { name: /confirm delete/i })).toBeNull();
+      seen.length = 0;
+      fireEvent.keyDown(row, { key: "Escape" });
+      expect(seen).toEqual([{ local: false, target: row }]); // closed again: back to the overlay
+      // The Confirm delete button inside the open row is local too.
+      fireEvent.keyDown(row, { key: "Delete" });
+      seen.length = 0;
+      fireEvent.keyDown(screen.getByRole("button", { name: /confirm delete/i }), { key: "Escape" });
+      expect(seen.map((x) => x.local)).toEqual([true]);
+    } finally {
+      window.removeEventListener("keydown", capture, true);
+    }
   });
 
   it("deleting a row moves focus to the next row, or the Save button when none is left", async () => {
@@ -434,5 +467,50 @@ describe("PatternPanel review fixes (Plan 14A 14A-6)", () => {
     await findRow(/House/);
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(screen.queryByRole("option")).toBeNull();
+  });
+});
+
+describe("PatternPanel Save while the first list is loading (14A-9 finding 2)", () => {
+  const slowLibrary = (list: SavedPattern[]) => {
+    const lib = fakeLibrary(list);
+    let deliver: (items: SavedPattern[]) => void = () => {};
+    lib.list.mockReturnValue(new Promise<SavedPattern[]>((resolve) => { deliver = resolve; }));
+    return { lib, deliver: (items: SavedPattern[] = list) => deliver(items) };
+  };
+  const saveButton = () => screen.getByRole("button", { name: /save as pattern/i }) as HTMLButtonElement;
+
+  it("keeps Save disabled, with the reason, until the first list has arrived", async () => {
+    const { lib, deliver } = slowLibrary([gba("a", "House")]);
+    mountGba(lib);
+    expect(saveButton().disabled).toBe(true);
+    expect(screen.getByText(/still loading/i)).toBeTruthy();
+    deliver();
+    await findRow(/House/);
+    expect(saveButton().disabled).toBe(false);
+    expect(screen.queryByText(/still loading/i)).toBeNull();
+  });
+
+  it("a pattern saved after the slow first list lands is in the list together with the loaded ones", async () => {
+    const { lib, deliver } = slowLibrary([gba("a", "House")]);
+    mountGba(lib);
+    fireEvent.click(saveButton()); // disabled: no form, no request
+    expect(screen.queryByRole("textbox", { name: /pattern name/i })).toBeNull();
+    deliver();
+    await findRow(/House/);
+    fireEvent.click(saveButton());
+    const input = screen.getByRole("textbox", { name: /pattern name/i });
+    fireEvent.change(input, { target: { value: "Pond" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows().map((row) => row.textContent).join("|")).toMatch(/House.*Pond/);
+    expect(lib.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed first list does not block Save for good", async () => {
+    const lib = fakeLibrary();
+    lib.list.mockRejectedValue(new Error("down"));
+    mountGba(lib);
+    await screen.findByText(/down/);
+    expect(saveButton().disabled).toBe(false);
   });
 });

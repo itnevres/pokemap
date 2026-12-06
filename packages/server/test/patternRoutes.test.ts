@@ -328,6 +328,11 @@ describe("patternRoutes refuse a bad library file on every route (Review Focus 3
     ["a top-level array", "[]"],
     ["patterns not an array", JSON.stringify({ version: 1, patterns: {} })],
     ["a pattern with ragged rows", JSON.stringify({ version: 1, patterns: [{ ...goodGba, width: 2 }] })],
+    ["two patterns with the same id", JSON.stringify({ version: 1, patterns: [goodGba, { ...goodGba, name: "Other" }] })],
+    ["two patterns with the same name", JSON.stringify({ version: 1, patterns: [goodGba, { ...goodGba, id: "p2" }] })],
+    ["a name that is not trimmed", JSON.stringify({ version: 1, patterns: [{ ...goodGba, name: " House" }] })],
+    ["a name longer than 64 characters", JSON.stringify({ version: 1, patterns: [{ ...goodGba, name: "x".repeat(65) }] })],
+    ["an empty name", JSON.stringify({ version: 1, patterns: [{ ...goodGba, name: "" }] })],
     ["a GBC pattern whose cell has collision", JSON.stringify({ version: 1, patterns: [{ ...goodGba, family: "gbc", split: undefined, cells: [[{ metatileId: 1, collision: 0 }]] }] })],
   ];
 
