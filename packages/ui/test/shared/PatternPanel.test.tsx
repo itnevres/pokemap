@@ -1,0 +1,336 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import type { SavedPattern } from "@pokemap/core/world/patterns";
+import { PatternPanel } from "../../src/shared/PatternPanel.js";
+import type { PatternLibrary } from "../../src/shared/patternApi.js";
+
+const P1 = "data/tilesets/primary/general/metatiles.bin";
+const S1 = "data/tilesets/secondary/petalburg/metatiles.bin";
+const S2 = "data/tilesets/secondary/rustboro/metatiles.bin";
+const SPLIT = { metatiles: 512, palettes: 6, version: "emerald" };
+
+const gba = (id: string, name: string, secondary = S1, split: unknown = SPLIT): SavedPattern => ({
+  id, name, family: "gba", width: 2, height: 1, tilesetFiles: [P1, secondary], split, createdAt: 1,
+  cells: [[{ metatileId: 1, collision: 0, elevation: 3 }, { metatileId: 2, collision: 1, elevation: 3 }]],
+});
+const gbc = (id: string, name: string, file = "data/tilesets/johto_metatiles.bin"): SavedPattern => ({
+  id, name, family: "gbc", width: 1, height: 2, tilesetFiles: [file], createdAt: 1,
+  cells: [[{ metatileId: 5 }], [{ metatileId: 6 }]],
+});
+
+const fakeLibrary = (list: SavedPattern[] = []): PatternLibrary & { [K in keyof PatternLibrary]: ReturnType<typeof vi.fn> } => ({
+  list: vi.fn(async () => list),
+  create: vi.fn(async (p) => ({ ...p, id: "new", createdAt: 2 }) as SavedPattern),
+  rename: vi.fn(async (id: string, name: string) => ({ ...list.find((x) => x.id === id)!, name })),
+  remove: vi.fn(async () => {}),
+}) as never;
+
+const gbaBrush = { width: 2, height: 1, cells: [{ metatileId: 1, collision: 0, elevation: 3 }, { metatileId: 2, collision: 1, elevation: 3 }] };
+const gbcBrush = { width: 1, height: 2, cells: [{ metatileId: 5 }, { metatileId: 6 }] };
+
+const rows = () => screen.getAllByRole("option");
+const mountGba = (lib: PatternLibrary, over: Partial<Parameters<typeof PatternPanel>[0]> = {}) => {
+  const onLoad = vi.fn();
+  const view = render(<PatternPanel family="gba" library={lib} brush={gbaBrush} onLoad={onLoad} tilesetFiles={[P1, S1]} split={SPLIT} {...over} />);
+  return { onLoad, ...view };
+};
+
+beforeEach(() => vi.restoreAllMocks());
+
+describe("PatternPanel list (Plan 14A 14A-6, S2, B8)", () => {
+  it("loads the library once on mount and shows each pattern's name and size", async () => {
+    const lib = fakeLibrary([gba("a", "House"), gba("b", "Pond")]);
+    mountGba(lib);
+    await screen.findByRole("option", { name: /House/ });
+    expect(lib.list).toHaveBeenCalledTimes(1);
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]!.textContent).toContain("2x1");
+  });
+
+  it("an empty library says so", async () => {
+    mountGba(fakeLibrary([]));
+    expect(await screen.findByText(/no saved patterns/i)).toBeTruthy();
+  });
+
+  it("a failed list shows the server's message in an alert", async () => {
+    const lib = fakeLibrary();
+    lib.list.mockRejectedValue(new Error("pokemap/patterns.json is not a valid pattern library"));
+    mountGba(lib);
+    expect((await screen.findByRole("alert")).textContent).toContain("not a valid pattern library");
+  });
+
+  it("an incompatible row is aria-disabled and shows its reason; a compatible one has none", async () => {
+    const lib = fakeLibrary([gba("a", "House"), gba("b", "Rustboro house", S2)]);
+    mountGba(lib);
+    await screen.findByRole("option", { name: /House/ });
+    const [ok, bad] = rows();
+    expect(ok!.getAttribute("aria-disabled")).not.toBe("true");
+    expect(bad!.getAttribute("aria-disabled")).toBe("true");
+    expect(bad!.textContent).toMatch(/secondary tileset differs/i);
+    expect(ok!.textContent).not.toMatch(/differs/i);
+  });
+
+  it("a different GBA split is incompatible with a reason", async () => {
+    mountGba(fakeLibrary([gba("a", "House")]), { split: { ...SPLIT, metatiles: 640 } });
+    const row = await screen.findByRole("option", { name: /House/ });
+    expect(row.getAttribute("aria-disabled")).toBe("true");
+    expect(row.textContent).toMatch(/split/i);
+  });
+
+  it("unknown open tileset files disable every row with a reason", async () => {
+    mountGba(fakeLibrary([gba("a", "House")]), { tilesetFiles: undefined });
+    const row = await screen.findByRole("option", { name: /House/ });
+    expect(row.getAttribute("aria-disabled")).toBe("true");
+    expect(row.textContent).toMatch(/tileset/i);
+  });
+
+  it("Enter on a compatible row loads the pattern into the brush (GBA keeps collision and elevation)", async () => {
+    const { onLoad } = mountGba(fakeLibrary([gba("a", "House")]));
+    const row = await screen.findByRole("option", { name: /House/ });
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    expect(onLoad).toHaveBeenCalledWith({ width: 2, height: 1, cells: [{ metatileId: 1, collision: 0, elevation: 3 }, { metatileId: 2, collision: 1, elevation: 3 }] });
+  });
+
+  it("a GBC pattern loads as row-major { metatileId } cells only", async () => {
+    const onLoad = vi.fn();
+    render(<PatternPanel family="gbc" library={fakeLibrary([gbc("a", "Tree")])} brush={null} onLoad={onLoad} tilesetFiles={["data/tilesets/johto_metatiles.bin"]} />);
+    fireEvent.keyDown(await screen.findByRole("option", { name: /Tree/ }), { key: "Enter" });
+    expect(onLoad).toHaveBeenCalledWith({ width: 1, height: 2, cells: [{ metatileId: 5 }, { metatileId: 6 }] });
+  });
+
+  it("a click on a compatible row also loads it; Enter or click on a disabled row does nothing", async () => {
+    const { onLoad } = mountGba(fakeLibrary([gba("a", "House"), gba("b", "Rustboro house", S2)]));
+    await screen.findByRole("option", { name: /^House/ });
+    fireEvent.click(rows()[0]!);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    onLoad.mockClear();
+    fireEvent.keyDown(rows()[1]!, { key: "Enter" });
+    fireEvent.click(rows()[1]!);
+    expect(onLoad).not.toHaveBeenCalled();
+  });
+
+  it("ArrowDown and ArrowUp move focus between rows and stop at the ends", async () => {
+    mountGba(fakeLibrary([gba("a", "House"), gba("b", "Pond"), gba("c", "Rustboro house", S2)]));
+    await screen.findByRole("option", { name: /^House/ });
+    rows()[0]!.focus();
+    fireEvent.keyDown(rows()[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows()[1]);
+    fireEvent.keyDown(rows()[1]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows()[2]); // a disabled row is still focusable (the reason is read there)
+    fireEvent.keyDown(rows()[2]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows()[2]);
+    fireEvent.keyDown(rows()[2]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(rows()[1]);
+    rows()[0]!.focus();
+    fireEvent.keyDown(rows()[0]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+});
+
+describe("PatternPanel delete (S18)", () => {
+  it("Delete on a row asks first; cancelling makes no request", async () => {
+    const lib = fakeLibrary([gba("a", "House")]);
+    mountGba(lib);
+    const row = await screen.findByRole("option", { name: /House/ });
+    fireEvent.keyDown(row, { key: "Delete" });
+    expect(screen.getByText(/delete pattern/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /cancel delete/i }));
+    expect(lib.remove).not.toHaveBeenCalled();
+    expect(screen.queryByText(/delete pattern/i)).toBeNull();
+  });
+
+  it("confirming calls the library once with the id and removes the row", async () => {
+    const lib = fakeLibrary([gba("a", "House"), gba("b", "Pond")]);
+    mountGba(lib);
+    const row = await screen.findByRole("option", { name: /^House/ });
+    fireEvent.keyDown(row, { key: "Delete" });
+    fireEvent.click(screen.getByRole("button", { name: /confirm delete/i }));
+    await waitFor(() => expect(lib.remove).toHaveBeenCalledWith("a"));
+    expect(lib.remove).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]!.textContent).toContain("Pond");
+  });
+
+  it("the row's Delete button opens the same confirmation (no key needed)", async () => {
+    const lib = fakeLibrary([gba("a", "House")]);
+    mountGba(lib);
+    await screen.findByRole("option", { name: /House/ });
+    fireEvent.click(screen.getByRole("button", { name: /^delete House$/i }));
+    expect(lib.remove).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /confirm delete/i })).toBeTruthy();
+  });
+
+  it("a failed delete keeps the row and shows the error", async () => {
+    const lib = fakeLibrary([gba("a", "House")]);
+    lib.remove.mockRejectedValue(new Error("no pattern a"));
+    mountGba(lib);
+    fireEvent.keyDown(await screen.findByRole("option", { name: /House/ }), { key: "Delete" });
+    fireEvent.click(screen.getByRole("button", { name: /confirm delete/i }));
+    expect((await screen.findByRole("alert")).textContent).toContain("no pattern a");
+    expect(rows()).toHaveLength(1);
+  });
+});
+
+describe("PatternPanel rename (S4, S15, B7)", () => {
+  const startRename = async (lib: ReturnType<typeof fakeLibrary>) => {
+    mountGba(lib);
+    await screen.findByRole("option", { name: /^House/ });
+    fireEvent.click(screen.getByRole("button", { name: /^rename House$/i }));
+    return screen.getByRole("textbox", { name: /pattern name/i }) as HTMLInputElement;
+  };
+
+  it("renaming sends the trimmed name for that id and updates the row", async () => {
+    const lib = fakeLibrary([gba("a", "House")]);
+    const input = await startRename(lib);
+    expect(input.value).toBe("House");
+    fireEvent.change(input, { target: { value: "  Big house " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(lib.rename).toHaveBeenCalledWith("a", "Big house"));
+    await waitFor(() => expect(rows()[0]!.textContent).toContain("Big house"));
+  });
+
+  it("a duplicate name is refused inline with no request", async () => {
+    const lib = fakeLibrary([gba("a", "House"), gba("b", "Pond")]);
+    const input = await startRename(lib);
+    fireEvent.change(input, { target: { value: "Pond" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect((await screen.findByRole("alert")).textContent).toMatch(/already/i);
+    expect(lib.rename).not.toHaveBeenCalled();
+  });
+
+  it("an empty or 65-character name is refused inline with no request; 64 is accepted", async () => {
+    const lib = fakeLibrary([gba("a", "House")]);
+    const input = await startRename(lib);
+    fireEvent.change(input, { target: { value: "   " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("alert").textContent).toMatch(/1.*64/);
+    fireEvent.change(input, { target: { value: "x".repeat(65) } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("alert").textContent).toMatch(/1.*64/);
+    expect(lib.rename).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "x".repeat(64) } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(lib.rename).toHaveBeenCalledWith("a", "x".repeat(64)));
+  });
+
+  it("keeping the same name is a no-op, not a duplicate error; Escape cancels the edit", async () => {
+    const lib = fakeLibrary([gba("a", "House")]);
+    const input = await startRename(lib);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(lib.rename).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^rename House$/i }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: /pattern name/i }), { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: /pattern name/i })).toBeNull();
+  });
+});
+
+describe("PatternPanel save as pattern (S5, S10, S18)", () => {
+  const openSave = async (lib: ReturnType<typeof fakeLibrary>, over: Partial<Parameters<typeof PatternPanel>[0]> = {}, family: "gba" | "gbc" = "gba") => {
+    const onLoad = vi.fn();
+    const view = family === "gba"
+      ? render(<PatternPanel family="gba" library={lib} brush={gbaBrush} onLoad={onLoad} tilesetFiles={[P1, S1]} split={SPLIT} {...over} />)
+      : render(<PatternPanel family="gbc" library={lib} brush={gbcBrush} onLoad={onLoad} tilesetFiles={["data/tilesets/johto_metatiles.bin"]} {...over} />);
+    await waitFor(() => expect(lib.list).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: /save as pattern/i }));
+    return { ...view, input: screen.getByRole("textbox", { name: /pattern name/i }) as HTMLInputElement };
+  };
+
+  it("GBA: sends the brush cells row by row with collision and elevation, the open files and the split", async () => {
+    const lib = fakeLibrary([]);
+    const { input } = await openSave(lib);
+    fireEvent.change(input, { target: { value: " House " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(lib.create).toHaveBeenCalledTimes(1));
+    expect(lib.create).toHaveBeenCalledWith({
+      name: "House", family: "gba", width: 2, height: 1, tilesetFiles: [P1, S1], split: SPLIT,
+      cells: [[{ metatileId: 1, collision: 0, elevation: 3 }, { metatileId: 2, collision: 1, elevation: 3 }]],
+    });
+  });
+
+  it("GBC: cells are { metatileId } only and no split is sent", async () => {
+    const lib = fakeLibrary([]);
+    const { input } = await openSave(lib, {}, "gbc");
+    fireEvent.change(input, { target: { value: "Tree" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(lib.create).toHaveBeenCalledTimes(1));
+    const sent = lib.create.mock.calls[0]![0];
+    expect(sent).not.toHaveProperty("split");
+    expect(sent.cells).toEqual([[{ metatileId: 5 }], [{ metatileId: 6 }]]);
+    expect(sent.tilesetFiles).toEqual(["data/tilesets/johto_metatiles.bin"]);
+  });
+
+  it("the saved pattern appears in the list and the name field closes", async () => {
+    const lib = fakeLibrary([]);
+    const { input } = await openSave(lib);
+    fireEvent.change(input, { target: { value: "House" } });
+    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    await screen.findByRole("option", { name: /House/ });
+    expect(screen.queryByRole("textbox", { name: /pattern name/i })).toBeNull();
+  });
+
+  it("a duplicate, empty or 65-character name shows an inline error and makes no request", async () => {
+    const lib = fakeLibrary([gba("a", "House")]);
+    const { input } = await openSave(lib);
+    for (const bad of ["House", "  House ", "", "x".repeat(65)]) {
+      fireEvent.change(input, { target: { value: bad } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(screen.getByRole("alert")).toBeTruthy();
+    }
+    expect(lib.create).not.toHaveBeenCalled();
+  });
+
+  it("a server refusal (409) is shown inline and the field stays open", async () => {
+    const lib = fakeLibrary([]);
+    lib.create.mockRejectedValue(new Error("a pattern named House already exists"));
+    const { input } = await openSave(lib);
+    fireEvent.change(input, { target: { value: "House" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect((await screen.findByRole("alert")).textContent).toContain("already exists");
+    expect(screen.getByRole("textbox", { name: /pattern name/i })).toBeTruthy();
+  });
+
+  it("Escape in the name field cancels it and is not seen by an outer listener", async () => {
+    const outer = vi.fn();
+    document.addEventListener("keydown", outer);
+    const lib = fakeLibrary([]);
+    const { input } = await openSave(lib);
+    fireEvent.keyDown(input, { key: "Escape" });
+    document.removeEventListener("keydown", outer);
+    expect(screen.queryByRole("textbox", { name: /pattern name/i })).toBeNull();
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it("with no brush, Save as pattern is disabled and says to pick or capture one", async () => {
+    mountGba(fakeLibrary([]), { brush: null });
+    const button = screen.getByRole("button", { name: /save as pattern/i }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText(/pick or capture/i)).toBeTruthy();
+  });
+
+  it("GBA: a brush picked from the palette (no collision/elevation) cannot be saved; it says to capture with the Dropper", async () => {
+    mountGba(fakeLibrary([]), { brush: { width: 1, height: 1, cells: [{ metatileId: 3 }] } });
+    expect((screen.getByRole("button", { name: /save as pattern/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/dropper/i)).toBeTruthy();
+  });
+
+  it("unknown open tileset files disable Save as pattern", async () => {
+    mountGba(fakeLibrary([]), { tilesetFiles: undefined });
+    expect((screen.getByRole("button", { name: /save as pattern/i }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("a stamp with a hole (a missing cell) cannot be saved", async () => {
+    const holey = { width: 2, height: 1, cells: [{ metatileId: 1, collision: 0, elevation: 0 }] };
+    mountGba(fakeLibrary([]), { brush: holey });
+    expect((screen.getByRole("button", { name: /save as pattern/i }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("PatternPanel container", () => {
+  it("is one labelled region", async () => {
+    mountGba(fakeLibrary([]));
+    const region = screen.getByRole("region", { name: /patterns/i });
+    expect(within(region).getByRole("button", { name: /save as pattern/i })).toBeTruthy();
+  });
+});
