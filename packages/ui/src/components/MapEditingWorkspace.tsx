@@ -12,7 +12,7 @@ import { GBA_CAPABILITIES, toolsFor, type BlockEditorSpec } from "../shell/adapt
 import { BlockEditorDialog } from "../shared/BlockEditorDialog.js";
 import { SignEditor } from "../shared/SignEditor.js";
 import { MAX_OBJECT_EVENTS, duplicateEventValue } from "../gba/duplicateEvent.js";
-import { AddEventBar, useEventPlacement } from "../shared/AddEventBar.js";
+import { AddEventBar, focusCanvas, useEventPlacement } from "../shared/AddEventBar.js";
 import type { EventPlacementProps } from "../canvas/MapSurface.js";
 import { AddEventDialog, registerReturnWarpSource } from "../shared/AddEventDialog.js";
 import * as addEventAdapter from "../gba/addEventFields.js";
@@ -98,7 +98,7 @@ export function MapEditingWorkspace({ active = true, mapName, data, editSession,
     redo: () => trackEdit(() => editSession.redo()),
     discard: () => trackEdit(() => editSession.discard()),
   } : editSession;
-  const [pendingSelection, setPendingSelection] = useState<{ kind: EventKind; index: number; returnFocus?: boolean; isCurrent(): boolean } | null>(null);
+  const [pendingSelection, setPendingSelection] = useState<{ kind: EventKind; index: number; returnTo?: HTMLElement | null; isCurrent(): boolean } | null>(null);
   const latestSelect = useRef(onSelectEvent);
   latestSelect.current = onSelectEvent;
   if (visit.changed) { if (blockEdit) setBlockEdit(null); if (creating) setCreating(false); if (editRequests) setEditRequests(0); if (pendingSelection) setPendingSelection(null); }
@@ -106,7 +106,7 @@ export function MapEditingWorkspace({ active = true, mapName, data, editSession,
   useLayoutEffect(() => {
     if (pendingSelection && pendingSelection.isCurrent()) {
       latestSelect.current(pendingSelection);
-      if (pendingSelection.returnFocus && !document.querySelector('[aria-modal="true"]')) placement.barRef.current?.querySelector<HTMLButtonElement>(`button[aria-label^="Add ${pendingSelection.kind === "coord" ? "Coord" : pendingSelection.kind === "bg" ? "BG" : pendingSelection.kind === "warp" ? "Warp" : "Object"}:"]`)?.focus();
+      if (!document.querySelector('[aria-modal="true"]')) focusCanvas(pendingSelection.returnTo);
       setPendingSelection(null);
     }
   }, [pendingSelection, editSession.map]);
@@ -285,10 +285,10 @@ export function MapEditingWorkspace({ active = true, mapName, data, editSession,
         initialFields={data ? { elevation: String((editSession.blocks[placement.pick.y * data.layout.width + placement.pick.x] ?? data.blocks[placement.pick.y * data.layout.width + placement.pick.x])?.elevation ?? 0) } : undefined}
         createEvent={form => trackEdit(() => (editSession as UseEditSessionResult & EventCreateSession).createEvent(form))}
         onBusyChange={busy => { if (visit.isCurrent()) setCreating(busy); }}
-        onCancel={() => { placement.clear(); placement.barRef.current?.querySelector<HTMLButtonElement>(`button[aria-label^="Add ${placement.pick?.kind === "coord" ? "Coord" : placement.pick?.kind === "bg" ? "BG" : placement.pick?.kind === "warp" ? "Warp" : "Object"}:"]`)?.focus(); }}
+        onCancel={() => { placement.clear(); focusCanvas(placement.pick?.returnTo); }}
         onCreated={created => {
           if (!visit.isCurrent()) return;
-          setPendingSelection({ ...created, returnFocus: true, isCurrent: visit.isCurrent });
+          setPendingSelection({ ...created, returnTo: placement.pick?.returnTo, isCurrent: visit.isCurrent });
           placement.clear(); setCreating(false);
           options.invalidate();
         }} />}

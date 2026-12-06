@@ -281,8 +281,8 @@ for (const family of ["gba", "gbc"] as const) describe(`${family} AddEventDialog
     let canvas: MapEditingCanvasProps | GbcMapEditingCanvasProps | null = null;
     const data = { ...gbaData, map: { ...gbaData.map, objectEvents: Array.from({ length: count }, () => ({ x: 0, y: 0, elevation: 3, graphicsId: "OBJ_EVENT_GFX_YOUNGSTER", movementType: "MOVEMENT_TYPE_FACE_DOWN", movementRangeX: 0, movementRangeY: 0, trainerType: "TRAINER_TYPE_NONE", trainerSightOrBerryTreeId: "0", script: "0x0", flag: "0" })) } };
     const gbEvents = { ...events, sceneScripts: noScenes ? [] : events.sceneScripts, objects: Array.from({ length: count }, () => ({ x: 0, y: 0, sprite: "SPRITE_YOUNGSTER", moveData: "SPRITEMOVEDATA_STANDING_DOWN", radiusX: 0, radiusY: 0, hour1: "-1", hour2: "-1", palette: "0", objectType: "OBJECTTYPE_SCRIPT", sightRange: 0, script: "ObjectEvent", eventFlag: "-1", lineIndex: 1 })) };
-    function GbaHost({ name }: { name: string }) { const session = useEditSession(name, blocks, data.map); const editing = useMapEditing({ editSession: session, layoutData: data, mapName: name }); return <MapEditingWorkspace mapName={readOnly ? "" : name} data={data} active={true} editSession={session} editing={editing} renderCanvas={p => { canvas = p; return <button onClick={() => p?.onEventPick?.(2, 1, new DOMRect())}>Canvas cell</button>; }} />; }
-    function GbcHost({ name }: { name: string }) { const session = useGbcEditSession(name, blocks, gbEvents); return <GbcMapEditing mapName={name} data={readOnly ? null : { ...gbcData, events: gbEvents }} active={true} time="day" session={session} hoveredMetatileId={null} onHoverMetatile={vi.fn()} onOpenSave={vi.fn()} renderCanvas={p => { canvas = p; return <button onClick={() => p?.onEventPick?.(2, 1, new DOMRect())}>Canvas cell</button>; }} />; }
+    function GbaHost({ name }: { name: string }) { const session = useEditSession(name, blocks, data.map); const editing = useMapEditing({ editSession: session, layoutData: data, mapName: name }); return <MapEditingWorkspace mapName={readOnly ? "" : name} data={data} active={true} editSession={session} editing={editing} renderCanvas={p => { canvas = p; return <button onClick={event => p?.onEventPick?.(2, 1, new DOMRect(), event.currentTarget)}>Canvas cell</button>; }} />; }
+    function GbcHost({ name }: { name: string }) { const session = useGbcEditSession(name, blocks, gbEvents); return <GbcMapEditing mapName={name} data={readOnly ? null : { ...gbcData, events: gbEvents }} active={true} time="day" session={session} hoveredMetatileId={null} onHoverMetatile={vi.fn()} onOpenSave={vi.fn()} renderCanvas={p => { canvas = p; return <button onClick={event => p?.onEventPick?.(2, 1, new DOMRect(), event.currentTarget)}>Canvas cell</button>; }} />; }
     const tree = (name: string) => family === "gba" ? <GbaHost name={name} /> : <GbcHost name={name} />;
     const host = render(tree(name)); return { host, pending, fetcher, switchTo: (next: string) => host.rerender(tree(next)), get canvas() { return canvas; } };
   }
@@ -294,6 +294,36 @@ for (const family of ["gba", "gbc"] as const) describe(`${family} AddEventDialog
     await act(async () => { h.pending.resolve(response(createdBody("object"))); }); expect(screen.queryByRole("dialog")).toBeNull();
     const selected = h.canvas && ("selectedEventRef" in h.canvas ? h.canvas.selectedEventRef : "selectedEvent" in h.canvas ? h.canvas.selectedEvent : null); expect(selected).toMatchObject({ kind: "object", index: 0 });
     const posted = JSON.parse(String(h.fetcher.mock.calls.find(([url]) => String(url).endsWith("/event/create"))?.[1]?.body)) as AddEventForm; expect(posted).toMatchObject({ kind: "object", x: 2, y: 1 });
+  });
+  // Plan 14A-4c (spec S8): focus returns to the canvas that opened the dialog, not the toolbar Add button.
+  describe("focus after the Add Event dialog closes (14A-4c)", () => {
+    const cell = () => screen.getByRole("button", { name: "Canvas cell" });
+    const expectCanvasFocused = () => {
+      expect(document.activeElement).toBe(cell());
+      expect(document.activeElement).not.toBe(screen.getByRole("button", { name: /^Add (Object|Warp):/ }));
+    };
+    it("Escape in the dialog returns focus to the canvas", async () => {
+      await openWorkspace("warp"); fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" }); await tick();
+      expect(screen.queryByRole("dialog")).toBeNull(); expectCanvasFocused();
+    });
+    it("the Cancel button returns focus to the canvas", async () => {
+      await openWorkspace("warp"); fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" })); await tick();
+      expect(screen.queryByRole("dialog")).toBeNull(); expectCanvasFocused();
+    });
+    it("a successful create returns focus to the canvas", async () => {
+      const h = await openWorkspace(); fireEvent.click(add());
+      await act(async () => { h.pending.resolve(response(createdBody("object"))); }); await tick();
+      expect(screen.queryByRole("dialog")).toBeNull(); expectCanvasFocused();
+    });
+    it("the Add buttons stay keyboard-reachable", async () => {
+      const h = workspace(); await tick();
+      for (const button of screen.getAllByRole("button", { name: /^Add (Object|Warp|Coord Event|BG Event):/ })) expect((button as HTMLButtonElement).tabIndex).toBe(0);
+      expect(h.canvas).not.toBeNull();
+    });
+    it("a map switch closes the dialog without throwing", async () => {
+      const h = await openWorkspace("warp"); h.switchTo("B"); await tick();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
   it.each(["success", "failure"])("real workspace delayed %s after A to B to A neither selects nor errors on the new visit", async outcome => {
     const h = await openWorkspace(); fireEvent.click(add()); h.switchTo("B"); h.switchTo("A"); await tick();

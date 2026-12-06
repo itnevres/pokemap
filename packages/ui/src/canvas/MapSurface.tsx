@@ -19,7 +19,8 @@ import { adoptFocusReturn, armFocusReturn, arrowStep, claimEscape, disarmIdleFoc
 
 export interface EventPlacementProps {
   placing?: EventKind | null;
-  onEventPick?: (x: number, y: number, anchor: DOMRect) => void;
+  /** `returnTo` is this canvas: the Add Event dialog gives focus back to it when it closes (spec S8). */
+  onEventPick?: (x: number, y: number, anchor: DOMRect, returnTo?: HTMLElement | null) => void;
 }
 
 // begin/apply/end return fresh blocks even without a content change. Coalesce the gesture's cache-bypassing
@@ -266,8 +267,8 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   const paintAt = (event: MouseEvent<HTMLCanvasElement>) => boundedCell(point(event), geometry(g.paintCellPx), g.width, g.height);
   // Opening a dialog arms the return of focus to this canvas for when it closes (B6).
   const openEditBlock = (cell: Point) => { if (onEditBlock) { armFocusReturn(canvasOf); onEditBlock(cell); } };
-  const pickEvent = (pick: ((x: number, y: number, anchor: DOMRect) => void) | undefined, x: number, y: number, anchorRect: DOMRect) => {
-    if (pick) { armFocusReturn(canvasOf); pick(x, y, anchorRect); }
+  const pickEvent = (pick: ((x: number, y: number, anchor: DOMRect, returnTo?: HTMLElement | null) => void) | undefined, x: number, y: number, anchorRect: DOMRect) => {
+    if (pick) { armFocusReturn(canvasOf); pick(x, y, anchorRect, canvasOf()); }
   };
   const contextMenu = useMapContextMenu({ cellAt: paintAt, disabledReason: editBlockDisabledReason ?? (() => null),
     onEditBlock: openEditBlock, resetKey: mapName, viewport: stage.viewport, suppressed: !!placing,

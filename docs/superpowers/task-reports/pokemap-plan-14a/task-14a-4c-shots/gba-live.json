@@ -1,0 +1,28 @@
+{
+ "family": "gba",
+ "map": "NewBarkTown",
+ "checks": [
+  {
+   "name": "mouse pick, Escape closes dialog and focuses canvas",
+   "ok": true,
+   "active": "canvas.map-canvas__stage[Map canvas, cell 0,0]"
+  },
+  {
+   "name": "mouse pick, Cancel focuses canvas",
+   "ok": true,
+   "active": "canvas.map-canvas__stage[Map canvas, cell 0,0]"
+  },
+  {
+   "name": "keyboard Enter pick, Escape focuses canvas",
+   "ok": true,
+   "active": "canvas.map-canvas__stage[Map canvas, cell 0,0]"
+  },
+  {
+   "name": "Add Warp button is focusable",
+   "ok": true,
+   "active": "button.map-canvas__btn[Add Warp: click a tile, then pick the de]"
+  }
+ ],
+ "objectAddEnabledWithoutInput": false,
+ "createNote": "Add disabled until fields filled; create path not driven live (unit test covers it)"
+}

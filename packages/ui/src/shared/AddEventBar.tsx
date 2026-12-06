@@ -28,7 +28,8 @@ export function useEventPlacement(mapName: string | null, tool: string | null, a
   const barRef = useRef<HTMLDivElement>(null);
   const [owner, setOwner] = useState({ mapName, tool, active });
   const [placing, setPlacing] = useState<EventKind | null>(null);
-  const [pick, setPick] = useState<{ kind: EventKind; x: number; y: number; anchor: DOMRect } | null>(null);
+  // `returnTo` is the canvas that opened the dialog: spec S8 sends focus back to it, not to the toolbar button.
+  const [pick, setPick] = useState<{ kind: EventKind; x: number; y: number; anchor: DOMRect; returnTo?: HTMLElement | null } | null>(null);
   const clear = () => { setPlacing(null); setPick(null); };
   // Retire state before rendering children, including A -> B -> A and context exit/reentry.
   if (owner.mapName !== mapName || owner.tool !== tool || owner.active !== active) {
@@ -52,10 +53,15 @@ export function useEventPlacement(mapName: string | null, tool: string | null, a
   }, []);
   return { placing, pick, clear, barRef,
     onToggle: (kind: EventKind) => { setPick(null); setPlacing(old => old === kind ? null : kind); },
-    onEventPick: (x: number, y: number, anchor: DOMRect) => {
+    onEventPick: (x: number, y: number, anchor: DOMRect, returnTo?: HTMLElement | null) => {
       if (!placing) return;
-      setPick({ kind: placing, x, y, anchor });
+      setPick({ kind: placing, x, y, anchor, returnTo });
       setPlacing(null);
     },
   };
+}
+
+/** Give focus back to the canvas that opened an Add Event dialog; a canvas that is gone (map switch) is skipped. */
+export function focusCanvas(canvas: HTMLElement | null | undefined) {
+  if (canvas?.isConnected) canvas.focus();
 }
