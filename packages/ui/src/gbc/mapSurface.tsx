@@ -9,6 +9,7 @@ import type { GbcPaintBody, UseGbcEditSessionResult } from "./hooks/useGbcEditSe
 import type { GbcActiveTool, GbcEventRef } from "./GbcMapCanvas.js";
 import type { GbcTimeOfDay } from "./time.js";
 import type { MapSurfaceAdapter } from "../canvas/mapSurfaceAdapter.js";
+import { captureRectStamp, footprintTargets } from "../canvas/cells.js";
 import { eventAt, firstEventAt, type EventLists } from "../canvas/events.js";
 import { EventsLegendItems } from "../shared/LegendBar.js";
 import { useTilesetVersion } from "../shared/tilesetVersion.js";
@@ -217,7 +218,7 @@ export function useGbcMapSurface(payload: GbcMapPayload, time: GbcTimeOfDay, edi
     /** The apply body a pencil/bucket stroke sends at a block; null when there is nothing to send. rect/shift are applied once, at mouseup. */
     paintBody: (tool, cell) => {
       if (!tool.stamp) return null;
-      if (tool.kind === "pencil") return { tool: "pencil", targets: [cell], stamp: tool.stamp, origin: cell };
+      if (tool.kind === "pencil") return { tool: "pencil", targets: footprintTargets(cell, tool.stamp, layout.width, layout.height), stamp: tool.stamp, origin: cell };
       if (tool.kind === "bucket") {
         const first = tool.stamp.cells[0];
         if (!first) return null; // nothing sensible to fill with
@@ -236,6 +237,9 @@ export function useGbcMapSurface(payload: GbcMapPayload, time: GbcTimeOfDay, edi
       const block = data.blocks[cell.y * layout.width + cell.x];
       return block ? { width: 1, height: 1, cells: [{ metatileId: block.metatileId }] } : null;
     },
+    captureStamp: (rect) => captureRectStamp(data.blocks, layout.width, layout.height, rect,
+      (block) => ({ metatileId: block.metatileId })),
+    brushSize: (tool) => tool.kind === "pencil" && tool.stamp ? { width: tool.stamp.width, height: tool.stamp.height } : null,
     // Encounter border side (B4): the first of left, top, right, bottom with no connection (GBC's
     // directions are already compass names).
     encounters: { family: "gbc", side: borderSideFromConnections(new Set(data.map.connections.map((c) => c.direction))),

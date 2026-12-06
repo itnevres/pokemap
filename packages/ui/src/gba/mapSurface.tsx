@@ -7,6 +7,7 @@ import { readBlock, type Stamp } from "@pokemap/core/edit/paint";
 import type { PaintApplyBody } from "../hooks/useEditSession.js";
 import type { MapCanvasProps, EventRef } from "../components/MapCanvas.js";
 import type { MapSurfaceAdapter } from "../canvas/mapSurfaceAdapter.js";
+import { captureRectStamp, footprintTargets } from "../canvas/cells.js";
 import { eventAt, firstEventAt, type EventLists } from "../canvas/events.js";
 import { EventsLegendItems } from "../shared/LegendBar.js";
 import { useTilesetVersion } from "../shared/tilesetVersion.js";
@@ -63,7 +64,8 @@ export function useGbaMapSurface({ data, editSession, activeTool }: Pick<MapCanv
    *  rect/shift are applied once, at mouseup (MapSurface.finishStroke). */
   const paintBody = (activeTool: NonNullable<MapCanvasProps["activeTool"]>, { x: bx, y: by }: { x: number; y: number }): PaintApplyBody | null => {
     if (activeTool.kind === "pencil") {
-      return { tool: "pencil", targets: [{ x: bx, y: by }], stamp: activeTool.stamp, origin: { x: bx, y: by } };
+      return { tool: "pencil", targets: footprintTargets({ x: bx, y: by }, activeTool.stamp, layout.width, layout.height),
+        stamp: activeTool.stamp, origin: { x: bx, y: by } };
     } else if (activeTool.kind === "bucket") {
       const cell = activeTool.stamp.cells[0];
       // StampCell.metatileId is optional only for the collision tool; bucket needs a real id, so no-op without one.
@@ -138,6 +140,9 @@ export function useGbaMapSurface({ data, editSession, activeTool }: Pick<MapCanv
       const block = readBlock(blocks, layout.width, layout.height, cell.x, cell.y);
       return block ? { width: 1, height: 1, cells: [{ metatileId: block.metatileId, collision: block.collision, elevation: block.elevation }] } : null;
     },
+    captureStamp: (rect) => captureRectStamp(blocks, layout.width, layout.height, rect,
+      (block) => ({ metatileId: block.metatileId, collision: block.collision, elevation: block.elevation })),
+    brushSize: (tool) => tool.kind === "pencil" ? { width: tool.stamp.width, height: tool.stamp.height } : null,
     // First unconnected planar side; dive/emerge are dropped. Preview fixtures may omit connections.
     encounters: { family: "gba", side: borderSideFromConnections(new Set((map.connections ?? [])
       .map((c) => gbaDirToCompass(c.direction)).filter((d): d is CompassDir => d !== undefined))),
