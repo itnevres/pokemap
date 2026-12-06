@@ -262,6 +262,7 @@ export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId,
         highlightId={hoveredMetatileId}
         onSelect={onPalettePick}
         selected={pickedId}
+        selectedStamp={stamp}
         onEditBlock={blockEditorSpec && "blockCheck" in session ? onPaletteEditBlock : undefined}
       />
       <AddEventBar ref={placement.barRef} placing={placement.placing} onToggle={placement.onToggle} disabled={busy ? {

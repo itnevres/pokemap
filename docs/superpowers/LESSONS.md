@@ -78,6 +78,8 @@ Rerun in isolation before calling either a regression. (Plan 8)
 
 - **Test roots are scratch copies (Plan 14.2 Task 0, 2026-11-10).** `vitest.config.ts` globalSetup `testRootsSetup.ts` copies every configured root (allow-listed folders only) into `%TEMP%/pokemap-test-roots-*` and sets `POKEMAP_TEST_CONFIG` and `POKEMAP_HOME`; tests get roots only through `testConfig()` (`core/test/helpers/testRoots.ts`), never `pokemap.config.json`. Teardown fails the run if any real root's allow-listed files changed (size+mtime manifest). Cost: ~90 s copy + ~45 s check on EVERY vitest run, even one file; batch files into one run. Tell of a new real-root reader: it reads `pokemap.config.json` or names a real path in a test (grep).
 
+- **A test that scans the whole subject corpus for its fixture must be fast enough to survive a loaded machine (blockEditRoutes 11b.2/11b.3, 2026-12-06).** CI skips these (`describe.skipIf(!present)`: no subject); locally 11b.2 searched every map x block id and re-derived `mapNames().filter(layoutForMap...)` and `gbaConsumingLayouts` per pair, taking ~97 s of its 120 s timeout (91 s in the e-stream gate). On a busier box it times out, and the abandoned run may also fail 11b.3 after it (not reproduced; 11b.3 alone takes ~1.3 s). Tell: a `*.test` that passes in CI, passes alone on a quiet box, and shows one test in the 90 s+ range in `--reporter=verbose`. Memoize the per-symbol and per-layout lookups in the oracle (now 1.8 s); never raise the timeout or relax an assertion.
+
 ## Mutation Testing & Review Process
 
 **Retaining a ref to the latest request does not make a stroke completion barrier.** Return the first `apply` promise, queue every move, `await end`, and capture visit identity plus start/end cleanup. (Plan 7)
