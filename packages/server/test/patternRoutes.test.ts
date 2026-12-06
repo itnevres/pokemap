@@ -312,12 +312,19 @@ describe("patternRoutes rename and delete (mounted bare)", () => {
 
 describe("patternRoutes refuse a bad library file on every route (Review Focus 3)", () => {
   const goodGba = { id: "p1", name: "House", width: 1, height: 1, family: "gba", tilesetFiles: GBA_FILES, split: 1, cells: [[gbaCell(1)]], createdAt: 1 };
-  const BAD: [string, string][] = [
+  // 0xE9 is a lone Latin-1 byte: invalid UTF-8 that a lossy decode turns into U+FFFD and then rewrites.
+  const latin1Library = (): Buffer => {
+    const bytes = Buffer.from(JSON.stringify({ version: 1, patterns: [{ ...goodGba, name: "Cafe" }] }));
+    bytes[bytes.indexOf("Cafe") + 3] = 0xe9;
+    return bytes;
+  };
+  const BAD: [string, string | Buffer][] = [
     ["invalid JSON", "{not json"],
     ["truncated JSON", JSON.stringify({ version: 1, patterns: [goodGba] }).slice(0, 40)],
     ["an empty file", ""],
     ["wrong version", JSON.stringify({ version: 2, patterns: [] })],
     ["no version", JSON.stringify({ patterns: [] })],
+    ["a byte that is not valid UTF-8 inside an otherwise valid library", latin1Library()],
     ["a top-level array", "[]"],
     ["patterns not an array", JSON.stringify({ version: 1, patterns: {} })],
     ["a pattern with ragged rows", JSON.stringify({ version: 1, patterns: [{ ...goodGba, width: 2 }] })],

@@ -85,10 +85,12 @@ function readLibrary(root: string): { patterns: SavedPattern[]; before: Buffer |
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw.toString("utf8"));
+    // Strict decode: `toString("utf8")` turns an invalid byte into U+FFFD, which would let a
+    // byte-corrupt file parse and then be rewritten with the damage baked in.
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
   } catch {
     throw new CorruptLibrary(
-      `${PATTERN_LIBRARY_PATH} is not valid JSON; fix or remove it`,
+      `${PATTERN_LIBRARY_PATH} is not valid UTF-8 JSON; fix or remove it`,
     );
   }
   if (!isPatternLibraryFile(parsed)) {
