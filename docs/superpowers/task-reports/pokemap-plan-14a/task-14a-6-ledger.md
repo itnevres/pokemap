@@ -31,4 +31,6 @@
 - Servers stopped, the temporary Vite config deleted.
 
 ## Gate
-(filled in after the final run)
+- Full suite at `7c2f59c`: 5955 pass / 13 fail / 5968 tests. 12 of the 13 were this task's own collisions with existing queries (the panel's load-failure banner was a second `role="alert"`; its "Save as pattern" button matched `/Save/` in `App.test.tsx`); the 13th is the known `core/test/config/engine.test.ts` env fail. Fixed in the next commit: a load failure is now `role="status"`, an action failure stays `role="alert"`, and the one `/Save/` query names "Save Changes".
+- After the fix: the 7 affected files re-run (159 of 160 passed, the 1 left was the `/Save/` query), then `App.test.tsx` + `PatternPanel.test.tsx` 72 pass; typecheck pass; UI build pass. The full suite was not run a second time (a clean merge with nothing new on master; only the files above changed since).
+- CI: this task adds no test that needs the private subjects, so `EXPECTED_SKIPPED` stays 501 (the two payload assertions sit inside tests that were already skipped without the subjects).
