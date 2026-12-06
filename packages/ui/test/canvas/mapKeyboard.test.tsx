@@ -222,7 +222,7 @@ describe("Enter applies the active tool at the cursor", () => {
     expect(sign.mock.calls[0]![2]).toBeTruthy();
   });
   it("Edit block Enter opens the editor at the cursor cell, and respects a disabled reason", () => {
-    const edit = vi.fn(); const reason = vi.fn(() => null);
+    const edit = vi.fn(); const reason = vi.fn((): string | null => null);
     const host = mount({ activeTool: { kind: "editBlock" }, onEditBlock: edit, editBlockDisabledReason: reason });
     keys(host.canvas, "ArrowDown", "ArrowRight", "Enter");
     expect(edit.mock.calls).toEqual([[{ x: 1, y: 1 }]]);

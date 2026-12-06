@@ -1289,7 +1289,7 @@ it("Ctrl+Arrow pans the world view by a fixed step and claims the key; a plain A
   fireEvent.click(screen.getByRole("switch", { name: "Connection lines" }));
   await settle();
   const origin = () => { const line = host.container.querySelector(".world-canvas__connections line")!; return [Number(line.getAttribute("x1")), Number(line.getAttribute("y1"))]; };
-  const [x, y] = origin();
+  const [x = 0, y = 0] = origin();
   expect(fireEvent.keyDown(canvas(host), { key: "ArrowRight", ctrlKey: true })).toBe(false);
   await settle();
   expect(origin()).toEqual([x - 64, y]);
