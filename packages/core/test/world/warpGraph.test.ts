@@ -3,9 +3,9 @@ import { autoLayoutUnplaced, unplacedMapNames, warpConnectedMapsFrom } from "../
 import { buildWorld, type World } from "../../src/world/connections.js";
 import { openProject, type Project } from "../../src/project.js";
 import type { MapData } from "../../src/load/maps.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 
-const proj = openProject(SUBJECT_ROOT);
+const proj = subjectOnly(() => openProject(SUBJECT_ROOT));
 
 /**
  * A minimal stub, not the corpus: every map in the subject repo has a layout

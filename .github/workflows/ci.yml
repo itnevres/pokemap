@@ -25,32 +25,8 @@ jobs:
     env:
       # Measured 2026-11-24 on the pinned public corpora (500 pending, 0 todo). Bump deliberately when a test is added that skips here, or when the corpora change.
       # 501 from Plan 14A-3: patternRoutes.test.ts "mounted in the GBA handler" copies the private GBA subject (the GBC twin runs on the public PerfPlus corpus; the bare-mount tests need no corpus).
-      EXPECTED_SKIPPED: "501"
-      # Test files that read the private GBA subject at import time or assert its own data. Without
-      # it they fail at collection (20 files, measured 2026-11-24), so they are excluded here and
-      # run on the machine that has the subject. Follow-up: guard them with itWithCorpus so this
-      # list can go. A reference engine standing in for the subject fails them too (subject data).
-      SUBJECT_ONLY_TESTS: |
-        packages/cli/test/query.test.ts
-        packages/cli/test/renderWorld.test.ts
-        packages/core/test/addEvent/gbaBuild.test.ts
-        packages/core/test/addEvent/gbaCopy.test.ts
-        packages/core/test/analyse/coverage.test.ts
-        packages/core/test/load/encounters.test.ts
-        packages/core/test/load/tilesetData.test.ts
-        packages/core/test/render/layout.test.ts
-        packages/core/test/render/metatile.test.ts
-        packages/core/test/render/overlays.test.ts
-        packages/core/test/render/species.test.ts
-        packages/core/test/render/visual.test.ts
-        packages/core/test/signs/charmap.test.ts
-        packages/core/test/signs/suggest.test.ts
-        packages/core/test/validate/metatileRange.test.ts
-        packages/core/test/world/connections.test.ts
-        packages/core/test/world/resolve.test.ts
-        packages/core/test/world/warpGraph.test.ts
-        packages/mcp/test/writes.test.ts
-        packages/server/test/editSessions.test.ts
+      # 660 from h-subject-guard: the 20 formerly excluded subject-only files now run and skip themselves (about 159 skips; the first CI run confirms the exact number).
+      EXPECTED_SKIPPED: "660"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,15 +62,8 @@ jobs:
 
       - name: Test
         run: |
-          # vitest's --exclude does not reach the projects in vitest.config.ts, so pass every other
-          # test file as a filter instead.
-          printf '%s\n' $SUBJECT_ONLY_TESTS | while read -r f; do test -f "$f" || { echo "SUBJECT_ONLY_TESTS lists $f, which does not exist; update the list in .github/workflows/ci.yml" >&2; exit 1; }; done
-          echo 'If a test file fails at collection with a missing pokemon-three-region path, it needs the private GBA subject: guard it with itWithCorpus or add it to SUBJECT_ONLY_TESTS.'
-          find packages -path '*/node_modules' -prune -o -path '*/test/*' \( -name '*.test.ts' -o -name '*.test.tsx' \) -print | sort > all-tests.txt
-          printf '%s\n' $SUBJECT_ONLY_TESTS | sort > subject-only.txt
-          grep -vxFf subject-only.txt all-tests.txt > run-tests.txt
-          echo "running $(wc -l < run-tests.txt) of $(wc -l < all-tests.txt) test files; $(wc -l < subject-only.txt) need the private GBA subject"
-          npx vitest run --no-file-parallelism --reporter=default --reporter=json --outputFile.json=vitest-results.json $(cat run-tests.txt)
+          # The private GBA subject is absent here: its tests guard themselves (itWithCorpus, subjectOnly) and skip.
+          npx vitest run --no-file-parallelism --reporter=default --reporter=json --outputFile.json=vitest-results.json
 
       - name: Skipped count
         if: always()

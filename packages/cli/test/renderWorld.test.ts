@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { openProject } from "@pokemap/core/project";
-import { SUBJECT_ROOT, itWithCorpus } from "../../core/test/helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../../core/test/helpers/corpus.js";
 import { resolvePlacementRect } from "../src/renderWorld.js";
 
-const proj = openProject(SUBJECT_ROOT);
+const proj = subjectOnly(() => openProject(SUBJECT_ROOT));
 
 // Review fix: render-world used to skip every `component: -1` placement
 // outright (a manually-placed-but-not-yet-auto-clustered map -- see

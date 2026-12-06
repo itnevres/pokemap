@@ -4,16 +4,16 @@ import { parseTilesetPaths } from "../../src/load/tilesets.js";
 import { projectPaths } from "../../src/config/paths.js";
 import { defaultProfile } from "../../src/config/engine.js";
 import { readFileSync } from "node:fs";
-import { SUBJECT_ROOT, itWithCorpus, referenceRoot } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus, referenceRoot } from "../helpers/corpus.js";
 
 const P = projectPaths(SUBJECT_ROOT);
-const PATHS = parseTilesetPaths(
+const PATHS = subjectOnly(() => parseTilesetPaths(
   readFileSync(P.tilesetHeadersH, "utf8"),
   readFileSync(P.tilesetMetatilesH, "utf8"),
   // Both sources. gTileset_General declares its palettes in src/graphics.c,
   // and omitting it leaves 242 layouts with an empty palette array.
   [readFileSync(P.tilesetGraphicsH, "utf8"), readFileSync(P.tilesetGraphicsC, "utf8")],
-);
+));
 const PROFILE = defaultProfile("pokeemerald");
 
 describe("loadTileset", () => {
