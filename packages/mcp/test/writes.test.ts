@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../../core/test/helpers/corpus.js";
+import { SUBJECT_ROOT, hasProject, itWithCorpus } from "../../core/test/helpers/corpus.js";
 import { GBC_SUBJECT_ROOT, copyGbcSubjectToTemp, itWithGbcCorpus, removeTemp } from "../../core/test/gbc/helpers/corpus.js";
 import { createPokemapServer, hubRunning, type HubAddress } from "../src/server.js";
 
@@ -104,7 +104,10 @@ describe("hubRunning (fails closed)", () => {
   });
 });
 
-describe.each([["answers HTTP", "http"], ["accepts and never answers", "silent"]] as const)("a hub that %s refuses every write tool", (_n, kind) => {
+// The scratch copies below are made from the GBA subject, which CI does not have: their hooks must not run.
+const describeWithCorpus = describe.skipIf(!hasProject(SUBJECT_ROOT));
+
+describeWithCorpus.each([["answers HTTP", "http"], ["accepts and never answers", "silent"]] as const)("a hub that %s refuses every write tool", (_n, kind) => {
   let hub: Awaited<ReturnType<typeof listener>>;
   let gba = "", gbc = "";
   beforeAll(async () => {
@@ -147,7 +150,7 @@ describe.each([["answers HTTP", "http"], ["accepts and never answers", "silent"]
   }, 30_000);
 });
 
-describe("GBA writes (scratch copy)", () => {
+describeWithCorpus("GBA writes (scratch copy)", () => {
   let root = "";
   let client: Client;
   beforeAll(async () => {

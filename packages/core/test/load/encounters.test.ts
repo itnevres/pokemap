@@ -2,10 +2,10 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { parseEncounters, speciesChances, FISHING_RODS } from "../../src/load/encounters.js";
 import { projectPaths } from "../../src/config/paths.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 
 const P = projectPaths(SUBJECT_ROOT);
-const enc = parseEncounters(readFileSync(P.wildEncountersJson, "utf8"));
+const enc = subjectOnly(() => parseEncounters(readFileSync(P.wildEncountersJson, "utf8")));
 
 describe("parseEncounters", () => {
   itWithCorpus("reads all three groups with their slot weights", () => {

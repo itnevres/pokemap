@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { whereSpecies, coverage, allSpecies } from "../../src/analyse/coverage.js";
 import { openProject } from "../../src/project.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 
-const proj = openProject(SUBJECT_ROOT);
+const proj = subjectOnly(() => openProject(SUBJECT_ROOT));
 
 describe("whereSpecies", () => {
   itWithCorpus("finds every map containing a species, with rate and level band", () => {
