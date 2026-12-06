@@ -64,7 +64,7 @@ function adapter(extra: Partial<Adapter> = {}): Adapter {
     paintBody: vi.fn((tool, cell) => tool.kind === "rect" || tool.kind === "shift" ? null : { tool: tool.kind, cell }),
     finishBody: vi.fn((tool, start, end) => tool.kind === "rect" || tool.kind === "shift" ? { tool: tool.kind, start, end } : null),
     findEventAt: vi.fn((cell: Cell): EventRef | null => cell.x === 1 && cell.y === 1 ? { kind: "object", index: 0 } : null),
-    eventPosition: () => ({ x: 1, y: 1 }), dropperStamp: vi.fn(() => "stamp"),
+    eventPosition: () => ({ x: 1, y: 1 }), dropperStamp: vi.fn(() => "stamp"), captureStamp: vi.fn(() => null), brushSize: () => null,
     encounters: { family: "gbc", side: "right", band: 2, unitPx: 32, time: "day", legendHint: "at day" }, ...extra,
   };
 }
