@@ -16,3 +16,5 @@ Memoize `gbaConsumingLayouts` per symbol and the layout-id to maps index (`consu
 - Before: 11b.2 97635 ms. After: 1835 ms (same fixture found, test passes). 11b.3 1243 ms. 26 passed / 27 skipped under `-t 11b`.
 - Mutation check: not applicable (no assertion or production logic changed; the oracle still throws "fixture needs ..." if it finds no fixture).
 - Gate: see the line below.
+
+Gate at c246de8: 5656 pass / 1 fail / 305 files; typecheck pass, UI build pass; subjects unchanged. The one fail is `packages/core/test/config/engine.test.ts` "parses the subject repo's real porymap.project.cfg", the known environment failure (RESUME.md; RULES section 10).
