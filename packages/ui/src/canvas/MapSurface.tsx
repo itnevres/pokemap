@@ -268,7 +268,10 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   // Opening a dialog arms the return of focus to this canvas for when it closes (B6).
   const openEditBlock = (cell: Point) => { if (onEditBlock) { armFocusReturn(canvasOf); onEditBlock(cell); } };
   const pickEvent = (pick: ((x: number, y: number, anchor: DOMRect, returnTo?: HTMLElement | null) => void) | undefined, x: number, y: number, anchorRect: DOMRect) => {
-    if (pick) { armFocusReturn(canvasOf); pick(x, y, anchorRect, canvasOf()); }
+    if (!pick) return;
+    armFocusReturn(canvasOf);
+    // Only an Add Event pick hands over its canvas as the focus target; the Sign editor keeps its own focus handling.
+    if (placing) pick(x, y, anchorRect, canvasOf()); else pick(x, y, anchorRect);
   };
   const contextMenu = useMapContextMenu({ cellAt: paintAt, disabledReason: editBlockDisabledReason ?? (() => null),
     onEditBlock: openEditBlock, resetKey: mapName, viewport: stage.viewport, suppressed: !!placing,

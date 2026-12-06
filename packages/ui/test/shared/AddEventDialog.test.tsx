@@ -300,7 +300,7 @@ for (const family of ["gba", "gbc"] as const) describe(`${family} AddEventDialog
     const cell = () => screen.getByRole("button", { name: "Canvas cell" });
     const expectCanvasFocused = () => {
       expect(document.activeElement).toBe(cell());
-      expect(document.activeElement).not.toBe(screen.getByRole("button", { name: /^Add (Object|Warp):/ }));
+      expect(document.activeElement?.closest(".add-event-bar")).toBeNull();
     };
     it("Escape in the dialog returns focus to the canvas", async () => {
       await openWorkspace("warp"); fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" }); await tick();

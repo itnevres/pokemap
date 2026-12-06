@@ -437,7 +437,8 @@ describe("Edit block tool (Task 14b)", () => {
     // Placing uses the 16px event grid: cell = (floor((64-16)/16),floor((64-16)/16)) = (3,3).
     mouse(host.canvas, "mouseDown", 64, 64);
     expect(onEventPick).toHaveBeenCalledTimes(1);
-    expect(onEventPick).toHaveBeenCalledWith(3, 3, expect.any(DOMRect));
+    // 14A-4c: an Add Event pick also hands over its canvas, the focus target once the dialog closes.
+    expect(onEventPick).toHaveBeenCalledWith(3, 3, expect.any(DOMRect), expect.any(HTMLCanvasElement));
     expect(onEditBlock).not.toHaveBeenCalled();
     expect(host.session.beginStroke).not.toHaveBeenCalled();
   });
