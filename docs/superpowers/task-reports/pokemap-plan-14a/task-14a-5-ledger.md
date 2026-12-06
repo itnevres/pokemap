@@ -26,4 +26,8 @@
 - Observation (not mine, for the parent): a Pencil click with a multi-cell stamp sends `targets: [cell]` (`gbc/mapSurface.tsx:220`), so only the stamp's first block lands; Rect tiles it. Same on GBA. Whole-stamp placement is 14A-4/14A-6 territory.
 
 ## Evidence
-(filled in after the gate)
+- Gate at `4294b00` (feature commit, before review fixes): 5665 pass / 1 fail / 305 files; typecheck pass, UI build pass; the one fail is the known `core/test/config/engine.test.ts` env fail (`parses the subject repo's real porymap.project.cfg`).
+- After review fixes and `origin/master` merged (14A-2, core-only, no conflict): typecheck pass; `packages/ui/test/gbc` 636 pass / 30 files; UI build pass. Full suite not re-run (RULES 5: clean merge, task verify only).
+- Mutation checks (one run, both applied): drop the `sameColumn` guard and use unsorted corners -> 3 tests fail (cross-fold selects nothing, reverse/diagonal drags, short-last-row grid). Source restored.
+- Live check, GBC scratch copy of PerfPlus (hub from this worktree, Vite from this worktree; served source contained `selectRect`): Olivine City, real mouse drag from 0x1 to 0x6 gave Selection caption "2x2 from 0x1", picked cells 1,2,5,6, four thumbnails in the Selection figure, no `aria-current` on palette cells; a click on 0x3 gave a 1x1 stamp (caption "0x3"). Screenshot taken; nothing painted or saved; servers stopped after.
+- Subjects: the real subject repos were not opened (the live check used a scratch copy in the session scratchpad).
