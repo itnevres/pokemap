@@ -70,8 +70,10 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   const captureDrag = useRef<{ map: string; start: Point; end: Point } | null>(null);
   const [captureState, setCapture] = useState<typeof captureDrag.current>(null);
   const capture = captureState?.map === mapName ? captureState : null;
-  const [ghostState, setGhost] = useState<{ map: string; cell: Point | null }>({ map: mapName, cell: null });
-  const ghostCell = ghostState.map === mapName ? ghostState.cell : null;
+  // The pointer's canvas-local position, not its cell: the ghost cell is derived each render, so a zoom, pan or
+  // tool switch under a stationary pointer moves the ghost with the view and a map switch shows none.
+  const [pointerState, setPointer] = useState<{ map: string; at: Point | null }>({ map: mapName, at: null });
+  const pointerAt = pointerState.map === mapName ? pointerState.at : null;
   const panning = useRef(false);
   const [dragPreview, setDragPreview] = useState<Point | null>(null);
   const [toggleState, setToggleState] = useState<{ map: string; values: Record<string, boolean> }>({ map: mapName, values: {} });
@@ -148,6 +150,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   const highlight = dragPreview ?? selection;
   const marquee = capture ? clampedRect(capture.start, capture.end, g.width, g.height) : null;
   const brushSize = editSession && activeTool ? adapter.brushSize?.(activeTool) : null;
+  const ghostCell = pointerAt ? boundedCell(pointerAt, { ...stage.view, originX: g.origin.x, originY: g.origin.y, cellPx: g.paintCellPx }, g.width, g.height) : null;
   const ghost = !placing && !capture && ghostCell && brushSize ? clipFootprint(ghostCell, brushSize, g.width, g.height) : null;
   const raster = useRasterComposite({ imageUrl, imgRef, stageRef: stage.canvasRef,
     width: g.pixelWidth, height: g.pixelHeight, view: stage.view, viewport: stage.viewport,
@@ -191,7 +194,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     strokeStart.current = null;
     captureDrag.current = null;
     setCapture(null);
-    setGhost({ map: mapName, cell: null });
+    setPointer({ map: mapName, at: null });
     lastCell.current = null;
     eventDrag.current = null;
     panning.current = false;
@@ -200,6 +203,13 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     setEncountersFor(null); // A -> B -> A must not bring A's encounter border back.
     setHover({ map: mapName, value: null });
   }, [mapName]);
+
+  // A capture belongs to the Dropper with a session: any other tool (or a lost session) ends it without a pick.
+  useLayoutEffect(() => {
+    if (activeTool?.kind === "dropper" && editSession) return;
+    captureDrag.current = null;
+    setCapture(null);
+  }, [activeTool?.kind, !!editSession]);
 
   const geometry = (cellPx: number) => ({ ...stage.view, originX: g.origin.x, originY: g.origin.y, cellPx });
   const point = (event: MouseEvent<HTMLCanvasElement>): Point => {
@@ -262,7 +272,10 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   const onMouseMove = (event: MouseEvent<HTMLCanvasElement>) => {
     // Placing owns the click, not the drag: keep the hover readout live, skip drag/paint/pan.
     if (placing) { setHover({ map: mapName, value: adapter.hoverAt(screenToSource(point(event), stage.view), enabled) }); return; }
+    setPointer({ map: mapName, at: point(event) });
     if (captureDrag.current) {
+      // Hover keeps tracking under a capture drag: the readout and the hovered-metatile callback stay live.
+      setHover({ map: mapName, value: adapter.hoverAt(screenToSource(point(event), stage.view), enabled) });
       if (event.buttons === 1) {
         const drag = captureDrag.current;
         const raw = rawPaintAt(event);
@@ -274,9 +287,6 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
       }
       return;
     }
-    const cell = brushSize ? paintAt(event) : null;
-    setGhost((previous) => previous.map === mapName && previous.cell?.x === cell?.x && previous.cell?.y === cell?.y
-      ? previous : { map: mapName, cell });
     // Event identity already owns this gesture until release/cancel, so unlike paint trails it needs
     // no buttons===1 guard. Preview never posts: the candidate is local and event moves are single-shot (no paint lifecycle).
     if (eventDrag.current) { setDragPreview(eventAt(event)); return; }
@@ -296,7 +306,8 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   };
   const onMouseUp = (event: MouseEvent<HTMLCanvasElement>) => {
     if (placing) return;
-    if (captureDrag.current) {
+    // Only the primary button ends a capture: a right-button release mid-drag must not commit it.
+    if (captureDrag.current && event.button === 0) {
       const { start } = captureDrag.current;
       const rect = clampedRect(start, rawPaintAt(event), g.width, g.height);
       captureDrag.current = null;
@@ -320,7 +331,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   };
   const onMouseLeave = () => {
     setHover({ map: mapName, value: null });
-    setGhost((previous) => previous.cell === null ? previous : { map: mapName, cell: null });
+    setPointer((previous) => previous.at === null ? previous : { map: mapName, at: null });
     // Capture held: leave clears hover only. Missing/refused capture: abandon drag without a reliable
     // final cell and finish the stroke without applying rect/shift (P12-4a no-capture fallback).
     if (!stage.hasCapture()) { abandon(); stage.endPan(); }

@@ -145,6 +145,36 @@ describe("Dropper capture drag", () => {
   });
 });
 
+describe("capture ownership (review fixes)", () => {
+  it("switching tool mid-drag ends the capture: the release picks nothing, and no stale rectangle returns", () => {
+    const pick = vi.fn(); const host = mount({ onDropperPick: pick });
+    down(host.canvas, { x: 1, y: 1 }); move(host.canvas, { x: 3, y: 3 });
+    host.update({ activeTool: { kind: "pencil" } }); up(host.canvas, { x: 3, y: 3 });
+    host.update({ activeTool: { kind: "dropper" } }); up(host.canvas, { x: 3, y: 3 });
+    expect(pick).not.toHaveBeenCalled();
+  });
+  it("losing the edit session mid-drag ends the capture", () => {
+    const pick = vi.fn(); const host = mount({ onDropperPick: pick });
+    down(host.canvas, { x: 1, y: 1 }); move(host.canvas, { x: 3, y: 3 });
+    host.update({ editSession: undefined }); up(host.canvas, { x: 3, y: 3 });
+    expect(pick).not.toHaveBeenCalled();
+  });
+  it("only the primary button's release commits: a right-button release mid-drag does not", () => {
+    const pick = vi.fn(); const host = mount({ onDropperPick: pick });
+    down(host.canvas, { x: 1, y: 1 }); move(host.canvas, { x: 3, y: 3 });
+    fireEvent.mouseUp(host.canvas, { button: 2, buttons: 1, clientX: px(3), clientY: px(3) });
+    expect(pick).not.toHaveBeenCalled();
+    move(host.canvas, { x: 4, y: 3 }); up(host.canvas, { x: 4, y: 3 });
+    expect(pick.mock.calls).toEqual([["cap:1,1,4,3"]]);
+  });
+  it("the hover readout keeps tracking while the capture drags", () => {
+    const hoverAt = vi.fn(() => null); const host = mount({ onDropperPick: vi.fn(), adapter: adapter({ hoverAt }) });
+    down(host.canvas, { x: 1, y: 1 }); hoverAt.mockClear();
+    move(host.canvas, { x: 2, y: 2 }); move(host.canvas, { x: 3, y: 3 });
+    expect(hoverAt).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("marquee drawing", () => {
   it("draws the cell rectangle under the drag on the stage, tracking the pointer, and clears on release", () => {
     const host = mount({ onDropperPick: vi.fn() }); fireEvent.load(host.img);
@@ -212,6 +242,14 @@ describe("ghost of the pencil brush", () => {
     host.update({ activeTool: { kind: "rect" } }); expect(ghostAt(host, { x: 2, y: 1 })).toBeUndefined();
     host.update({ activeTool: { kind: "pencil" } }); expect(ghostAt(host, { x: 2, y: 1 })).toBeUndefined();
     host.update({ ...pencil(2, 2), editSession: undefined }); expect(ghostAt(host, { x: 2, y: 1 })).toBeUndefined();
+  });
+  it("appears when the pencil is picked under a stationary pointer, and follows a pan without a mouse move", () => {
+    const host = mount({ activeTool: { kind: "rect" } }); fireEvent.load(host.img);
+    move(host.canvas, { x: 2, y: 1 }, 0); context.strokeRect.mockClear();
+    host.update(pencil(2, 2));
+    expect(context.strokeRect.mock.calls.at(-1)).toEqual([48, 32, 32, 32]);
+    host.update({ view: { zoom: 1, pan: { x: 16, y: 0 } } });
+    expect(context.strokeRect.mock.calls.at(-1)).toEqual([48, 32, 32, 32]); // pointer now over cell (1,1): 16+16+16
   });
   it("follows the pointer without a stroke, and a map switch clears it", () => {
     const host = mount(pencil(2, 1)); fireEvent.load(host.img);
