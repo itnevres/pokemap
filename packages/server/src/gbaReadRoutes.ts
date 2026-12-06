@@ -100,7 +100,10 @@ export function gbaReadRoutes(ctx: GbaRouteContext): (req: IncomingMessage, res:
         // MetatilePalette's primaryCount/secondaryCount props need to size
         // its grid; returning them here means the UI doesn't have to guess
         // or fetch tileset data separately.
-        return send(200, { ...stamp, map, layout, split, blocks, primaryCount: primary.metatileCount, secondaryCount: secondary.metatileCount });
+        // Plan 14A 14A-6: the canonical files that give the two tilesets' metatile ids their meaning, so a saved
+        // pattern can name them (tilesets alias files, so a symbol name is not an identity; S9). `tilesetPaths` is canonical.
+        const tilesetFiles = [project.tilesetPaths(layout.primaryTileset).metatilesBin, project.tilesetPaths(layout.secondaryTileset).metatilesBin];
+        return send(200, { ...stamp, map, layout, split, blocks, primaryCount: primary.metatileCount, secondaryCount: secondary.metatileCount, tilesetFiles });
       }
 
       const renderMatch = /^\/api\/render\/(.+)\.png$/.exec(url.pathname);

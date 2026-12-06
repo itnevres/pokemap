@@ -40,6 +40,8 @@ export interface MapLayoutData {
   /** The hub's current tileset version at the time of this reply (Task 10b). */
   tilesetVersion?: number;
   tilesetInstance?: string;
+  /** Plan 14A 14A-6: canonical [primary, secondary] metatile files the map payload names. */
+  tilesetFiles?: string[];
 }
 
 export interface UseMapLayoutResult {

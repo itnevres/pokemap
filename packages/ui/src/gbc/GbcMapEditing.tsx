@@ -9,6 +9,8 @@ import { GbcEventInspector } from "./GbcEventInspector.js";
 import type { UseGbcEditSessionResult } from "./hooks/useGbcEditSession.js";
 import type { GbcTimeOfDay } from "./time.js";
 import { EditingWorkspace } from "../shared/EditingWorkspace.js";
+import { PatternPanel } from "../shared/PatternPanel.js";
+import type { PatternLibrary } from "../shared/patternApi.js";
 import { useVisit } from "../shared/useVisit.js";
 import { GBC_CAPABILITIES, toolsFor, type BlockEditorSpec } from "../shell/adapter.js";
 import type { IndicatorBlock } from "@pokemap/core/indicator/gba";
@@ -36,11 +38,13 @@ export type GbcMapEditingCanvasProps = Pick<
 
 export interface GbcMapEditingProps {
   blockEditorSpec?: BlockEditorSpec;
+  /** Plan 14A 14A-6: the pattern library; absent mounts no Patterns panel in the rail. */
+  patterns?: PatternLibrary;
   onStrokeChain?: GbcMapCanvasProps["onStrokeChain"];
   /** Null only while `active` is false and no map is selected yet. */
   mapName: string | null;
   /** Null only while `active` is false (the World view before the context map's payload has loaded). */
-  data: GbcMapPayload | null;
+  data: (GbcMapPayload & { tilesetFiles?: string[] }) | null; // `tilesetFiles`: Plan 14A 14A-6, sent by the server's map payload
   time: GbcTimeOfDay;
   session: UseGbcEditSessionResult;
   hoveredMetatileId: number | null;
@@ -71,7 +75,7 @@ export interface GbcMapEditingProps {
  * callbacks, including A -> B -> A. The chosen TOOL deliberately survives; tileset picks must not.
 
  */
-export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId, onHoverMetatile, onOpenSave, onOpenIndicator, indicatorMessage, onDismissIndicatorMessage, onDiscarded, active = true, renderCanvas, blockEditorSpec, onStrokeChain }: GbcMapEditingProps) {
+export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId, onHoverMetatile, onOpenSave, onOpenIndicator, indicatorMessage, onDismissIndicatorMessage, onDiscarded, active = true, renderCanvas, blockEditorSpec, patterns, onStrokeChain }: GbcMapEditingProps) {
   const [toolKind, setToolKind] = useState<ToolKind | null>(null);
   const placement = useEventPlacement(mapName, toolKind, active);
   // Plan 14.2 (Task 14a/14b): a map cell (`from: "map"`, canvas or Edit block tool) or a palette block
@@ -265,6 +269,7 @@ export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId,
         selectedStamp={stamp}
         onEditBlock={blockEditorSpec && "blockCheck" in session ? onPaletteEditBlock : undefined}
       />
+      {patterns && <PatternPanel family="gbc" library={patterns} brush={stamp} onLoad={setStamp} tilesetFiles={data.tilesetFiles} />}
       <AddEventBar ref={placement.barRef} placing={placement.placing} onToggle={placement.onToggle} disabled={busy ? {
         object: "An edit request is in flight", warp: "An edit request is in flight", coord: "An edit request is in flight", bg: "An edit request is in flight",
       } : {

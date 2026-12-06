@@ -7,7 +7,8 @@ import type { NewPattern, PatternLibrary } from "./patternApi.js";
 export interface PatternBrush {
   width: number;
   height: number;
-  cells: { metatileId: number; collision?: number; elevation?: number }[];
+  // `metatileId` is optional because the GBA editor's `StampCell` is (a cell with none is a hole here).
+  cells: { metatileId?: number; collision?: number; elevation?: number }[];
 }
 
 export interface PatternPanelProps {
@@ -51,7 +52,7 @@ function saveBlocker(brush: PatternBrush | null, family: "gba" | "gbc", tilesetF
   if (brush === null) return "Pick or capture a brush to save it as a pattern.";
   const expected = brush.width * brush.height;
   let missing = brush.width < 1 || brush.height < 1 || brush.cells.length !== expected;
-  for (let i = 0; !missing && i < expected; i++) missing = brush.cells[i] === undefined;
+  for (let i = 0; !missing && i < expected; i++) missing = brush.cells[i]?.metatileId === undefined;
   if (missing) return "This brush has a hole; a complete stamp is needed to save it as a pattern.";
   if (family === "gba" && brush.cells.some((cell) => cell.collision === undefined || cell.elevation === undefined)) {
     return "A palette brush carries no collision or elevation; capture the area with the Dropper to save it as a pattern.";
@@ -67,8 +68,8 @@ function buildNewPattern(name: string, family: "gba" | "gbc", brush: PatternBrus
     for (let x = 0; x < brush.width; x++) {
       const cell = brush.cells[y * brush.width + x]!;
       row.push(family === "gba"
-        ? { metatileId: cell.metatileId, collision: cell.collision as number, elevation: cell.elevation as number }
-        : { metatileId: cell.metatileId });
+        ? { metatileId: cell.metatileId as number, collision: cell.collision as number, elevation: cell.elevation as number }
+        : { metatileId: cell.metatileId as number });
     }
     cells.push(row);
   }

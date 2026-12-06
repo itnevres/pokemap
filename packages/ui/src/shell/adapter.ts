@@ -6,6 +6,7 @@ import type { MapVisibilityInfo } from "../world/visibility.js";
 import type { UseDungeonsResult } from "../hooks/useDungeons.js";
 import type { UseContextEditingArgs, ContextEditing } from "../shared/useContextEditing.js";
 import type { useStrokeChainRegistry } from "../shared/useStrokeChain.js";
+import type { PatternLibrary } from "../shared/patternApi.js";
 
 export type Family = "gba" | "gbc";
 export type Mode = "map" | "world" | "dungeon";
@@ -111,6 +112,9 @@ export interface BlockEditorSpec {
 
 export interface EngineAdapter {
   blockEditorSpec?: BlockEditorSpec;
+  /** Plan 14A 14A-6 (B9): the saved-pattern library (list, create, rename, delete). Both families call the same
+   *  `/api/patterns` routes; the hub mounts the right family's project behind them. */
+  patterns?: PatternLibrary;
   family: Family;
   addEventFields: AddEventFieldAdapter["addEventFields"];
   addEventDefaults: AddEventFieldAdapter["addEventDefaults"];
