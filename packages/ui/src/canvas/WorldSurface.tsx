@@ -43,6 +43,7 @@ import {
   zoomWorldAboutPivot,
 } from "./worldView.js";
 import type { View } from "./view.js";
+import { arrowStep, keyPanned } from "./mapKeyboard.js";
 import type { EncounterEntry, SurfacePlacement, SurfaceWarp, SurfaceWorld, WorldSurfaceAdapter,
   WorldStatus, WorldOverlay } from "./worldSurfaceAdapter.js";
 import { errorMessage } from "@pokemap/core/errorMessage";
@@ -670,6 +671,10 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
       menuPointRef.current = { x: (box?.left ?? 0) + at.x, y: (box?.top ?? 0) + at.y };
       return { ...at, map: p.map };
     })) return;
+    // Ctrl+Arrow pans like the map canvas does (Plan 14A-4b); only while this canvas has focus, so it never meets word
+    // navigation in a text field (B3).
+    const step = e.ctrlKey && !e.altKey && !e.metaKey ? arrowStep(e.key) : null;
+    if (step) { e.preventDefault(); updateView((v) => keyPanned(v, step)); return; }
     if (e.key === "Escape") setSelected(new Set());
     if (e.key === "Enter" && p) onOpenMap?.(p.map);
     if (!["+", "=", "-", "_"].includes(e.key)) return;
