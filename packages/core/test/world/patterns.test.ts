@@ -94,10 +94,12 @@ describe("isPatternLibraryFile", () => {
 
   it("rejects cells whose rows do not match height and width", () => {
     const g = gba();
+    const r0 = g.cells[0]!;
+    const c00 = r0[0]!;
     expect(isPatternLibraryFile(lib([gba({ cells: [g.cells[0]] })]))).toBe(false); // one row short
     expect(isPatternLibraryFile(lib([gba({ cells: [...g.cells, g.cells[0]] })]))).toBe(false); // one row long
-    expect(isPatternLibraryFile(lib([gba({ cells: [[g.cells[0][0]], g.cells[1]] })]))).toBe(false); // short row
-    expect(isPatternLibraryFile(lib([gba({ cells: [[...g.cells[0], g.cells[0][0]], g.cells[1]] })]))).toBe(false); // long row
+    expect(isPatternLibraryFile(lib([gba({ cells: [[c00], g.cells[1]] })]))).toBe(false); // short row
+    expect(isPatternLibraryFile(lib([gba({ cells: [[...r0, c00], g.cells[1]] })]))).toBe(false); // long row
     expect(isPatternLibraryFile(lib([gba({ cells: "nope" })]))).toBe(false);
     expect(isPatternLibraryFile(lib([gba({ cells: [null, null] })]))).toBe(false);
     expect(isPatternLibraryFile(lib([gba({ cells: [[null, null], [null, null]] })]))).toBe(false);
@@ -152,7 +154,7 @@ describe("isPatternLibraryFile never throws", () => {
 });
 
 describe("isPatternCompatible", () => {
-  const gbaFiles = ["data/tilesets/primary/general", "data/tilesets/secondary/petalburg"];
+  const gbaFiles: [string, string] = ["data/tilesets/primary/general", "data/tilesets/secondary/petalburg"];
 
   it("is compatible for equal file sets and an equal split", () => {
     expect(isPatternCompatible(gba(), gbaFiles, { ...SPLIT })).toEqual({ compatible: true });

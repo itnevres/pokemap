@@ -29,3 +29,5 @@ See the table in the review file.
 
 ## Gate
 See the end of this file.
+
+Gate at `07565ac` (+ one test-types commit after it; `origin/master` already merged, "Already up to date" at `b2448cc`): 5697 pass / 1 fail / 306 files (1 failed file: `core/test/config/engine.test.ts` "parses the subject repo's real porymap.project.cfg", the known env fail); UI build pass; typecheck: the gate run failed on 7 `noUncheckedIndexedAccess` errors in the new test file (`gbaFiles[1]`, `cells[0][0]`), fixed by typing the fixtures; typecheck re-run on the fixed tree: pass, 0 errors; patterns test re-run after the fix: 41 pass. Subjects unchanged (both subject repos `git status --porcelain` empty before and after).
