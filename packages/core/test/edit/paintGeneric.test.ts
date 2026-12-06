@@ -99,6 +99,7 @@ describe("generic paintCells, GBA-shaped blocks", () => {
       let out: Gba[] = [];
       expect(() => { out = paintCells(blocks, 5, 5, rectTargets(ox, oy, 3, 3), stamp3, ox, oy); }).not.toThrow();
       expect(out).toHaveLength(25);
+      expect(Object.keys(out)).toHaveLength(25); // no stray property from an out-of-bounds index
       for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) {
         const sx = x - ox, sy = y - oy;
         const inside = sx >= 0 && sx < 3 && sy >= 0 && sy < 3;
