@@ -211,3 +211,25 @@ describe("generic floodFill", () => {
     }
   });
 });
+
+describe("generic key list (`keys`) edge cases", () => {
+  it("floodFill connectivity reads the original blocks even when `keys` leaves metatileId out", () => {
+    const blocks = [{ metatileId: 1, collision: 0 }, { metatileId: 1, collision: 0 }, { metatileId: 2, collision: 0 }];
+    const out = floodFill(blocks, 3, 1, 0, 0, { collision: 3 }, ["collision"]);
+    expect(out).toEqual([{ collision: 3 }, { collision: 3 }, { collision: 0 }]);
+  });
+
+  it("paintCells with `keys` returns exactly those keys on every block, painted or not", () => {
+    const blocks = gbaGrid(2, 1, 4);
+    const stamp: Stamp = { width: 1, height: 1, cells: [{ metatileId: 9, collision: 2, elevation: 3 }] };
+    const out = paintCells(blocks, 2, 1, [{ x: 0, y: 0 }], stamp, 0, 0, ["metatileId"]);
+    expect(out).toEqual([{ metatileId: 9 }, { metatileId: 4 }]);
+  });
+
+  it("without `keys`, a stamp cell key the block lacks is ignored and null values keep the block's own", () => {
+    const blocks = [{ metatileId: 1 }, { metatileId: 2, collision: 5 }];
+    const stamp = { width: 1, height: 1, cells: [{ metatileId: 8, collision: 3, elevation: 4 }] };
+    const out = paintCells(blocks, 2, 1, [{ x: 0, y: 0 }, { x: 1, y: 0 }], stamp as never, 0, 0);
+    expect(out).toEqual([{ metatileId: 8 }, { metatileId: 8, collision: 3 }]);
+  });
+});

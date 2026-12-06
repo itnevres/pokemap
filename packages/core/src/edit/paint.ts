@@ -14,19 +14,34 @@ export function readBlock<B extends object>(blocks: B[], gridWidth: number, grid
 }
 
 /**
- * Builds one output block by merging `cell` over `existing`, limited to
- * `keys`: each key takes `cell[key] ?? existing[key]`, so an omitted (or
- * null/undefined) stamp value preserves the target's own. Keys outside the
- * list are never copied from either side -- that is what keeps a GBC block
- * from gaining `collision`/`elevation` even when a stamp cell carries them.
+ * Builds one output block with exactly `keys`: each key takes
+ * `cell[key] ?? existing[key]`, so an omitted (or null/undefined) stamp value
+ * preserves the target's own. Keys outside the list are never copied from
+ * either side -- that is what keeps a GBC block from gaining `collision`/
+ * `elevation` even when a stamp cell carries them, and what drops a foreign
+ * field on the input block. `existing` may be absent (a target index past a
+ * short array): the block is then built from the cell alone.
  */
-function mergeBlock<B extends object>(keys: readonly (keyof B)[], existing: B, cell?: Partial<B>): B {
-  // Built from the key list alone, never spread from `existing`: that is
-  // what drops a foreign field (e.g. `collision` on a GBC block) rather
-  // than copying it through.
+function pickMerge<B extends object>(keys: readonly (keyof B)[], existing: B | undefined, cell?: Partial<B>): B {
   const out: Partial<Record<keyof B, unknown>> = {};
-  for (const key of keys) out[key] = cell?.[key] ?? existing[key];
+  for (const key of keys) out[key] = cell?.[key] ?? existing?.[key];
   return out as unknown as B;
+}
+
+/**
+ * Builds one output block with the block's OWN keys: a copy of `existing`,
+ * each of whose keys is overwritten by the cell's value when the cell has a
+ * non-null one. A cell key the block lacks is ignored, never added. One
+ * spread and a loop over the (at most three) cell keys: no per-cell key list.
+ */
+function overlayOwn<B extends object>(existing: B, cell: Partial<B>): B {
+  const out = { ...existing };
+  for (const key in cell) {
+    if (!(key in existing)) continue;
+    const value = cell[key];
+    if (value != null) (out as Record<string, unknown>)[key] = value;
+  }
+  return out;
 }
 
 /**
@@ -55,12 +70,12 @@ function mergeBlock<B extends object>(keys: readonly (keyof B)[], existing: B, c
  * holding onto the original `blocks` reference (e.g. EditSession.blocks
  * before a command applies) never sees it change out from under it.
  */
-export function paintCells<B extends { metatileId: number }>(
+export function paintCells<B extends { metatileId: number }, K extends keyof B = keyof B>(
   blocks: B[], gridWidth: number, gridHeight: number,
   targets: { x: number; y: number }[], stamp: Stamp<Partial<NoInfer<B>>>, originX: number, originY: number,
-  keys?: readonly (keyof B)[],
-): B[] {
-  const out: B[] = blocks.map((b) => keys ? mergeBlock(keys, b) : { ...b } as B);
+  keys?: readonly K[],
+): Pick<B, K>[] {
+  const out: B[] = blocks.map((b) => keys ? pickMerge<B>(keys, b) : { ...b });
   for (const t of targets) {
     if (t.x < 0 || t.y < 0 || t.x >= gridWidth || t.y >= gridHeight) continue;
     const sx = ((t.x - originX) % stamp.width + stamp.width) % stamp.width;
@@ -69,8 +84,11 @@ export function paintCells<B extends { metatileId: number }>(
     if (!cell) continue;
     const index = t.y * gridWidth + t.x;
     const existing = out[index];
-    if (!existing) continue;
-    out[index] = mergeBlock(keys ?? (Object.keys(existing) as (keyof B)[]), existing, cell);
+    // With a key list the block is built from the list, so a target past a
+    // short array is still written (as the old GBC code did); without one
+    // there are no keys to build from, so it is skipped (as the old GBA code did).
+    if (keys) out[index] = pickMerge<B>(keys, existing, cell);
+    else if (existing) out[index] = overlayOwn(existing, cell);
   }
   return out;
 }
@@ -87,11 +105,11 @@ export function paintCells<B extends { metatileId: number }>(
  * every output block to exactly that list. An out-of-grid start returns an
  * equal fresh array, and the input is never mutated.
  */
-export function floodFill<B extends { metatileId: number }>(
+export function floodFill<B extends { metatileId: number }, K extends keyof B = keyof B>(
   blocks: B[], gridWidth: number, gridHeight: number, x: number, y: number,
-  replacement: Partial<NoInfer<B>>, keys?: readonly (keyof B)[],
-): B[] {
-  const copyAll = (): B[] => keys ? blocks.map((b) => mergeBlock(keys, b)) : blocks.map((b) => ({ ...b } as B));
+  replacement: Partial<NoInfer<B>>, keys?: readonly K[],
+): Pick<B, K>[] {
+  const copyAll = (): B[] => blocks.map((b) => keys ? pickMerge<B>(keys, b) : { ...b });
   const start = readBlock(blocks, gridWidth, gridHeight, x, y);
   if (!start) return copyAll();
   const targetId = start.metatileId;
@@ -105,10 +123,12 @@ export function floodFill<B extends { metatileId: number }>(
     if (cx < 0 || cy < 0 || cx >= gridWidth || cy >= gridHeight) continue;
     const index = cy * gridWidth + cx;
     if (visited[index]) continue;
-    const here = out[index];
+    // Connectivity reads the ORIGINAL block: `out` may be narrowed to a key
+    // list that leaves out `metatileId`.
+    const here = blocks[index];
     if (!here || here.metatileId !== targetId) continue;
     visited[index] = 1;
-    out[index] = mergeBlock(keys ?? (Object.keys(here) as (keyof B)[]), here, replacement);
+    out[index] = keys ? pickMerge<B>(keys, here, replacement) : overlayOwn(here, replacement);
     stack.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
   }
 

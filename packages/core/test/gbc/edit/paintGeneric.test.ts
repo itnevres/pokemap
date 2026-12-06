@@ -122,3 +122,10 @@ describe("GBC floodFill over the generic implementation", () => {
     }
   });
 });
+
+describe("GBC paintCells on a short block array (as before 14A-1)", () => {
+  it("a target index past the end of the array is still written as { metatileId }", () => {
+    const out = paintCells([], 1, 1, [{ x: 0, y: 0 }], { width: 1, height: 1, cells: [{ metatileId: 7 }] }, 0, 0);
+    expect(out).toEqual([{ metatileId: 7 }]);
+  });
+});
