@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { ZOOM_LEVELS, type MapView } from "./view.js";
 import { EncounterBorder, type EncounterBorderEntry } from "../shared/EncounterBorder.js";
 import { useMapEncounterSummaries } from "../encounters/useMapEncounterSummaries.js";
@@ -15,6 +15,7 @@ import { useStage, useStageAutoFit } from "./useStage.js";
 import { useRasterComposite } from "./useRasterComposite.js";
 import type { MapHover, MapSurfaceAdapter, MapTool } from "./mapSurfaceAdapter.js";
 import type { EventKind } from "@pokemap/core/addEvent/types";
+import { adoptFocusReturn, armFocusReturn, arrowStep, claimEscape, disarmIdleFocusReturn, isTwoCornerTool, keyPanned, moveCursor, releaseFocusReturn, revealRect } from "./mapKeyboard.js";
 
 export interface EventPlacementProps {
   placing?: EventKind | null;
@@ -74,6 +75,19 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   // tool switch under a stationary pointer moves the ghost with the view and a map switch shows none.
   const [pointerState, setPointer] = useState<{ map: string; at: Point | null }>({ map: mapName, at: null });
   const pointerAt = pointerState.map === mapName ? pointerState.at : null;
+  // Keyboard model (spec S8): a clamped cell cursor, and the anchor of a Rect/Shift/Dropper selection. Refs own them
+  // so back-to-back key presses read the latest; state redraws. Like the capture, they never reach the shell (S13).
+  const cursorRef = useRef<Point>({ x: 0, y: 0 });
+  const anchorRef = useRef<Point | null>(null);
+  const [cursorState, setCursorState] = useState<{ map: string; at: Point }>({ map: mapName, at: cursorRef.current });
+  const [anchorState, setAnchorState] = useState<{ map: string; at: Point | null }>({ map: mapName, at: null });
+  const cursor = cursorState.map === mapName ? cursorState.at : { x: 0, y: 0 };
+  const anchor = anchorState.map === mapName ? anchorState.at : null;
+  // Whether the last input was the keyboard: the cursor ring and the ghost follow the cursor instead of the pointer.
+  const [keyboardInput, setKeyboardInput] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const setCursor = (at: Point) => { cursorRef.current = at; setCursorState({ map: mapName, at }); };
+  const setAnchor = (at: Point | null) => { anchorRef.current = at; setAnchorState({ map: mapName, at }); };
   const panning = useRef(false);
   const [dragPreview, setDragPreview] = useState<Point | null>(null);
   const [toggleState, setToggleState] = useState<{ map: string; values: Record<string, boolean> }>({ map: mapName, values: {} });
@@ -148,19 +162,21 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   const { pan, zoom } = stage.view;
   const selection = selectedEvent == null ? null : adapter.eventPosition(selectedEvent);
   const highlight = dragPreview ?? selection;
-  const marquee = capture ? clampedRect(capture.start, capture.end, g.width, g.height) : null;
+  const marquee = capture ? clampedRect(capture.start, capture.end, g.width, g.height)
+    : anchor ? clampedRect(anchor, cursor, g.width, g.height) : null;
+  const cursorRing = focused && keyboardInput ? cursor : null;
   const brushSize = editSession && activeTool ? adapter.brushSize?.(activeTool) : null;
-  const ghostCell = pointerAt ? boundedCell(pointerAt, { ...stage.view, originX: g.origin.x, originY: g.origin.y, cellPx: g.paintCellPx }, g.width, g.height) : null;
+  const ghostCell = keyboardInput ? (focused ? cursor : null) : pointerAt ? boundedCell(pointerAt, { ...stage.view, originX: g.origin.x, originY: g.origin.y, cellPx: g.paintCellPx }, g.width, g.height) : null;
   const ghost = !placing && !capture && ghostCell && brushSize ? clipFootprint(ghostCell, brushSize, g.width, g.height) : null;
   const raster = useRasterComposite({ imageUrl, imgRef, stageRef: stage.canvasRef,
     width: g.pixelWidth, height: g.pixelHeight, view: stage.view, viewport: stage.viewport,
     layers: adapter.overlays.map((layer) => ({ ...layer, enabled: enabled[layer.key]! })),
     decorateDeps: [highlight?.x, highlight?.y, !!dragPreview, g.origin.x, g.origin.y, g.eventCellPx, g.paintCellPx,
-      marquee?.x0, marquee?.y0, marquee?.x1, marquee?.y1, ghost?.x, ghost?.y, ghost?.w, ghost?.h],
+      cursorRing?.x, cursorRing?.y, marquee?.x0, marquee?.y0, marquee?.x1, marquee?.y1, ghost?.x, ghost?.y, ghost?.w, ghost?.h],
     decorate: (ctx) => {
       // Selection and the local drag candidate redraw only the stage, never the destructive overlay raster.
       // The candidate wins over the static ring; event geometry is in steps for GBC, not paint blocks.
-      if (!highlight && !marquee && !ghost) return;
+      if (!highlight && !marquee && !ghost && !cursorRing) return;
       // Canvas strokeStyle cannot resolve CSS var() itself. Read the live theme token at draw time;
       // dark-mode fallback also serves tests with no stylesheet.
       const color = getComputedStyle(document.documentElement).getPropertyValue("--overlay-selection").trim() || "#22d3ee";
@@ -168,6 +184,13 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
         ctx.save(); ctx.lineWidth = 2; ctx.strokeStyle = dragPreview ? "#ffffff" : color;
         ctx.strokeRect(pan.x + (g.origin.x + highlight.x * g.eventCellPx) * zoom + 1,
           pan.y + (g.origin.y + highlight.y * g.eventCellPx) * zoom + 1, g.eventCellPx * zoom - 2, g.eventCellPx * zoom - 2);
+        ctx.restore();
+      }
+      if (cursorRing) {
+        // The keyboard cursor: an outline of the exact cell Enter will act on, under any selection or ghost.
+        ctx.save(); ctx.lineWidth = 2; ctx.strokeStyle = color;
+        ctx.strokeRect(pan.x + (g.origin.x + cursorRing.x * g.paintCellPx) * zoom, pan.y + (g.origin.y + cursorRing.y * g.paintCellPx) * zoom,
+          g.paintCellPx * zoom, g.paintCellPx * zoom);
         ctx.restore();
       }
       const footprint = marquee ? { x: marquee.x0, y: marquee.y0, w: marquee.x1 - marquee.x0 + 1, h: marquee.y1 - marquee.y0 + 1 } : ghost;
@@ -195,6 +218,8 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     captureDrag.current = null;
     setCapture(null);
     setPointer({ map: mapName, at: null });
+    setCursor({ x: 0, y: 0 });
+    setAnchor(null);
     lastCell.current = null;
     eventDrag.current = null;
     panning.current = false;
@@ -210,6 +235,23 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     captureDrag.current = null;
     setCapture(null);
   }, [activeTool?.kind, !!editSession]);
+  // There is one active tool (B1): an anchor or selection belongs to the tool and session that began it, and to the
+  // moment before Add Event placement starts; changing any of them drops it.
+  useLayoutEffect(() => { setAnchor(null); }, [activeTool?.kind, !!editSession, !!placing]);
+
+  const canvasOf = useCallback(() => stage.canvasRef.current, [stage.canvasRef]);
+  useLayoutEffect(() => {
+    // Escape belongs to an open anchor only, and only when the press was made on this canvas and no dialog is up: any other press
+    // is left for the Add Event bar, the world context and the dialogs (they listen in the capture phase too).
+    const release = claimEscape((event) => {
+      if (anchorRef.current === null || event.target !== canvasOf() || document.querySelector('[aria-modal="true"]')) return false;
+      setAnchor(null);
+      return true;
+    });
+    adoptFocusReturn(canvasOf);
+    return () => { release(); releaseFocusReturn(canvasOf); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const geometry = (cellPx: number) => ({ ...stage.view, originX: g.origin.x, originY: g.origin.y, cellPx });
   const point = (event: MouseEvent<HTMLCanvasElement>): Point => {
@@ -219,16 +261,26 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   // Single-cell starts are bounded (outside means no edit); rect/shift ends stay raw because the server
   // skips overshooting targets. Event selection/releases use their own raw grid, allowing outside deselect.
   const paintAt = (event: MouseEvent<HTMLCanvasElement>) => boundedCell(point(event), geometry(g.paintCellPx), g.width, g.height);
+  // Opening a dialog arms the return of focus to this canvas for when it closes (B6).
+  const openEditBlock = (cell: Point) => { if (onEditBlock) { armFocusReturn(canvasOf); onEditBlock(cell); } };
+  const pickEvent = (pick: ((x: number, y: number, anchor: DOMRect) => void) | undefined, x: number, y: number, anchorRect: DOMRect) => {
+    if (pick) { armFocusReturn(canvasOf); pick(x, y, anchorRect); }
+  };
   const contextMenu = useMapContextMenu({ cellAt: paintAt, disabledReason: editBlockDisabledReason ?? (() => null),
-    onEditBlock: cell => onEditBlock?.(cell), resetKey: mapName, viewport: stage.viewport, suppressed: !!placing });
+    onEditBlock: openEditBlock, resetKey: mapName, viewport: stage.viewport, suppressed: !!placing,
+    onClose: () => canvasOf()?.focus() });
   const rawPaintAt = (event: MouseEvent<HTMLCanvasElement>) => rawCell(point(event), geometry(g.paintCellPx));
   const eventAt = (event: MouseEvent<HTMLCanvasElement>) => rawCell(point(event), geometry(g.eventCellPx));
   const onMouseDown = (event: MouseEvent<HTMLCanvasElement>) => {
     if (event.button !== 0) return;
+    // The pointer takes over from the keyboard: its anchor is dropped and the ghost goes back to the pointer.
+    disarmIdleFocusReturn();
+    setAnchor(null);
+    setKeyboardInput(false);
     if (placing || activeTool?.kind === "sign") {
       const cell = boundedCell(point(event), geometry(g.eventCellPx), g.width * g.paintCellPx / g.eventCellPx, g.height * g.paintCellPx / g.eventCellPx);
       const pick = placing ? onEventPick : onSignPick;
-      if (cell) pick?.(cell.x, cell.y, cellRect(event.currentTarget.getBoundingClientRect(),
+      if (cell) pickEvent(pick, cell.x, cell.y, cellRect(event.currentTarget.getBoundingClientRect(),
         event.currentTarget.width, event.currentTarget.height, cell, geometry(g.eventCellPx)));
       return;
     }
@@ -237,7 +289,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     // pan. Event placement above still wins.
     if (activeTool?.kind === "editBlock") {
       const cell = paintAt(event);
-      if (cell && !editBlockDisabledReason?.()) onEditBlock?.(cell);
+      if (cell && !editBlockDisabledReason?.()) openEditBlock(cell);
       return;
     }
     // Event selection precedes paint only with no tool. Raw cells deliberately allow an outside deselect, and a
@@ -273,6 +325,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     // Placing owns the click, not the drag: keep the hover readout live, skip drag/paint/pan.
     if (placing) { setHover({ map: mapName, value: adapter.hoverAt(screenToSource(point(event), stage.view), enabled) }); return; }
     setPointer({ map: mapName, at: point(event) });
+    setKeyboardInput(false);
     if (captureDrag.current) {
       // Hover keeps tracking under a capture drag: the readout and the hovered-metatile callback stay live.
       setHover({ map: mapName, value: adapter.hoverAt(screenToSource(point(event), stage.view), enabled) });
@@ -338,6 +391,69 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     // final cell and finish the stroke without applying rect/shift (P12-4a no-capture fallback).
     if (!stage.hasCapture()) { abandon(); stage.endPan(); }
   };
+  // Enter applies the active tool at the keyboard cursor, mirroring what a click at that cell does (spec S8).
+  const onEnter = (canvas: HTMLCanvasElement) => {
+    const at = cursorRef.current;
+    if (placing || activeTool?.kind === "sign") {
+      // Event cells can be finer than paint cells (GBC): the event goes at the cursor block's top-left step.
+      const scale = g.paintCellPx / g.eventCellPx;
+      pickEvent(placing ? onEventPick : onSignPick, at.x * scale, at.y * scale,
+        cellRect(canvas.getBoundingClientRect(), canvas.width, canvas.height, at, geometry(g.paintCellPx)));
+      return;
+    }
+    if (!activeTool) return;
+    if (activeTool.kind === "editBlock") {
+      if (!editBlockDisabledReason?.()) openEditBlock(at);
+      return;
+    }
+    if (!editSession) return;
+    const start = anchorRef.current;
+    if (activeTool.kind === "dropper") {
+      const rect = start ? clampedRect(start, at, g.width, g.height) : null;
+      const stamp = rect && (rect.x0 !== rect.x1 || rect.y0 !== rect.y1) ? adapter.captureStamp(rect) : adapter.dropperStamp(start ?? at);
+      setAnchor(null);
+      if (stamp != null) onDropperPick?.(stamp);
+      return;
+    }
+    if (isTwoCornerTool(activeTool.kind) && !start) { setAnchor(at); return; }
+    if (chain.isOpen()) return; // a mouse stroke is still in flight
+    setAnchor(null);
+    strokeStart.current = start ?? at;
+    lastCell.current = null;
+    chain.start(editSession, adapter.paintBody(activeTool, start ?? at));
+    finishStroke(at);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLCanvasElement>) => {
+    if (event.defaultPrevented || event.altKey || event.metaKey || document.querySelector('[aria-modal="true"]')) return;
+    disarmIdleFocusReturn();
+    const step = arrowStep(event.key);
+    if (step) {
+      if (event.ctrlKey) { event.preventDefault(); stage.updateView((view) => keyPanned(view, step)); return; }
+      // Shift+Arrow grows a selection, which only the Dropper has (B2); anywhere else it is not ours.
+      const selecting = activeTool?.kind === "dropper" && !!editSession;
+      if (event.shiftKey && !selecting) return;
+      event.preventDefault();
+      if (event.shiftKey && anchorRef.current === null) setAnchor(cursorRef.current);
+      const next = moveCursor(cursorRef.current, step, g.width, g.height);
+      setCursor(next);
+      setKeyboardInput(true);
+      const origin = { x: g.origin.x + next.x * g.paintCellPx, y: g.origin.y + next.y * g.paintCellPx };
+      const revealed = revealRect(stage.view, stage.viewport, { x: stage.view.pan.x + origin.x * zoom, y: stage.view.pan.y + origin.y * zoom,
+        w: g.paintCellPx * zoom, h: g.paintCellPx * zoom });
+      if (revealed) stage.updateView(revealed);
+      return;
+    }
+    if (event.key === "Enter" && !event.ctrlKey && !event.shiftKey && !event.repeat) {
+      event.preventDefault();
+      setKeyboardInput(true);
+      onEnter(event.currentTarget);
+    }
+  };
+  // Focus by keyboard shows the cursor at once; a click does not (the ring would follow every mouse press).
+  const onFocus = (event: React.FocusEvent<HTMLCanvasElement>) => {
+    setFocused(true);
+    try { if (event.currentTarget.matches(":focus-visible")) setKeyboardInput(true); } catch { setKeyboardInput(true); }
+  };
   // The composite rect includes border rings, so sprites never cover map/border-block pixels.
   // Memoised: EncounterBorder clears tooltips on entries changes; unrelated renders must not clear one.
   const entries = useMemo<EncounterBorderEntry[]>(() => [{ map: mapName,
@@ -361,7 +477,8 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
       onPointerDown={(event) => { if (event.button === 0) stage.onPointerDown(event); }}
       onPointerCancel={stage.onPointerCancel} onLostPointerCapture={stage.onLostPointerCapture}
       onContextMenu={onEditBlock ? contextMenu.onContextMenu : undefined}
-      onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={onMouseLeave}>
+      onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={onMouseLeave}
+      ariaLabel={`Map canvas, cell ${cursor.x},${cursor.y}`} onKeyDown={onKeyDown} onFocus={onFocus} onBlur={() => setFocused(false)}>
       {onEditBlock && contextMenu.element}
       {placing && <div className="map-canvas__placement-hint" role="status">Click a tile to place the event. Esc to cancel.</div>}
       <EncounterBorder enabled={encountersOn} entries={entries} zoom={zoom * encounter.unitPx} lodZoom={0}

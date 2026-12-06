@@ -1278,3 +1278,24 @@ it("an unresolved marker still shows its own alert", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+it("Ctrl+Arrow pans the world view by a fixed step and claims the key; a plain Arrow is left alone (Plan 14A-4b, B3)", async () => {
+  adapter.fetchWarps = async (map) => map === "A" ? [{ point: { x: 2, y: 3 }, popupMap: "B" }] : map === "B" ? [{ point: { x: 4, y: 5 } }] : [];
+  adapter.resolveWarp = (warp, cache) => {
+    const dest = warp.popupMap && cache.get(warp.popupMap)?.[0];
+    return dest && warp.popupMap ? { map: warp.popupMap, point: dest.point } : null;
+  };
+  const host = mount({ mapFilter: new Set(["B", "A"]) });
+  fireEvent.click(screen.getByRole("switch", { name: "Connection lines" }));
+  await settle();
+  const origin = () => { const line = host.container.querySelector(".world-canvas__connections line")!; return [Number(line.getAttribute("x1")), Number(line.getAttribute("y1"))]; };
+  const [x, y] = origin();
+  expect(fireEvent.keyDown(canvas(host), { key: "ArrowRight", ctrlKey: true })).toBe(false);
+  await settle();
+  expect(origin()).toEqual([x - 64, y]);
+  fireEvent.keyDown(canvas(host), { key: "ArrowDown", ctrlKey: true }); await settle();
+  expect(origin()).toEqual([x - 64, y - 64]);
+  expect(fireEvent.keyDown(canvas(host), { key: "ArrowLeft" })).toBe(true);
+  await settle();
+  expect(origin()).toEqual([x - 64, y - 64]);
+});
