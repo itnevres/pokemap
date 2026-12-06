@@ -319,14 +319,39 @@ describe("Escape cancels an anchor or selection only", () => {
     key(host.canvas, "Enter"); // the anchor is still there: this commits
     expect(host.props.adapter.finishBody).toHaveBeenCalledTimes(1);
   });
-  it("Escape during a mouse Dropper drag cancels the marquee: the release picks nothing", () => {
-    const pick = vi.fn(); const host = mount({ activeTool: { kind: "dropper" }, onDropperPick: pick });
+  it("Escape during a mouse Dropper drag cancels the marquee at once and for good: the release picks nothing", () => {
+    const pick = vi.fn(); const host = mount({ activeTool: { kind: "dropper" }, onDropperPick: pick }); fireEvent.load(host.img);
     host.canvas.focus();
     fireEvent.mouseDown(host.canvas, { button: 0, buttons: 1, clientX: 40, clientY: 40 });
     fireEvent.mouseMove(host.canvas, { button: 0, buttons: 1, clientX: 72, clientY: 56 });
+    expect(lastStroke()).toEqual([32, 32, 48, 32]);
+    context.strokeRect.mockClear();
     expect(key(host.canvas, "Escape")).toBe(false);
-    fireEvent.mouseUp(host.canvas, { button: 0, buttons: 0, clientX: 72, clientY: 56 });
+    fireEvent.mouseMove(host.canvas, { button: 0, buttons: 1, clientX: 88, clientY: 72 }); // button still held
+    expect(context.strokeRect).not.toHaveBeenCalled();
+    fireEvent.mouseUp(host.canvas, { button: 0, buttons: 0, clientX: 88, clientY: 72 });
     expect(pick).not.toHaveBeenCalled();
+  });
+  it("a keyboard selection cannot start under a mouse drag, and Escape ends the drag and any anchor together", () => {
+    const pick = vi.fn(); const host = mount({ activeTool: { kind: "dropper" }, onDropperPick: pick });
+    host.canvas.focus();
+    fireEvent.mouseDown(host.canvas, { button: 0, buttons: 1, clientX: 40, clientY: 40 });
+    expect(key(host.canvas, "ArrowRight", { shiftKey: true })).toBe(true); // left alone: the mouse owns the gesture
+    expect(label(host.canvas)).toBe("Map canvas, cell 0,0");
+    key(host.canvas, "Escape");
+    fireEvent.mouseUp(host.canvas, { button: 0, buttons: 0, clientX: 40, clientY: 40 });
+    key(host.canvas, "Enter");
+    expect(pick.mock.calls).toEqual([["one:0,0"]]);
+  });
+  it("inside a modal workspace (warp popup) Escape still cancels the anchor and stays out of the popup's own handler", () => {
+    const props: Props = { mapName: "A", adapter: adapter(), editSession: session(), activeTool: { kind: "rect" }, view: { zoom: 1, pan: { x: 0, y: 0 } } };
+    const { container } = render(<div aria-modal="true" data-warp-popup><MapSurface {...props} /></div>);
+    const canvas = container.querySelector("canvas")!; const popupHeard = vi.fn();
+    container.firstElementChild!.addEventListener("keydown", popupHeard);
+    keys(canvas, "Enter", "ArrowRight");
+    expect(key(canvas, "Escape")).toBe(false);
+    expect(popupHeard.mock.calls.filter(([event]) => (event as KeyboardEvent).key === "Escape")).toHaveLength(0);
+    expect(key(canvas, "Escape")).toBe(true); // nothing left to cancel: the popup gets its Escape
   });
   it("a module re-evaluated after other Escape listeners joined still runs first (HMR): one shared listener", async () => {
     const intervening = vi.fn(); window.addEventListener("keydown", intervening, true);
@@ -480,6 +505,17 @@ describe("focus returns to the canvas", () => {
     const first = canvasOf(container);
     first.focus(); key(first, "Enter");
     rerender(<Host mapName="B" remount />);
+    const second = canvasOf(container);
+    expect(second).not.toBe(first);
+    fireEvent.click(screen.getByText("Close dialog")); await flush();
+    expect(document.activeElement).toBe(second);
+  });
+  it("B6 also holds under StrictMode, with the workspace inside a modal popup", async () => {
+    const { StrictMode } = await import("react");
+    const { container, rerender } = render(<StrictMode><div aria-modal="true" data-warp-popup><Host mapName="A" remount /></div></StrictMode>);
+    const first = canvasOf(container);
+    first.focus(); key(first, "Enter");
+    rerender(<StrictMode><div aria-modal="true" data-warp-popup><Host mapName="B" remount /></div></StrictMode>);
     const second = canvasOf(container);
     expect(second).not.toBe(first);
     fireEvent.click(screen.getByText("Close dialog")); await flush();

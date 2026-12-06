@@ -247,9 +247,8 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     const release = claimEscape((event) => {
       const canvas = canvasOf();
       if (event.target !== canvas || modalAbove(canvas)) return false;
-      if (captureDrag.current) { captureDrag.current = null; setCapture(null); return true; }
-      if (anchorRef.current === null) return false;
-      setAnchor(null);
+      if (captureDrag.current === null && anchorRef.current === null) return false;
+      captureDrag.current = null; setCapture(null); setAnchor(null);
       return true;
     });
     adoptFocusReturn(canvasOf);
@@ -430,6 +429,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   const onKeyDown = (event: KeyboardEvent<HTMLCanvasElement>) => {
     if (event.defaultPrevented || event.altKey || event.metaKey || modalAbove(event.currentTarget)) return;
     disarmIdleFocusReturn();
+    if (captureDrag.current) return; // a mouse drag owns the selection until it ends or Escape cancels it
     const step = arrowStep(event.key);
     if (step) {
       if (event.ctrlKey) { event.preventDefault(); stage.updateView((view) => keyPanned(view, step)); return; }
