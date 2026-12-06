@@ -95,6 +95,15 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
   const [nameDraft, setNameDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
+  // Focus to restore after the render that removes the focused control (a closed field, a deleted row).
+  const pendingFocus = useRef<{ row: string } | { save: true } | null>(null);
+  useEffect(() => {
+    const want = pendingFocus.current;
+    if (want === null) return;
+    pendingFocus.current = null;
+    if ("row" in want) rowRefs.current.get(want.row)?.focus(); else saveButtonRef.current?.focus();
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -106,7 +115,10 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
     return () => { cancelled = true; };
   }, [library]);
 
-  const cancelName = () => { setEditingId(null); setSavingOpen(false); setNameDraft(""); setActionError(null); };
+  const cancelName = () => {
+    if (editingId !== null) pendingFocus.current = { row: editingId }; else if (savingOpen) pendingFocus.current = { save: true };
+    setEditingId(null); setSavingOpen(false); setNameDraft(""); setActionError(null);
+  };
   const beginRename = (pattern: SavedPattern) => { setConfirmId(null); setSavingOpen(false); setEditingId(pattern.id); setNameDraft(pattern.name); setActionError(null); };
   const beginSave = () => { setEditingId(null); setConfirmId(null); setNameDraft(""); setActionError(null); setSavingOpen(true); };
 
@@ -120,6 +132,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
     try {
       const updated = await library.rename(pattern.id, name);
       setPatterns((prev) => (prev === null ? prev : prev.map((item) => (item.id === updated.id ? updated : item))));
+      pendingFocus.current = { row: pattern.id };
       setEditingId(null);
       setNameDraft("");
       setActionError(null);
@@ -134,12 +147,16 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
     const source = brush;
     const files = tilesetFiles;
     if (busy || source === null || files === undefined) return;
+    // The brush can change while the form is open (a palette pick drops collision/elevation): re-check, do not send it.
+    const blocked = saveBlocker(source, family, files);
+    if (blocked !== null) return setActionError(blocked);
     const invalid = nameError(nameDraft, patterns ?? [], null);
     if (invalid !== null) return setActionError(invalid);
     setBusy(true);
     try {
       const created = await library.create(buildNewPattern(nameDraft.trim(), family, source, files, split));
       setPatterns((prev) => (prev === null ? [created] : [...prev, created]));
+      pendingFocus.current = { save: true };
       setSavingOpen(false);
       setNameDraft("");
       setActionError(null);
@@ -155,6 +172,9 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
     setBusy(true);
     try {
       await library.remove(pattern.id);
+      const at = patterns?.findIndex((item) => item.id === pattern.id) ?? -1;
+      const neighbour = patterns?.[at + 1] ?? patterns?.[at - 1];
+      pendingFocus.current = neighbour ? { row: neighbour.id } : { save: true };
       setPatterns((prev) => (prev === null ? prev : prev.filter((item) => item.id !== pattern.id)));
       setActionError(null);
     } catch (error) {
@@ -175,6 +195,14 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
   };
 
   const onRowKey = (event: KeyboardEvent<HTMLLIElement>, index: number, pattern: SavedPattern, disabled: boolean) => {
+    // Escape closes this row's open confirmation and stays local: the in-context world overlay treats an Escape
+    // from a non-text target as "leave in-context editing" (`useWorldContext`).
+    if (event.key === "Escape" && confirmId === pattern.id) {
+      event.stopPropagation();
+      pendingFocus.current = { row: pattern.id };
+      setConfirmId(null);
+      return;
+    }
     // Keys from a button or input inside the row belong to that control.
     if (event.target !== event.currentTarget) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -197,7 +225,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
     else if (event.key === "Escape") { event.preventDefault(); cancelName(); }
   };
 
-  const alert = listError ?? actionError;
+  const alert = actionError ?? listError;
   const blocker = saveBlocker(brush, family, tilesetFiles);
   const activeIndex = patterns === null ? 0 : Math.min(focusIndex, patterns.length - 1);
   const draftInput = (commit: () => void) => (
@@ -220,7 +248,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
       ) : patterns.length === 0 ? (
         <p className="pattern-panel__hint">No saved patterns yet.</p>
       ) : (
-        <ul className="pattern-panel__list" role="listbox" aria-label="Saved patterns">
+        <ul className="pattern-panel__list" aria-label="Saved patterns">
           {patterns.map((pattern, index) => {
             const reason = incompatibility(pattern, family, tilesetFiles, split);
             const disabled = reason !== null;
@@ -229,11 +257,10 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
               <li
                 key={pattern.id}
                 ref={(element) => { if (element !== null) rowRefs.current.set(pattern.id, element); else rowRefs.current.delete(pattern.id); }}
-                role="option"
-                aria-selected={false}
                 aria-disabled={disabled ? "true" : undefined}
                 tabIndex={index === activeIndex ? 0 : -1}
                 className={`pattern-panel__row${disabled ? " pattern-panel__row--disabled" : ""}`}
+                onFocus={(event) => { if (event.target === event.currentTarget) setFocusIndex(index); }}
                 onKeyDown={(event) => onRowKey(event, index, pattern, disabled)}
                 onClick={(event) => { if (!(event.target instanceof Element && event.target.closest("button, input")) && !disabled) onLoad(patternToBrush(pattern)); }}
               >
@@ -242,10 +269,10 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
                     <span className="pattern-panel__name">{pattern.name}</span>
                     <span className="pattern-panel__size">{pattern.width}x{pattern.height}</span>
                     {reason !== null ? <span className="pattern-panel__reason">{reason}</span> : null}
-                    <button type="button" className="pattern-panel__action" onClick={(event) => { stop(event); beginRename(pattern); }}>
+                    <button type="button" className="pattern-panel__action" disabled={busy} onClick={(event) => { stop(event); beginRename(pattern); }}>
                       Rename {pattern.name}
                     </button>
-                    <button type="button" className="pattern-panel__action" onClick={(event) => { stop(event); setEditingId(null); setActionError(null); setConfirmId(pattern.id); }}>
+                    <button type="button" className="pattern-panel__action" disabled={busy} onClick={(event) => { stop(event); setEditingId(null); setActionError(null); setConfirmId(pattern.id); }}>
                       Delete {pattern.name}
                     </button>
                     {confirmId === pattern.id ? (
@@ -254,7 +281,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
                         <button type="button" className="pattern-panel__action" onClick={(event) => { stop(event); void confirmDelete(pattern); }}>
                           Confirm delete
                         </button>
-                        <button type="button" className="pattern-panel__action" onClick={(event) => { stop(event); setConfirmId(null); }}>
+                        <button type="button" className="pattern-panel__action" onClick={(event) => { stop(event); pendingFocus.current = { row: pattern.id }; setConfirmId(null); }}>
                           Cancel delete
                         </button>
                       </span>
@@ -267,7 +294,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
         </ul>
       )}
       <div className="pattern-panel__save">
-        <button type="button" className="pattern-panel__save-button" disabled={blocker !== null} onClick={beginSave}>
+        <button type="button" ref={saveButtonRef} className="pattern-panel__save-button" disabled={blocker !== null} onClick={beginSave}>
           Save as pattern
         </button>
         {blocker !== null ? <p className="pattern-panel__hint">{blocker}</p> : null}

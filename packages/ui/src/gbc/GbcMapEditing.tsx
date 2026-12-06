@@ -269,7 +269,7 @@ export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId,
         selectedStamp={stamp}
         onEditBlock={blockEditorSpec && "blockCheck" in session ? onPaletteEditBlock : undefined}
       />
-      {patterns && <PatternPanel family="gbc" library={patterns} brush={stamp} onLoad={setStamp} tilesetFiles={data.tilesetFiles} />}
+      {patterns && <PatternPanel key={mapName ?? ""} family="gbc" library={patterns} brush={stamp} onLoad={setStamp} tilesetFiles={data.tilesetFiles} />}
       <AddEventBar ref={placement.barRef} placing={placement.placing} onToggle={placement.onToggle} disabled={busy ? {
         object: "An edit request is in flight", warp: "An edit request is in flight", coord: "An edit request is in flight", bg: "An edit request is in flight",
       } : {

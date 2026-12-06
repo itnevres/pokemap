@@ -266,7 +266,7 @@ export function MapEditingWorkspace({ active = true, mapName, data, editSession,
           onEditBlock={blockEditorSpec && mapName !== null && "blockCheck" in editSession ? onPaletteEditBlock : undefined}
         />
       )}
-      {patterns && data && <PatternPanel family="gba" library={patterns} brush={currentStamp} onLoad={setCurrentStamp} tilesetFiles={data.tilesetFiles} split={data.split} />}
+      {patterns && data && <PatternPanel key={mapName ?? ""} family="gba" library={patterns} brush={currentStamp} onLoad={setCurrentStamp} tilesetFiles={data.tilesetFiles} split={data.split} />}
       <AddEventBar ref={placement.barRef} placing={placement.placing} onToggle={placement.onToggle}
         disabled={addDisabled} />
       <EventInspector indicatorSource={currentMap} mapName={mapName ?? undefined} onEditIndicator={(edit) => { editing.setIndicatorEdit(edit); setIndicatorOpen(true); }} selected={selectedEvent} onMove={"createEvent" in editSession ? onTrackedMove : onMoveEventFromInspector} onDelete={ref => trackEdit(() => onDeleteEvent(ref))} onDuplicate={onDuplicate} duplicateDisabledReason={duplicateDisabledReason} />

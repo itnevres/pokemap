@@ -553,6 +553,12 @@ describe("MapEditingWorkspace block editor mount (Plan 14.2 Task 14a)", () => {
   });
 });
 
+const findRow = (name: RegExp) => waitFor(() => {
+  const row = screen.queryAllByRole("listitem").find((li) => name.test(li.textContent ?? ""));
+  if (!row) throw new Error(`no row ${name}`);
+  return row;
+});
+
 describe("MapEditingWorkspace Patterns panel (Plan 14A 14A-6)", () => {
   const P = "data/tilesets/primary/general/metatiles.bin";
   const S = "data/tilesets/secondary/petalburg/metatiles.bin";
@@ -570,7 +576,7 @@ describe("MapEditingWorkspace Patterns panel (Plan 14A 14A-6)", () => {
   it("lists the library against the payload's tileset files and split; loading a pattern calls setCurrentStamp with collision and elevation", async () => {
     const setCurrentStamp = vi.fn();
     render(<MapEditingWorkspace mapName="Foo" data={{ ...DATA, tilesetFiles: [P, S] }} editSession={editSession} editing={makeEditing({ setCurrentStamp })} patterns={library()} />);
-    const row = await screen.findByRole("option", { name: /House/ });
+    const row = await findRow(/House/);
     expect(row.getAttribute("aria-disabled")).not.toBe("true");
     fireEvent.keyDown(row, { key: "Enter" });
     expect(setCurrentStamp).toHaveBeenCalledWith({ width: 2, height: 1, cells: [{ metatileId: 1, collision: 0, elevation: 3 }, { metatileId: 2, collision: 1, elevation: 3 }] });
@@ -578,6 +584,6 @@ describe("MapEditingWorkspace Patterns panel (Plan 14A 14A-6)", () => {
 
   it("a different split or secondary tileset shows the pattern disabled", async () => {
     render(<MapEditingWorkspace mapName="Foo" data={{ ...DATA, tilesetFiles: [P, "data/tilesets/secondary/other/metatiles.bin"] }} editSession={editSession} editing={makeEditing()} patterns={library()} />);
-    expect((await screen.findByRole("option", { name: /House/ })).getAttribute("aria-disabled")).toBe("true");
+    expect((await findRow(/House/)).getAttribute("aria-disabled")).toBe("true");
   });
 });
