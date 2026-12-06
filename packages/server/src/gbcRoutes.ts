@@ -60,6 +60,7 @@ import type {
   GbcWorldPayload,
   GbcEncountersPayload,
 } from "@pokemap/core/gbc/wire";
+import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
 import { applySidecar, readSidecar, type Sidecar } from "@pokemap/core/world/sidecar";
 import { wireConflicts } from "@pokemap/core/world/conflictAcceptance";
 import { encodePng } from "@pokemap/cli/src/png.js";
@@ -152,7 +153,7 @@ export function buildGbcGroupsPayload(proj: GbcProject): { groupOrder: string[];
  * be unit-tested directly against a stub `GbcProject`, without needing
  * `createGbcProjectHandler` restructured for dependency injection.
  */
-export function buildGbcMapPayload(proj: GbcProject, map: GbcMap, symbols?: SymbolIndex, tilesetVersion = 0, tilesetInstance?: string): GbcMapPayload & { tilesetVersion: number; tilesetInstance?: string } {
+export function buildGbcMapPayload(proj: GbcProject, map: GbcMap, symbols?: SymbolIndex, tilesetVersion = 0, tilesetInstance?: string): GbcMapPayload & { tilesetVersion: number; tilesetInstance?: string; tilesetFiles: string[] } {
   const { layout } = proj.layout(map);
   const ts = proj.tileset(map.tileset);
 
@@ -182,13 +183,15 @@ export function buildGbcMapPayload(proj: GbcProject, map: GbcMap, symbols?: Symb
     blocks: layout.blocks,
     metatileCount: ts.metatiles.length,
     tileset: { constName: ts.constName, name: ts.name },
+    // Plan 14A 14A-6: the file a saved pattern names for this tileset (tilesets alias files, so not the const name).
+    tilesetFiles: [canonicalTilesetPath(ts.metatilesPath)],
     collision: ts.collision,
     collisionInfo,
     events,
     defects,
     incomplete,
     paddingWidth: proj.paddingWidth(),
-  } satisfies GbcMapPayload & { tilesetVersion: number; tilesetInstance?: string };
+  } satisfies GbcMapPayload & { tilesetVersion: number; tilesetInstance?: string; tilesetFiles: string[] };
 }
 
 /**

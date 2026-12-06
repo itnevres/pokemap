@@ -946,7 +946,7 @@ describe("App -- discard flow", () => {
     expect(fetchMock).not.toHaveBeenCalledWith("/api/edit/PalletTown/discard", expect.anything());
     // Still dirty -- the cancelled discard changed nothing.
     expect(screen.getByTestId("dirty-indicator")).toBeTruthy();
-    expect((screen.getByRole("button", { name: /Save/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Save Changes" }) as HTMLButtonElement).disabled).toBe(false);
 
     confirmSpy.mockRestore();
     vi.unstubAllGlobals();

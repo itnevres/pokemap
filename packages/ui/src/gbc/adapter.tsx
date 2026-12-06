@@ -1,3 +1,4 @@
+import { createPatternLibrary } from "../shared/patternApi.js";
 import { addEventFields, addEventDefaults } from "./addEventFields.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GbcMapEditing, type GbcMapEditingCanvasProps } from "./GbcMapEditing.js";
@@ -94,6 +95,7 @@ export function useGbcRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
     indicatorMessage,
     onDismissIndicatorMessage: () => setIndicatorMessage(null),
     onDiscarded: () => setSwitchError(null),
+    patterns,
   };
 
   const renderWorld = (s: ShellSlots) => {
@@ -215,8 +217,11 @@ const blockEditorSpec: BlockEditorSpec = {
   modes: ["1x1", "2x2", "4x4"],
 };
 
+const patterns = createPatternLibrary();
+
 export const gbcAdapter = {
   blockEditorSpec,
+  patterns,
   addEventFields, addEventDefaults,
   family: "gbc",
   label: "Crystal",

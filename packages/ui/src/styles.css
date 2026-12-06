@@ -3294,3 +3294,181 @@ input {
 .block-editor button:hover:enabled { background: var(--bg-hover); }
 .block-editor button:disabled, .block-editor select:disabled, .block-editor input:disabled { color: var(--text-muted); cursor: default; }
 .block-editor__grid button { font-family: var(--font-data); }
+
+/* Plan 14A Task 6: the saved-patterns panel. Same panel tokens as `.palette`
+   (panel background, data font for sizes) and the danger-bordered error look
+   of `.app__event-op-error`, so it needs no second visual language. */
+.pattern-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--bg-panel);
+}
+
+.pattern-panel__heading {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pattern-panel__hint {
+  margin: 0;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.pattern-panel__error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--danger);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.pattern-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.pattern-panel__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pattern-panel__row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.pattern-panel__row--disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.pattern-panel__name {
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.pattern-panel__size {
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* The whole reason a row is aria-disabled takes its own line, so a disabled
+   row still reads its reason where the user lands. */
+.pattern-panel__reason {
+  flex-basis: 100%;
+  font-size: var(--text-xs);
+  color: var(--danger);
+}
+
+.pattern-panel__action {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.pattern-panel__action:hover {
+  background: var(--bg-hover);
+}
+
+.pattern-panel__action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.pattern-panel__confirm {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.pattern-panel__confirm-text {
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.pattern-panel__input {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.pattern-panel__input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.pattern-panel__save {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.pattern-panel__save-button {
+  align-self: flex-start;
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.pattern-panel__save-button:hover:enabled {
+  background: var(--bg-hover);
+}
+
+.pattern-panel__save-button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.pattern-panel__save-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.pattern-panel__save-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
