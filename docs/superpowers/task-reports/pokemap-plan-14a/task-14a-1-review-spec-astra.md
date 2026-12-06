@@ -1,0 +1,7 @@
+- **Major — `floodFill` silently skips filling when `keys` excludes `metatileId`.** [paint.ts:109](C:/Programming%20Projects/PokeMap/.claude/worktrees/h-14a-1/packages/core/src/edit/paint.ts:109): `copyAll()` removes excluded keys before traversal, but connectivity reads `here.metatileId` from that projected output. For `floodFill([{metatileId:1, collision:0}], 1, 1, 0, 0, {collision:3}, ["collision"])`, the result is `[{collision:0}]`, rather than `[{collision:3}]`. The brief permits this key list. Determine connectivity from the original blocks; apply key filtering only to output. Neither oracle covers this case.
+
+- **Minor — GBC painting no longer populates missing in-grid cells.** [paint.ts:72](C:/Programming%20Projects/PokeMap/.claude/worktrees/h-14a-1/packages/core/src/edit/paint.ts:72): the shared implementation skips absent target blocks. Previously, GBC `paintCells([], 1, 1, [{x:0,y:0}], {width:1,height:1,cells:[{metatileId:7}]}, 0, 0)` returned `[{metatileId:7}]`; the wrapper now returns `[]`. This changes previous behavior for short or sparse arrays despite the brief’s unchanged-behavior requirement. The parity tests use fully populated grids.
+
+Otherwise, static inspection found the required merge behavior, wrapper signatures, foreign-field removal, clipping, fresh copies, iterative four-connected traversal, and trailing-block handling intact. Only the two allowed implementation files changed; tests and callers are unchanged. Inspected caller types remain compatible.
+
+No files edited; no tests, typecheck, or builds run.
