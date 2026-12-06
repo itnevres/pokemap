@@ -190,14 +190,33 @@ export function suite(family: "gba" | "gbc") {
     // The planner's own confirm predicate (gbaOps.ts `usedElsewhere`), recomputed from disk:
     // another map on a consuming layout draws the layout's target id (role-adjusted, in its
     // grid or border). Cells of the other half are not the edited file and are never counted.
+    // The finders call gbaConfirm once per (map, id) pair, so the lookups it repeats are memoized
+    // (the full-corpus scan took ~97 s of the test's 120 s timeout). Same answers, same order.
+    const consumingCache = new Map<string, ReturnType<typeof gbaConsumingLayouts>>();
+    const consumingOf = (symbol: string) => {
+      let uses = consumingCache.get(symbol);
+      if (!uses) consumingCache.set(symbol, uses = gbaConsumingLayouts(gba, symbol));
+      return uses;
+    };
+    let mapsByLayout: Map<string, string[]> | undefined;
+    const mapsOfLayout = (layoutId: string): string[] => {
+      if (!mapsByLayout) {
+        mapsByLayout = new Map();
+        for (const map of gba.mapNames()) {
+          const id = gba.layoutForMap(map).id;
+          mapsByLayout.set(id, [...(mapsByLayout.get(id) ?? []), map]);
+        }
+      }
+      return mapsByLayout.get(layoutId) ?? [];
+    };
     const gbaConfirm = (name: string, id: number): boolean => {
       const layout = gba.layoutForMap(name), split = gba.splitFor(layout);
       const primary = id < split.metatiles;
       const symbol = primary ? layout.primaryTileset : layout.secondaryTileset;
       const local = primary ? id : id - split.metatiles;
-      for (const use of gbaConsumingLayouts(gba, symbol)) {
+      for (const use of consumingOf(symbol)) {
         const target = use.role === "primary" ? local : use.split.metatiles + local;
-        const others = gba.mapNames().filter(other => other !== name && gba.layoutForMap(other).id === use.layout);
+        const others = mapsOfLayout(use.layout).filter(other => other !== name);
         if (others.length === 0) continue;
         const consumer = gba.layouts.find(candidate => candidate.id === use.layout);
         if (!consumer) throw new Error(`unknown layout ${use.layout}`);
