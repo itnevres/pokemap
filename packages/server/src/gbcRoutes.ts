@@ -71,6 +71,7 @@ import { decodeSegment, refuseNonJsonBody, refuseOversize, sendJson } from "./ht
 import { warmEach, type WarmResult } from "./warmUp.js";
 import { createGbcEditRoutes } from "./gbcEditRoutes.js";
 import { sidecarRoutes } from "./sidecarRoutes.js";
+import { patternRoutes } from "./patternRoutes.js";
 
 /**
  * GBA-only routes this server refuses with a 501, the HTTP counterpart of
@@ -377,6 +378,10 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks = {})
     autoLayoutReply: (v) => ({ dungeonAutoLayout: v }),
   });
 
+  // Plan 14A task 14A-3: the pattern LIBRARY routes both families share
+  // (`pokemap/patterns.json`), mounted once next to `sidecarRoute`.
+  const patternRoute = patternRoutes({ root: proj.root, family: "gbc" });
+
   // loadGbcSpeciesConstants reads one small .asm file and returns it already
   // sorted -- cheap even uncached, but the answer can't change for the life
   // of this read-only-decomp process (I8), same reasoning as every other
@@ -534,6 +539,9 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks = {})
       // exact path. The four dungeon routes now sit before
       // `/api/warps/(.+)`; no path overlaps, so the order change is neutral.
       if (sidecarRoute(req, url, send)) return;
+
+      // Plan 14A task 14A-3: the pattern LIBRARY routes (list/create/rename/delete).
+      if (patternRoute(req, url, send)) return;
 
       // `(.+)`, not `[^/]+` -- same reasoning as `/api/map/:name` above: a
       // map name never contains a slash in this corpus, but matching the
