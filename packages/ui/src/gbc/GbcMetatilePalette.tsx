@@ -20,11 +20,15 @@ export interface GbcMetatilePaletteProps {
    *  component never writes anything back. */
   highlightId?: number | null;
   /** Plan 7 Task 5: click (or Enter/Space) picks a cell as a 1x1 stamp. Absent: cells stay inert, as in 6b.
-   *  No drag-select (YAGNI; GBA's is a later nicety). */
+   *  Plan 14A Task 14A-5: dragging from one cell to another picks the rectangle between them as a
+   *  `{ metatileId }` stamp grid (row-major), as GBA's palette does. */
   onSelect?: (stamp: GbcStamp) => void;
   /** The picked metatile id. Visually distinct from the hover `highlightId`: the picked cell gets
    *  `--picked` (accent border) while the hover keeps its legacy `--selected` class, which existing tests pin. */
   selected?: number | null;
+  /** Plan 14A Task 14A-5: the whole picked stamp. When given, every cell it covers is `--picked` and the
+   *  Selection figure shows the grid; `selected` is then ignored. Absent: `selected` alone, as before. */
+  selectedStamp?: GbcStamp | null;
   /** Test seam for the fold's uniform-row check (Plan 9F); production uses the canvas pixel signature. */
   thumbSignature?: ThumbSignature;
   /** Plan 14.2 (N9): right-clicking a cell opens the block editor for that block. Absent: no
@@ -59,10 +63,11 @@ export interface GbcMetatilePaletteProps {
 const GBC_ROW = 4;
 
 // Memoised like MapTree (Plan 9 follow-up O2); GbcMapEditing passes a stable onSelect.
-export const GbcMetatilePalette = memo(function GbcMetatilePalette({ mapName, time, tilesetName, metatileCount, highlightId = null, onSelect, selected = null, thumbSignature, onEditBlock }: GbcMetatilePaletteProps) {
+export const GbcMetatilePalette = memo(function GbcMetatilePalette({ mapName, time, tilesetName, metatileCount, highlightId = null, onSelect, selected = null, selectedStamp, thumbSignature, onEditBlock }: GbcMetatilePaletteProps) {
   const cellRefs = useRef(new Map<number, HTMLButtonElement>());
   const [follow, setFollow] = useFollowHover();
   const [query, setQuery] = useState("");
+  const [dragStart, setDragStart] = useState<number | null>(null);
   const tilesetVersion = useTilesetVersion();
 
   useEffect(() => {
@@ -81,6 +86,37 @@ export const GbcMetatilePalette = memo(function GbcMetatilePalette({ mapName, ti
   const { uniformRows, onThumbLoad, onThumbError } = useUniformRows(searching ? [] : rows, `${mapName}:${time}`, thumbSignature);
   const fold = searching ? rows.length : pickFold(rows.length, uniformRows);
 
+  const stampIds = selectedStamp
+    ? Array.from({ length: selectedStamp.width * selectedStamp.height }, (_, i) => selectedStamp.cells[i]?.metatileId ?? null)
+    : selected === null ? [] : [selected];
+  const stampWidth = selectedStamp ? selectedStamp.width : stampIds.length;
+  const pickedIds = new Set(stampIds.filter((id): id is number => id !== null));
+
+  // As GBA's palette (Plan 9F final review): a drag whose ends sit in different newspaper columns would select the
+  // logical rectangle between them, a shape the user cannot see as one; it selects nothing.
+  const sameColumn = (a: number, b: number) =>
+    (Math.floor(visible.indexOf(a) / GBC_ROW) < fold) === (Math.floor(visible.indexOf(b) / GBC_ROW) < fold);
+
+  // The rectangle is derived from each cell's INDEX in the rendered `visible` list (its on-screen position), not its id,
+  // so a search filter selects what is shown. Every index in the rectangle exists unless the last row is short: those
+  // holes are skipped, as `paintCells` skips a missing stamp cell.
+  const selectRect = (startId: number, endId: number) => {
+    const a = visible.indexOf(startId);
+    const b = visible.indexOf(endId);
+    if (a === -1 || b === -1) return;
+    const x0 = Math.min(a % GBC_ROW, b % GBC_ROW), x1 = Math.max(a % GBC_ROW, b % GBC_ROW);
+    const y0 = Math.min(Math.floor(a / GBC_ROW), Math.floor(b / GBC_ROW)), y1 = Math.max(Math.floor(a / GBC_ROW), Math.floor(b / GBC_ROW));
+    const width = x1 - x0 + 1, height = y1 - y0 + 1;
+    const cells: GbcStamp["cells"] = [];
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const id = visible[y * GBC_ROW + x];
+        if (id !== undefined) cells[(y - y0) * width + (x - x0)] = { metatileId: id };
+      }
+    }
+    onSelect?.({ width, height, cells });
+  };
+
   // One handler for all cells (the id rides on `data-id`), not 500+ closures rebuilt on every hover re-render.
   const pick = (e: React.MouseEvent<HTMLButtonElement>) => {
     onSelect?.({ width: 1, height: 1, cells: [{ metatileId: Number(e.currentTarget.dataset.id) }] });
@@ -90,7 +126,7 @@ export const GbcMetatilePalette = memo(function GbcMetatilePalette({ mapName, ti
     <PaletteFrame
       className="gbc-metatile-palette"
       caption={<span className="gbc-metatile-palette__header">{tilesetName} · {metatileCount} metatiles</span>}
-      selection={<PaletteSelection cells={selected === null ? [] : [selected]} width={selected === null ? 0 : 1} src={src} cellPx={32} />}
+      selection={<PaletteSelection cells={stampIds} width={stampWidth} src={src} cellPx={32} />}
       query={query}
       onQuery={setQuery}
       follow={follow}
@@ -105,7 +141,7 @@ export const GbcMetatilePalette = memo(function GbcMetatilePalette({ mapName, ti
         groupLabel="Metatiles"
         renderCell={(id) => {
           const hovered = id === highlightId;
-          const picked = id === selected;
+          const picked = pickedIds.has(id);
           return (
             <button
               key={id}
@@ -120,6 +156,15 @@ export const GbcMetatilePalette = memo(function GbcMetatilePalette({ mapName, ti
               aria-pressed={picked}
               aria-current={picked ? "true" : undefined}
               disabled={!onSelect}
+              // As GBA's: a keyboard Enter/Space gives a lone `click` (one cell); a real cross-cell drag gives
+              // mousedown + mouseup on two elements and no click; a same-cell press gives `click` only.
+              // Only the primary button drags (a right press belongs to the contextmenu handler).
+              onMouseDown={(event) => { if (event.button === 0) setDragStart(id); }}
+              onMouseUp={(event) => {
+                if (event.button !== 0) return;
+                if (dragStart !== null && dragStart !== id && sameColumn(dragStart, id)) selectRect(dragStart, id);
+                setDragStart(null);
+              }}
               onClick={pick}
               onContextMenu={onEditBlock ? (event) => { event.preventDefault(); onEditBlock(id); } : undefined}
             >
