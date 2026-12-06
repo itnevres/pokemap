@@ -97,7 +97,7 @@ function isSavedPattern(value: unknown): value is SavedPattern {
   if (!isCells(value.cells, value.width, value.height, value.family)) return false;
 
   if (value.family === "gba") {
-    if (value.split === undefined || !isJsonValue(value.split)) return false;
+    if (value.split === undefined || value.split === null || !isJsonValue(value.split)) return false;
   } else if (value.split !== undefined) {
     return false;
   }
@@ -110,10 +110,15 @@ function isSavedPattern(value: unknown): value is SavedPattern {
  * can actually contain, never throws, and never a full schema validator.
  */
 export function isPatternLibraryFile(data: unknown): data is PatternLibraryFile {
-  if (!isObject(data)) return false;
-  if (data.version !== 1) return false;
-  if (!Array.isArray(data.patterns)) return false;
-  return data.patterns.every(isSavedPattern);
+  try {
+    if (!isObject(data)) return false;
+    if (data.version !== 1) return false;
+    if (!Array.isArray(data.patterns)) return false;
+    return data.patterns.every(isSavedPattern);
+  } catch {
+    // A pathologically deep `split` (stack overflow) or a throwing getter: the file is not a valid library.
+    return false;
+  }
 }
 
 function jsonEqual(a: unknown, b: unknown): boolean {

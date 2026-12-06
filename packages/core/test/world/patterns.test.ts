@@ -135,6 +135,22 @@ describe("isPatternLibraryFile", () => {
   });
 });
 
+describe("isPatternLibraryFile never throws", () => {
+  it("returns false for a null split (it could never match a map)", () => {
+    expect(isPatternLibraryFile(lib([gba({ split: null })]))).toBe(false);
+  });
+
+  it("returns false for a pathologically deep split instead of overflowing the stack", () => {
+    const text = JSON.stringify(lib([gba({ split: 0 })])).replace('"split":0', `"split":${"[".repeat(50000)}${"]".repeat(50000)}`);
+    expect(isPatternLibraryFile(JSON.parse(text))).toBe(false);
+  });
+
+  it("returns false when a getter throws", () => {
+    const split = { get x(): number { throw new Error("boom"); } };
+    expect(isPatternLibraryFile(lib([gba({ split })]))).toBe(false);
+  });
+});
+
 describe("isPatternCompatible", () => {
   const gbaFiles = ["data/tilesets/primary/general", "data/tilesets/secondary/petalburg"];
 
