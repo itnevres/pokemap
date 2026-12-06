@@ -16,7 +16,7 @@ import { GBC_CAPABILITIES, toolsFor, type BlockEditorSpec } from "../shell/adapt
 import type { IndicatorBlock } from "@pokemap/core/indicator/gba";
 import { BlockEditorDialog } from "../shared/BlockEditorDialog.js";
 import { SignEditor } from "../shared/SignEditor.js";
-import { AddEventBar, useEventPlacement } from "../shared/AddEventBar.js";
+import { AddEventBar, focusCanvas, useEventPlacement } from "../shared/AddEventBar.js";
 import type { EventPlacementProps } from "../canvas/MapSurface.js";
 import { AddEventDialog, registerReturnWarpSource } from "../shared/AddEventDialog.js";
 import * as addEventAdapter from "./addEventFields.js";
@@ -107,10 +107,10 @@ export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId,
     redo: () => trackEdit(() => session.redo()),
     discard: () => trackEdit(() => session.discard()),
   };
-  const [returnFocus, setReturnFocus] = useState<GbcEventKind | null>(null);
+  const [returnFocus, setReturnFocus] = useState<{ to: HTMLElement | null | undefined } | null>(null);
   useLayoutEffect(() => {
     if (returnFocus) {
-      if (!document.querySelector('[aria-modal="true"]')) placement.barRef.current?.querySelector<HTMLButtonElement>(`button[aria-label^="Add ${returnFocus === "coord" ? "Coord" : returnFocus === "bg" ? "BG" : returnFocus === "warp" ? "Warp" : "Object"}:"]`)?.focus();
+      if (!document.querySelector('[aria-modal="true"]')) focusCanvas(returnFocus.to);
       setReturnFocus(null);
     }
   }, [returnFocus]);
@@ -300,10 +300,10 @@ export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId,
       kind={placement.pick.kind} x={placement.pick.x} y={placement.pick.y}
       createEvent={form => trackEdit(() => (session as UseGbcEditSessionResult & EventCreateSession).createEvent(form))}
       onBusyChange={busy => { if (isCurrent()) setCreating(busy); }}
-      onCancel={() => { placement.clear(); placement.barRef.current?.querySelector<HTMLButtonElement>(`button[aria-label^="Add ${placement.pick?.kind === "coord" ? "Coord" : placement.pick?.kind === "bg" ? "BG" : placement.pick?.kind === "warp" ? "Warp" : "Object"}:"]`)?.focus(); }}
+      onCancel={() => { placement.clear(); focusCanvas(placement.pick?.returnTo); }}
       onCreated={created => {
         if (!isCurrent()) return;
-        setEvent(created); placement.clear(); setCreating(false); setReturnFocus(created.kind); options.invalidate();
+        setEvent(created); placement.clear(); setCreating(false); setReturnFocus({ to: placement.pick?.returnTo }); options.invalidate();
       }} />}
     {signPick && mapName && <SignEditor mapName={mapName} x={signPick.x} y={signPick.y} anchor={signPick.anchor}
       hasObjectEvent={session.events.objects.some((event) => event.x === signPick.x && event.y === signPick.y)}

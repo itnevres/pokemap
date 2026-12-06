@@ -1,0 +1,21 @@
+Task 14A-4c mutation check (run through the test lock; targeted files: placement, MapSurface, AddEventDialog).
+Five mutations were applied TOGETHER in one run (not one by one), then reverted with git checkout:
+  M1 GBA workspace onCancel no longer focuses the canvas      -> gba "Escape" and "Cancel button" tests fail
+  M2 GBC workspace onCancel no longer focuses the canvas      -> gbc "Escape" and "Cancel button" tests fail
+  M3 GBA create path (pendingSelection layout effect) drops focusCanvas -> gba "a successful create" fails
+  M4 GBC create path (returnFocus layout effect) drops focusCanvas      -> gbc "a successful create" fails
+  M5 MapSurface stops passing its canvas as 4th arg of onEventPick      -> 4 placement tests (gba/gbc x zoom 1/2) and MapSurface "event placement takes precedence" fail
+Result with all five applied (11 tests fail; mutation caught):
+ FAIL  |ui| packages/ui/test/canvas/MapSurface.test.tsx > Edit block tool (Task 14b) > event placement takes precedence
+ FAIL  |ui| packages/ui/test/canvas/placement.test.tsx > gba placement > picks event cell (2,1) with real geometry at zoom 1 after pan, without any paint request
+ FAIL  |ui| packages/ui/test/canvas/placement.test.tsx > gba placement > picks event cell (2,1) with real geometry at zoom 2 after pan, without any paint request
+ FAIL  |ui| packages/ui/test/canvas/placement.test.tsx > gbc placement > picks event cell (2,1) with real geometry at zoom 1 after pan, without any paint request
+ FAIL  |ui| packages/ui/test/canvas/placement.test.tsx > gbc placement > picks event cell (2,1) with real geometry at zoom 2 after pan, without any paint request
+ FAIL  |ui| packages/ui/test/shared/AddEventDialog.test.tsx > gba AddEventDialog > focus after the Add Event dialog closes (14A-4c) > Escape in the dialog returns focus to the canvas
+ FAIL  |ui| packages/ui/test/shared/AddEventDialog.test.tsx > gba AddEventDialog > focus after the Add Event dialog closes (14A-4c) > the Cancel button returns focus to the canvas
+ FAIL  |ui| packages/ui/test/shared/AddEventDialog.test.tsx > gba AddEventDialog > focus after the Add Event dialog closes (14A-4c) > a successful create returns focus to the canvas
+ FAIL  |ui| packages/ui/test/shared/AddEventDialog.test.tsx > gbc AddEventDialog > focus after the Add Event dialog closes (14A-4c) > Escape in the dialog returns focus to the canvas
+ FAIL  |ui| packages/ui/test/shared/AddEventDialog.test.tsx > gbc AddEventDialog > focus after the Add Event dialog closes (14A-4c) > the Cancel button returns focus to the canvas
+ FAIL  |ui| packages/ui/test/shared/AddEventDialog.test.tsx > gbc AddEventDialog > focus after the Add Event dialog closes (14A-4c) > a successful create returns focus to the canvas
+ Test Files  3 failed (3)
+      Tests  11 failed | 148 passed (159)

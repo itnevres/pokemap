@@ -86,7 +86,8 @@ describe.each(["gba", "gbc"] as const)("%s placement", family => {
     clickCell(canvas, left + 8 * zoom, top + 8 * zoom);
     await act(async () => {});
     expect(onEventPick).toHaveBeenCalledTimes(1);
-    const [x, y, anchor] = onEventPick.mock.calls[0]!;
+    const [x, y, anchor, returnTo] = onEventPick.mock.calls[0]!;
+    expect(returnTo).toBe(canvas);
     expect([x, y]).toEqual([2, 1]);
     expect(anchor).toBeInstanceOf(DOMRect);
     expect([anchor.x, anchor.y, anchor.width, anchor.height]).toEqual([left, top, 16 * zoom, 16 * zoom]);
