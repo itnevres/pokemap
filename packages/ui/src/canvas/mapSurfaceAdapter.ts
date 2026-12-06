@@ -4,6 +4,7 @@ import type { BorderSide } from "../encounters/borderSide.js";
 import type { MapStatusItem } from "../shared/MapStatusStrip.js";
 import type { RasterLayer } from "./useRasterComposite.js";
 import type { Point } from "./view.js";
+import type { CellRect } from "./cells.js";
 
 export interface MapTool { kind: string }
 export interface MapHover { metatileId: number }
@@ -34,6 +35,8 @@ export interface MapSurfaceAdapter<Tool extends MapTool, Body, Event, Stamp, Hov
   findEventAt(cell: Point): Event | null;
   eventPosition(event: Event): Point | null;
   dropperStamp(cell: Point): Stamp | null;
+  captureStamp(rect: CellRect): Stamp | null;
+  brushSize(tool: Tool): { width: number; height: number } | null;
   encounters: { family: Parameters<typeof import("../encounters/useMapEncounterSummaries.js").useMapEncounterSummaries>[1];
     side: BorderSide; band: number; unitPx: number; time?: EncounterBorderProps["time"]; legendHint: string };
 }
