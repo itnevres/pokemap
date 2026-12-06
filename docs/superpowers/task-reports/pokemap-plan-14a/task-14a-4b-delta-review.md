@@ -1,0 +1,7 @@
+- **Medium — `packages/ui/src/canvas/MapSurface.tsx:250`: Escape can leave a hidden Dropper selection active.** Start a mouse Dropper drag, hold the button, press Shift+Arrow, then Escape. Shift+Arrow creates `anchorRef`, but the new capture-cancellation branch returns without clearing it. The keyboard marquee replaces the cancelled mouse marquee; subsequent mousemove/mouseup leaves that anchor intact, and Enter captures it. Cancel both selection states, or prevent keyboard selection while mouse capture owns the gesture.
+
+- **Medium — `packages/ui/test/canvas/mapKeyboard.test.tsx:322`: Cancellation coverage misses visible and follow-up regressions.** Removing only `setCapture(null)` from the fix leaves this test passing: Escape is claimed and release picks nothing, but the marquee remains visible. Assert its disappearance immediately after Escape and after a held-button mousemove, then release. The new tests also omit Escape inside the containing warp modal, focus return after remount inside that modal, and StrictMode replay.
+
+The Rect ordering and shared Escape registry fixes look correct by inspection. Add Event toolbar focus is treated as the accepted deviation. Tests and mutations were not executed; this was a read-only static review.
+
+**Verdict: FAIL — mixed-input cancellation remains incomplete, and regression coverage does not fully protect the fixes.**

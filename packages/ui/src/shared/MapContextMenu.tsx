@@ -10,6 +10,8 @@ interface MapContextMenuOptions {
   viewport: { w: number; h: number };
   /** While true (event placement, R7): right-clicks open nothing and an open menu is closed. */
   suppressed?: boolean;
+  /** Called after the menu closes by any route (Escape, outside click, a selection); the canvas takes focus back. */
+  onClose?: () => void;
 }
 
 export function useMapContextMenu(options: MapContextMenuOptions): {
@@ -38,5 +40,5 @@ export function useMapContextMenu(options: MapContextMenuOptions): {
       },
     }] });
   };
-  return { onContextMenu, element: <WorldContextMenu menu={menu} viewport={options.viewport} onClose={() => setMenu(null)} /> };
+  return { onContextMenu, element: <WorldContextMenu menu={menu} viewport={options.viewport} onClose={() => { setMenu(null); latest.current.onClose?.(); }} /> };
 }
