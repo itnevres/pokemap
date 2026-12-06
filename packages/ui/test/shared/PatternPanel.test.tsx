@@ -57,12 +57,14 @@ describe("PatternPanel list (Plan 14A 14A-6, S2, B8)", () => {
     expect(await screen.findByText(/no saved patterns/i)).toBeTruthy();
   });
 
-  it("a failed list shows the server's message as a polite status, not an alert", async () => {
+  it("a failed list shows the server's message in a polite live region, with no alert or status role", async () => {
     const lib = fakeLibrary();
     lib.list.mockRejectedValue(new Error("pokemap/patterns.json is not a valid pattern library"));
     mountGba(lib);
-    expect((await screen.findByRole("status")).textContent).toContain("not a valid pattern library");
+    const message = await screen.findByText(/not a valid pattern library/);
+    expect(message.getAttribute("aria-live")).toBe("polite");
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("an incompatible row is aria-disabled and shows its reason; a compatible one has none", async () => {
@@ -347,7 +349,7 @@ describe("PatternPanel review fixes (Plan 14A 14A-6)", () => {
     lib.list.mockRejectedValue(new Error("list failed"));
     lib.create.mockRejectedValue(new Error("create failed"));
     mountGba(lib);
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("list failed"));
+    await screen.findByText(/list failed/);
     fireEvent.click(screen.getByRole("button", { name: /save as pattern/i }));
     const input = screen.getByRole("textbox", { name: /pattern name/i });
     fireEvent.change(input, { target: { value: "House" } });

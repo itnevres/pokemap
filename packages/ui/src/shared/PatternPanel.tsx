@@ -242,8 +242,8 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
   return (
     <section className="pattern-panel" aria-label="Patterns">
       <h3 className="pattern-panel__heading">Patterns</h3>
-      {/* A failed load is not something the user just did, so it is announced politely (and cannot collide with the editor's own alerts); a failed save, rename or delete is an alert. */}
-      {alert !== null ? <p className="pattern-panel__error" role={actionError !== null ? "alert" : "status"}>{alert}</p> : null}
+      {/* A failed load is not something the user just did, so it is announced politely by a live region with no role (the editor already has its own alerts and statuses, and tests find those by role); a failed save, rename or delete is an alert. */}
+      {alert !== null ? <p className="pattern-panel__error" role={actionError !== null ? "alert" : undefined} aria-live={actionError !== null ? undefined : "polite"}>{alert}</p> : null}
       {patterns === null ? (
         listError === null ? <p className="pattern-panel__hint">Loading patterns…</p> : null
       ) : patterns.length === 0 ? (
