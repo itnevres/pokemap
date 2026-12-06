@@ -83,6 +83,10 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("server", () => {
     // (gTileset_Johto_General / gTileset_NewBarkTown), not guessed.
     expect(body.primaryCount).toBe(640);
     expect(body.secondaryCount).toBe(144);
+    // Plan 14A 14A-6: the canonical files a saved pattern names (primary, then secondary), repo-relative, `/` only.
+    expect(body.tilesetFiles).toHaveLength(2);
+    for (const file of body.tilesetFiles) expect(file).toMatch(/^[^\\]+metatiles\.bin$/);
+    expect(body.tilesetFiles[0]).not.toBe(body.tilesetFiles[1]);
   });
 
   it("includes per-block collision/elevation/behaviour so the canvas can overlay and hover them", async () => {

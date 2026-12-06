@@ -45,3 +45,9 @@ describe("gbcAdapter (Plan 9)", () => {
     expect(gbcAdapter.capabilities).toBe(GBC_CAPABILITIES);
   });
 });
+
+describe("pattern library on the adapters (Plan 14A 14A-6, B9)", () => {
+  it.each([["gba", gbaAdapter], ["gbc", gbcAdapter]] as const)("%s adapter exposes the four library methods", (_name, adapter) => {
+    expect(Object.keys(adapter.patterns).sort()).toEqual(["create", "list", "remove", "rename"]);
+  });
+});

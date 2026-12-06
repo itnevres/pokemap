@@ -504,3 +504,44 @@ describe("GbcMapEditing block editor mount (Plan 14.2 Task 14a)", () => {
     });
   });
 });
+
+describe("GbcMapEditing Patterns panel (Plan 14A 14A-6)", () => {
+  const TILESET = "data/tilesets/t_metatiles.bin";
+  const saved = { id: "p1", name: "Tree", family: "gbc" as const, width: 1, height: 2, tilesetFiles: [TILESET], cells: [[{ metatileId: 4 }], [{ metatileId: 5 }]], createdAt: 1 };
+  const library = () => ({
+    list: vi.fn(() => Promise.resolve([saved])), create: vi.fn(), rename: vi.fn(), remove: vi.fn(),
+  });
+  const mountWith = (patterns: ReturnType<typeof library> | undefined, tilesetFiles: string[] | undefined) =>
+    render(<GbcMapEditing mapName="M" data={{ ...DATA, tilesetFiles }} time="day" session={stub()} hoveredMetatileId={null} onHoverMetatile={() => {}} onOpenSave={() => {}} patterns={patterns} />);
+
+  it("without a library the rail has no Patterns panel (existing mounts are unchanged)", () => {
+    mountWith(undefined, [TILESET]);
+    expect(screen.queryByRole("region", { name: /patterns/i })).toBeNull();
+  });
+
+  it("with a library the rail lists patterns, enabled when the payload's tileset files match", async () => {
+    const lib = library();
+    mountWith(lib, [TILESET]);
+    const row = await screen.findByRole("option", { name: /Tree/ });
+    expect(lib.list).toHaveBeenCalledTimes(1);
+    expect(row.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("loading a pattern makes it the brush: the palette's Selection shows 1x2 from the first id", async () => {
+    mountWith(library(), [TILESET]);
+    fireEvent.keyDown(await screen.findByRole("option", { name: /Tree/ }), { key: "Enter" });
+    await waitFor(() => expect(screen.getByLabelText("Selection").textContent).toMatch(/1x2 from 0x4/));
+  });
+
+  it("a map whose tileset file differs shows the pattern disabled with a reason", async () => {
+    mountWith(library(), ["data/tilesets/other_metatiles.bin"]);
+    const row = await screen.findByRole("option", { name: /Tree/ });
+    expect(row.getAttribute("aria-disabled")).toBe("true");
+    expect(row.textContent).toMatch(/differs/i);
+  });
+
+  it("a payload without tilesetFiles disables every pattern", async () => {
+    mountWith(library(), undefined);
+    expect((await screen.findByRole("option", { name: /Tree/ })).getAttribute("aria-disabled")).toBe("true");
+  });
+});

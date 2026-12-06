@@ -456,6 +456,9 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("gbcRoutes", () => {
       const payload = buildGbcMapPayload(proj, map);
       expect(payload.blocks[0]).toEqual({ metatileId: 0 });
       expect(payload.blocks[0]!.metatileId).not.toBe(map.border);
+      // Plan 14A 14A-6: the file a saved pattern names for the tileset: its canonical metatiles path, `/` only.
+      expect(payload.tilesetFiles).toEqual([real.tileset(map.tileset).metatilesPath.replace(/\\/g, "/")]);
+      expect(payload.tilesetFiles[0]).not.toContain("\\");
     });
   });
 
