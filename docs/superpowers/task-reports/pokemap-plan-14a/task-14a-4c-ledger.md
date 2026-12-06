@@ -24,3 +24,4 @@ Gate at `cc15c22` (merged with master `153d6ce`): 5,879 pass / 2 fail / 313 file
 - `core/test/config/engine.test.ts > parses the subject repo's real porymap.project.cfg`: the known env fail (RESUME.md).
 - `ui/test/shared/BlockEditorDialog.test.tsx > keeps invalid numeric text visible without sending it`: load flake in a file this task does not touch; passes alone (56/56 on re-run through the lock).
 An earlier full run (pre-merge) and a 551-test targeted re-run of the files this change touches were green apart from the engine fail.
+After master moved again (PR #94, 14A-6) the merge had one import conflict in `MapEditingWorkspace.tsx` (kept both sides). Re-verified on the merged tree `1c8d852`: typecheck pass, UI build pass, targeted vitest of canvas, shared, gbc and workspace tests green ( Test Files  82 passed (82);       Tests  1757 passed (1757)).
