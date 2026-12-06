@@ -304,13 +304,39 @@ describe("Escape cancels an anchor or selection only", () => {
     key(host.canvas, "Enter");
     expect(pick.mock.calls).toEqual([["one:1,0"]]);
   });
-  it("focus elsewhere or an open modal: the claim is not made, so the dialog's own Escape runs", () => {
+  it("a dialog over the canvas keeps its own Escape: the dialog hears it unclaimed and the anchor survives", () => {
     const host = mount({ activeTool: { kind: "rect" } });
     keys(host.canvas, "Enter", "ArrowRight");
     const modal = document.createElement("div"); modal.setAttribute("aria-modal", "true");
     const button = document.createElement("button"); modal.append(button); document.body.append(modal); button.focus();
-    expect(fireEvent.keyDown(button, { key: "Escape" })).toBe(true);
+    const dialogHeard = vi.fn((event: Event) => { expect(event.defaultPrevented).toBe(false); });
+    modal.addEventListener("keydown", dialogHeard);
+    fireEvent.keyDown(button, { key: "Escape" });
+    expect(dialogHeard).toHaveBeenCalledTimes(1);
+    // The same press made ON the canvas while a dialog is up is not claimed either.
+    expect(key(host.canvas, "Escape")).toBe(true);
     modal.remove();
+    key(host.canvas, "Enter"); // the anchor is still there: this commits
+    expect(host.props.adapter.finishBody).toHaveBeenCalledTimes(1);
+  });
+  it("Escape during a mouse Dropper drag cancels the marquee: the release picks nothing", () => {
+    const pick = vi.fn(); const host = mount({ activeTool: { kind: "dropper" }, onDropperPick: pick });
+    host.canvas.focus();
+    fireEvent.mouseDown(host.canvas, { button: 0, buttons: 1, clientX: 40, clientY: 40 });
+    fireEvent.mouseMove(host.canvas, { button: 0, buttons: 1, clientX: 72, clientY: 56 });
+    expect(key(host.canvas, "Escape")).toBe(false);
+    fireEvent.mouseUp(host.canvas, { button: 0, buttons: 0, clientX: 72, clientY: 56 });
+    expect(pick).not.toHaveBeenCalled();
+  });
+  it("a module re-evaluated after other Escape listeners joined still runs first (HMR): one shared listener", async () => {
+    const intervening = vi.fn(); window.addEventListener("keydown", intervening, true);
+    vi.resetModules();
+    const copy = await import("../../src/canvas/mapKeyboard.js");
+    const claim = vi.fn(() => true); const off = copy.claimEscape(claim);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    off(); window.removeEventListener("keydown", intervening, true);
+    expect(claim).toHaveBeenCalledTimes(1);
+    expect(intervening).not.toHaveBeenCalled();
   });
   it("with the Add Event bar placing, Escape with no anchor cancels the placement; the claim never blocks it", () => {
     function Bar() {
@@ -329,6 +355,35 @@ describe("Escape cancels an anchor or selection only", () => {
     canvas.focus();
     fireEvent.keyDown(canvas, { key: "Escape" });
     expect(container.querySelector("output")!.textContent).toBe("none");
+  });
+});
+
+describe("the workspace inside a modal popup, and a mouse stroke in flight", () => {
+  it("a canvas that sits inside an aria-modal workspace (the warp destination popup) stays keyboard-operable", () => {
+    const pick = vi.fn();
+    const props: Props = { mapName: "A", adapter: adapter(), editSession: session(), activeTool: { kind: "dropper" }, onDropperPick: pick, view: { zoom: 1, pan: { x: 0, y: 0 } } };
+    const { container } = render(<div aria-modal="true" data-warp-popup><MapSurface {...props} /></div>);
+    const canvas = container.querySelector("canvas")!;
+    keys(canvas, "ArrowRight", "ArrowDown", "Enter");
+    expect(label(canvas)).toBe("Map canvas, cell 1,1");
+    expect(pick.mock.calls).toEqual([["one:1,1"]]);
+  });
+  it("a dialog opened over that popup takes the keys again", () => {
+    const props: Props = { mapName: "A", adapter: adapter(), editSession: session(), activeTool: { kind: "dropper" }, view: { zoom: 1, pan: { x: 0, y: 0 } } };
+    const { container } = render(<div aria-modal="true"><MapSurface {...props} /><div aria-modal="true" id="over" /></div>);
+    const canvas = container.querySelector("canvas")!;
+    key(canvas, "ArrowRight");
+    expect(label(canvas)).toBe("Map canvas, cell 0,0");
+  });
+  it("Enter while a mouse Rect stroke is open starts nothing: no stray anchor survives the release", () => {
+    const host = mount({ activeTool: { kind: "rect" } });
+    fireEvent.mouseDown(host.canvas, { button: 0, buttons: 1, clientX: 24, clientY: 24 });
+    key(host.canvas, "Enter");
+    fireEvent.mouseMove(host.canvas, { button: 0, buttons: 1, clientX: 56, clientY: 40 });
+    fireEvent.mouseUp(host.canvas, { button: 0, buttons: 0, clientX: 56, clientY: 40 });
+    expect(host.props.adapter.finishBody).toHaveBeenCalledTimes(1);
+    key(host.canvas, "ArrowRight"); key(host.canvas, "Enter"); // anchors afresh instead of committing a ghost
+    expect(host.props.adapter.finishBody).toHaveBeenCalledTimes(1);
   });
 });
 

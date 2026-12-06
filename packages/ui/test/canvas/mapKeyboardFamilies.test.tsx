@@ -116,11 +116,15 @@ describe.each(FAMILIES)("$name map canvas keyboard", ({ session, stamp, render: 
       targets: [{ x: 1, y: 0 }, { x: 2, y: 0 }, { x: 1, y: 1 }, { x: 2, y: 1 }] }]);
   });
 
-  it("Ctrl+Arrow pans the view and leaves the cursor cell where it was", () => {
-    const { canvas } = mountCanvas({ editSession: session(), activeTool: { kind: "dropper" } });
+  it("Ctrl+Arrow pans the view by one step and leaves the cursor cell where it was", () => {
+    const onViewChange = vi.fn();
+    const { canvas } = mountCanvas({ editSession: session(), activeTool: { kind: "dropper" }, view: { zoom: 1, pan: { x: 5, y: 7 } }, onViewChange });
     canvas.focus();
     keys(canvas, "ArrowRight");
-    fireEvent.keyDown(canvas, { key: "ArrowDown", ctrlKey: true });
+    onViewChange.mockClear();
+    expect(fireEvent.keyDown(canvas, { key: "ArrowDown", ctrlKey: true })).toBe(false);
+    expect(onViewChange).toHaveBeenCalledTimes(1);
+    expect(onViewChange).toHaveBeenCalledWith({ zoom: 1, pan: { x: 5, y: 7 - 64 } });
     expect(canvas.getAttribute("aria-label")).toBe("Map canvas, cell 1,0");
   });
 });

@@ -45,18 +45,29 @@ export function keyPanned<V extends View>(view: V, step: Point): V {
 // map. This module registers ONE capture listener at import, before any component mounts, so it runs first. A claim
 // returns true when it used the press; the press is then spent for every other listener (they check defaultPrevented
 // or never run).
-const escapeClaims = new Set<(event: KeyboardEvent) => boolean>();
-if (typeof window !== "undefined") {
-  window.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    for (const claim of escapeClaims) {
-      if (!claim(event)) continue;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return;
-    }
-  }, true);
-}
+// The registry hangs off globalThis so a re-evaluated copy of this module (HMR) joins the one listener already installed
+// instead of adding a second one behind everything registered since.
+type EscapeClaim = (event: KeyboardEvent) => boolean;
+const REGISTRY = Symbol.for("pokemap.mapKeyboard.escapeClaims");
+const escapeClaims: Set<EscapeClaim> = (() => {
+  const shared = globalThis as unknown as Record<symbol, Set<EscapeClaim> | undefined>;
+  const existing = shared[REGISTRY];
+  if (existing) return existing;
+  const claims = new Set<EscapeClaim>();
+  shared[REGISTRY] = claims;
+  if (typeof window !== "undefined") {
+    window.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      for (const claim of claims) {
+        if (!claim(event)) continue;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+    }, true);
+  }
+  return claims;
+})();
 /** Register an Escape claim; returns its unregister function. */
 export function claimEscape(claim: (event: KeyboardEvent) => boolean): () => void {
   escapeClaims.add(claim);
@@ -71,13 +82,18 @@ export function claimEscape(claim: (event: KeyboardEvent) => boolean): () => voi
 type CanvasGetter = () => HTMLElement | null;
 let pending: { owner: CanvasGetter; sawModal: boolean } | null = null;
 let observer: MutationObserver | null = null;
-const modalOpen = () => document.querySelector('[aria-modal="true"]') !== null;
+/** A modal that is not the canvas's own surface: the warp-destination workspace is itself aria-modal and its canvas
+ *  must stay operable, but any dialog opened over it (or over a plain canvas) takes the keys. A missing canvas (it was
+ *  unmounted by a map switch) counts every modal. */
+export function modalAbove(canvas: Element | null): boolean {
+  return [...document.querySelectorAll('[aria-modal="true"]')].some((modal) => !canvas || !modal.contains(canvas));
+}
 
 function checkFocusReturn() {
   if (!pending) return;
-  if (modalOpen()) { pending.sawModal = true; return; }
-  if (!pending.sawModal) return;
   const canvas = pending.owner();
+  if (modalAbove(canvas)) { pending.sawModal = true; return; }
+  if (!pending.sawModal) return;
   pending = null;
   observer?.disconnect(); observer = null;
   if (canvas?.isConnected && (document.activeElement === null || document.activeElement === document.body)) canvas.focus();
@@ -85,7 +101,7 @@ function checkFocusReturn() {
 
 /** The canvas opened a dialog (Edit block, Add Event, Sign): take focus back when it closes. */
 export function armFocusReturn(owner: CanvasGetter) {
-  pending = { owner, sawModal: modalOpen() };
+  pending = { owner, sawModal: modalAbove(owner()) };
   if (typeof MutationObserver === "undefined") return;
   observer?.disconnect();
   observer = new MutationObserver(checkFocusReturn);
@@ -99,7 +115,7 @@ export function adoptFocusReturn(owner: CanvasGetter) {
 }
 /** A canvas unmounted: an armed return with no dialog open has nothing left to wait for. */
 export function releaseFocusReturn(owner: CanvasGetter) {
-  if (!pending || pending.owner !== owner || modalOpen()) return;
+  if (!pending || pending.owner !== owner || modalAbove(null)) return;
   pending = null;
   observer?.disconnect(); observer = null;
 }

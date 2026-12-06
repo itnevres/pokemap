@@ -15,7 +15,7 @@ import { useStage, useStageAutoFit } from "./useStage.js";
 import { useRasterComposite } from "./useRasterComposite.js";
 import type { MapHover, MapSurfaceAdapter, MapTool } from "./mapSurfaceAdapter.js";
 import type { EventKind } from "@pokemap/core/addEvent/types";
-import { adoptFocusReturn, armFocusReturn, arrowStep, claimEscape, disarmIdleFocusReturn, isTwoCornerTool, keyPanned, moveCursor, releaseFocusReturn, revealRect } from "./mapKeyboard.js";
+import { adoptFocusReturn, armFocusReturn, arrowStep, claimEscape, disarmIdleFocusReturn, isTwoCornerTool, keyPanned, modalAbove, moveCursor, releaseFocusReturn, revealRect } from "./mapKeyboard.js";
 
 export interface EventPlacementProps {
   placing?: EventKind | null;
@@ -241,10 +241,14 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
 
   const canvasOf = useCallback(() => stage.canvasRef.current, [stage.canvasRef]);
   useLayoutEffect(() => {
-    // Escape belongs to an open anchor only, and only when the press was made on this canvas and no dialog is up: any other press
-    // is left for the Add Event bar, the world context and the dialogs (they listen in the capture phase too).
+    // Escape belongs to an open anchor or a mouse selection still being dragged, and only when the press was made on this
+    // canvas with no dialog above it: any other press is left for the Add Event bar, the world context and the dialogs
+    // (they listen in the capture phase too).
     const release = claimEscape((event) => {
-      if (anchorRef.current === null || event.target !== canvasOf() || document.querySelector('[aria-modal="true"]')) return false;
+      const canvas = canvasOf();
+      if (event.target !== canvas || modalAbove(canvas)) return false;
+      if (captureDrag.current) { captureDrag.current = null; setCapture(null); return true; }
+      if (anchorRef.current === null) return false;
       setAnchor(null);
       return true;
     });
@@ -415,8 +419,8 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
       if (stamp != null) onDropperPick?.(stamp);
       return;
     }
+    if (chain.isOpen()) return; // a mouse stroke is still in flight: it owns the gesture, the keyboard starts nothing
     if (isTwoCornerTool(activeTool.kind) && !start) { setAnchor(at); return; }
-    if (chain.isOpen()) return; // a mouse stroke is still in flight
     setAnchor(null);
     strokeStart.current = start ?? at;
     lastCell.current = null;
@@ -424,7 +428,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     finishStroke(at);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLCanvasElement>) => {
-    if (event.defaultPrevented || event.altKey || event.metaKey || document.querySelector('[aria-modal="true"]')) return;
+    if (event.defaultPrevented || event.altKey || event.metaKey || modalAbove(event.currentTarget)) return;
     disarmIdleFocusReturn();
     const step = arrowStep(event.key);
     if (step) {
