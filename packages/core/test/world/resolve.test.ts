@@ -3,9 +3,9 @@ import { resolveWorldPlacements } from "../../src/world/resolve.js";
 import { buildWorld } from "../../src/world/connections.js";
 import { openProject } from "../../src/project.js";
 import type { Sidecar } from "../../src/world/sidecar.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 
-const proj = openProject(SUBJECT_ROOT);
+const proj = subjectOnly(() => openProject(SUBJECT_ROOT));
 
 const sidecar = (dungeonAutoLayout: boolean, manualPlacements: Sidecar["manualPlacements"] = {}): Sidecar => ({
   version: 1,

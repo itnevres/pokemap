@@ -5,11 +5,11 @@ import { loadTileset, type TileEntry } from "../../src/load/tilesetData.js";
 import { parseTilesetPaths } from "../../src/load/tilesets.js";
 import { projectPaths } from "../../src/config/paths.js";
 import { defaultProfile } from "../../src/config/engine.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 
 const P = projectPaths(SUBJECT_ROOT);
 const PROFILE = defaultProfile("pokeemerald");
-const PATHS = parseTilesetPaths(
+const PATHS = subjectOnly(() => parseTilesetPaths(
   readFileSync(P.tilesetHeadersH, "utf8"),
   readFileSync(P.tilesetMetatilesH, "utf8"),
   // BOTH graphics sources. gTileset_General INCBINs its palettes from
@@ -17,9 +17,9 @@ const PATHS = parseTilesetPaths(
   // empty, every colour lookup misses, drawTile skips every pixel, and this
   // whole file fails for a reason that has nothing to do with rendering.
   [readFileSync(P.tilesetGraphicsH, "utf8"), readFileSync(P.tilesetGraphicsC, "utf8")],
-);
-const primary = loadTileset(P, PATHS.get("gTileset_General")!, PROFILE);
-const secondary = loadTileset(P, PATHS.get("gTileset_Petalburg")!, PROFILE);
+));
+const primary = subjectOnly(() => loadTileset(P, PATHS.get("gTileset_General")!, PROFILE));
+const secondary = subjectOnly(() => loadTileset(P, PATHS.get("gTileset_Petalburg")!, PROFILE));
 
 const EMERALD = { version: "emerald", tiles: 512, metatiles: 512, pals: 6 } as const;
 const HNS = { version: "hns", tiles: 640, metatiles: 640, pals: 7 } as const;

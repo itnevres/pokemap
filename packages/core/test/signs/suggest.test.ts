@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { openProject } from "../../src/project.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 import { rankIndicatorSpecies, suggestIndicatorPlacement } from "../../src/signs/suggest.js";
 
-const proj = openProject(SUBJECT_ROOT);
+const proj = subjectOnly(() => openProject(SUBJECT_ROOT));
 
 describe("rankIndicatorSpecies", () => {
   itWithCorpus(

@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { buildWorld } from "../../src/world/connections.js";
 import { openProject } from "../../src/project.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 
-const proj = openProject(SUBJECT_ROOT);
+const proj = subjectOnly(() => openProject(SUBJECT_ROOT));
 
 /**
  * Measured, not guessed: **19**. A change here means a connection in the decomp

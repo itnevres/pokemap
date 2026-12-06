@@ -1,9 +1,9 @@
 import { describe, expect } from "vitest";
 import { openProject } from "@pokemap/core/project";
-import { SUBJECT_ROOT, itWithCorpus } from "../../core/test/helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../../core/test/helpers/corpus.js";
 import { layoutNameFor } from "../src/context.js";
 
-const proj = openProject(SUBJECT_ROOT);
+const proj = subjectOnly(() => openProject(SUBJECT_ROOT));
 
 describe("query", () => {
   itWithCorpus("reports each map's own split, not a global one", () => {

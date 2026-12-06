@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import { openProject } from "../../src/project.js";
 import { renderLayout } from "../../src/render/layout.js";
 import { drawGrid, drawCollision, drawElevation, drawEvents } from "../../src/render/overlays.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 
-const proj = openProject(SUBJECT_ROOT);
+const proj = subjectOnly(() => openProject(SUBJECT_ROOT));
 
 /**
  * Independently-reasoned source-over blend (not imported from raster.ts --

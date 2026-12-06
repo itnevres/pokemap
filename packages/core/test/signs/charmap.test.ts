@@ -114,7 +114,7 @@ it("tokenize refuses unknown token", () => {
 
 // New tests from fix round 1
 
-it("GBA real charmap: allows l, p, = and disallows empty string and $", () => {
+itWithCorpus("GBA real charmap: allows l, p, = and disallows empty string and $", () => {
   const text = readFileSync(`${SUBJECT_ROOT}/charmap.txt`, "utf8");
   const cm = parseGbaCharmap(text);
   expect(cm.has("l")).toBe(true);

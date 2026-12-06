@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { renderLayout } from "../../src/render/layout.js";
 import { openProject } from "../../src/project.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 
-const proj = openProject(SUBJECT_ROOT);
+const proj = subjectOnly(() => openProject(SUBJECT_ROOT));
 
 const opaqueCount = (r: { data: Uint8ClampedArray }): number => {
   let n = 0;

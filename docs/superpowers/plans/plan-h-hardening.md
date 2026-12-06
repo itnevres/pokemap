@@ -8,7 +8,7 @@ Done. Merged (PRs #37-#81): batches H0-H4 and the H5 rows L1, L2, M1, M2, M3, K4
 
 **Follow-ups left by P1 and P2 (none blocks 14A):**
 - Lint rules P1 switched off until the code passes them: `react-hooks/exhaustive-deps` (43 sites, 37 in `ui/src`; first, and it brings back `reportUnusedDisableDirectives`), `@typescript-eslint/no-explicit-any`, `preserve-caught-error`, and in tests `no-unused-vars`, `no-non-null-asserted-optional-chain`, `no-control-regex`, `no-regex-spaces`, `no-useless-escape`, `no-unsafe-finally` (see `eslint.config.js`).
-- CI: 20 test files in `SUBJECT_ONLY_TESTS` (`.github/workflows/ci.yml`) need the private GBA subject and are skipped in CI; guard each with `itWithCorpus` and delete the list.
+- Done (h-subject-guard): the 20 `SUBJECT_ONLY_TESTS` files now guard themselves (`itWithCorpus`, `subjectOnly`, `describe.skipIf`) and the list and CI exclusion are gone; CI runs every test file and `EXPECTED_SKIPPED` counts their skips.
 
 ## Depends on
 
