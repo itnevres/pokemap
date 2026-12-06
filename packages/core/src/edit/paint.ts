@@ -1,16 +1,32 @@
-import type { Block } from "../model/types.js";
-
 export interface StampCell { metatileId?: number; collision?: number; elevation?: number; }
 /** Row-major, `cells[y * width + x]`. A 1x1 stamp is the common pencil case;
  *  a larger one is a copied rectangle from the palette or another part of
  *  the map (the dropper's own "reads id, collision and elevation together"
- *  output is a 1x1 stamp with both fields present). */
-export interface Stamp { width: number; height: number; cells: StampCell[]; }
+ *  output is a 1x1 stamp with both fields present). Generic over the cell
+ *  shape so the GBC family can reuse the algorithms with `{ metatileId }`
+ *  cells; the default is GBA's `StampCell`. */
+export interface Stamp<C = StampCell> { width: number; height: number; cells: C[]; }
 
 export function readBlock<B extends object>(blocks: B[], gridWidth: number, gridHeight: number, x: number, y: number): B | undefined {
   if (x < 0 || y < 0 || x >= gridWidth || y >= gridHeight) return undefined;
   const block = blocks[y * gridWidth + x];
   return block ? { ...block } as B : undefined;
+}
+
+/**
+ * Builds one output block by merging `cell` over `existing`, limited to
+ * `keys`: each key takes `cell[key] ?? existing[key]`, so an omitted (or
+ * null/undefined) stamp value preserves the target's own. Keys outside the
+ * list are never copied from either side -- that is what keeps a GBC block
+ * from gaining `collision`/`elevation` even when a stamp cell carries them.
+ */
+function mergeBlock<B extends object>(keys: readonly (keyof B)[], existing: B, cell?: Partial<B>): B {
+  // Built from the key list alone, never spread from `existing`: that is
+  // what drops a foreign field (e.g. `collision` on a GBC block) rather
+  // than copying it through.
+  const out: Partial<Record<keyof B, unknown>> = {};
+  for (const key of keys) out[key] = cell?.[key] ?? existing[key];
+  return out as unknown as B;
 }
 
 /**
@@ -21,23 +37,30 @@ export function readBlock<B extends object>(blocks: B[], gridWidth: number, grid
  * corner -- not at the grid's (0,0), so a stamp painted starting mid-grid
  * still begins its own pattern at its first painted cell.
  *
- * A stamp cell missing `collision`/`elevation` preserves whatever the
- * TARGET block already had there -- an ordinary metatile paint never
- * disturbs collision/elevation painted separately. The rule is fully
- * symmetric: a stamp cell missing `metatileId` (Task 12's own collision/
- * elevation tool -- painting collision must not disturb the id) preserves
- * the target's existing id the same way.
+ * Generic over the block shape `B`. A stamp cell missing a field preserves
+ * whatever the TARGET block already had there: an ordinary metatile paint
+ * never disturbs collision/elevation painted separately, and the symmetric
+ * case (a stamp cell missing `metatileId`, Task 12's collision/elevation
+ * tool) preserves the target's existing id. Only keys the target block
+ * already has can ever appear in the result -- a GBC block never gains
+ * `collision`/`elevation` even if the stamp cell carries them.
+ *
+ * `keys` narrows every output block to exactly that key list, painted or
+ * not (so foreign fields on input blocks are dropped); omitted, untouched
+ * blocks are copied with their own keys and painted blocks use the existing
+ * block's own keys.
  *
  * Never mutates its input -- returns a fresh array every call, copying
  * every untouched block too (not just the painted ones), so a caller
  * holding onto the original `blocks` reference (e.g. EditSession.blocks
  * before a command applies) never sees it change out from under it.
  */
-export function paintCells(
-  blocks: Block[], gridWidth: number, gridHeight: number,
-  targets: { x: number; y: number }[], stamp: Stamp, originX: number, originY: number,
-): Block[] {
-  const out = blocks.map((b) => ({ ...b }));
+export function paintCells<B extends { metatileId: number }>(
+  blocks: B[], gridWidth: number, gridHeight: number,
+  targets: { x: number; y: number }[], stamp: Stamp<Partial<NoInfer<B>>>, originX: number, originY: number,
+  keys?: readonly (keyof B)[],
+): B[] {
+  const out: B[] = blocks.map((b) => keys ? mergeBlock(keys, b) : { ...b } as B);
   for (const t of targets) {
     if (t.x < 0 || t.y < 0 || t.x >= gridWidth || t.y >= gridHeight) continue;
     const sx = ((t.x - originX) % stamp.width + stamp.width) % stamp.width;
@@ -47,11 +70,7 @@ export function paintCells(
     const index = t.y * gridWidth + t.x;
     const existing = out[index];
     if (!existing) continue;
-    out[index] = {
-      metatileId: cell.metatileId ?? existing.metatileId,
-      collision: cell.collision ?? existing.collision,
-      elevation: cell.elevation ?? existing.elevation,
-    };
+    out[index] = mergeBlock(keys ?? (Object.keys(existing) as (keyof B)[]), existing, cell);
   }
   return out;
 }
@@ -61,13 +80,23 @@ export function paintCells(
  * every metatile-id-connected cell with `replacement`. Iterative (an
  * explicit stack array, not a recursive call) -- some real layouts are
  * 60x80+, and a recursive fill would blow the call stack on one.
+ *
+ * Generic over the block shape `B`, with the same merge rule as
+ * `paintCells`: each replacement field the block already has takes
+ * `replacement[key] ?? existing[key]`, and `keys` (when given) narrows
+ * every output block to exactly that list. An out-of-grid start returns an
+ * equal fresh array, and the input is never mutated.
  */
-export function floodFill(blocks: Block[], gridWidth: number, gridHeight: number, x: number, y: number, replacement: StampCell): Block[] {
+export function floodFill<B extends { metatileId: number }>(
+  blocks: B[], gridWidth: number, gridHeight: number, x: number, y: number,
+  replacement: Partial<NoInfer<B>>, keys?: readonly (keyof B)[],
+): B[] {
+  const copyAll = (): B[] => keys ? blocks.map((b) => mergeBlock(keys, b)) : blocks.map((b) => ({ ...b } as B));
   const start = readBlock(blocks, gridWidth, gridHeight, x, y);
-  if (!start) return blocks.map((b) => ({ ...b }));
+  if (!start) return copyAll();
   const targetId = start.metatileId;
 
-  const out = blocks.map((b) => ({ ...b }));
+  const out = copyAll();
   const visited = new Uint8Array(gridWidth * gridHeight);
   const stack: [number, number][] = [[x, y]];
 
@@ -79,7 +108,7 @@ export function floodFill(blocks: Block[], gridWidth: number, gridHeight: number
     const here = out[index];
     if (!here || here.metatileId !== targetId) continue;
     visited[index] = 1;
-    out[index] = { metatileId: replacement.metatileId ?? here.metatileId, collision: replacement.collision ?? here.collision, elevation: replacement.elevation ?? here.elevation };
+    out[index] = mergeBlock(keys ?? (Object.keys(here) as (keyof B)[]), here, replacement);
     stack.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
   }
 
