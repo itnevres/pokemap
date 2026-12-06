@@ -55,7 +55,7 @@ None found.
 3. The Add Event dialog shows "Loading event options..." for over a second on a loaded machine before the form appears; focus handling is unaffected.
 4. After the last pattern is deleted `pokemap/patterns.json` stays as `{"version":1,"patterns":[]}` (valid, not removed). Fine for a committed file.
 
-Screenshots: `task-14a-7-shots/` (00 to 16).
+Screenshots in `task-14a-7-shots/`: `00` GBA loaded (no map), `01` NewBarkTown, `02` VioletCity with the pattern disabled and its reason (check 4), `03` first Pencil try (a click in the border ring, nothing painted), `04` GBA ghost clipped at the bottom-right corner (check 5), `06` GBA Dropper drag capturing 3x2 (check 1), `07` Edit block dialog opened with Enter on the cursor cell, `08` Add Object dialog opened with Enter (14A-4c), `09` rename then delete confirmation (checks 7 and 8), `10` GBC OlivineCity, `11` GBC palette 2x2 selection and the ghost clipped at the bottom-right corner (checks 5 and 9), `13` GBC keyboard `Shift+Arrow` marquee. Other results above were read from payloads, `aria-label`s and the files on disk, not from pictures.
 
 ## Gate and build check
 
