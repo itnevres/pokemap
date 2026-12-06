@@ -306,8 +306,10 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   };
   const onMouseUp = (event: MouseEvent<HTMLCanvasElement>) => {
     if (placing) return;
-    // Only the primary button ends a capture: a right-button release mid-drag must not commit it.
-    if (captureDrag.current && event.button === 0) {
+    // Only the primary button ends a capture: another button's release mid-drag must neither commit it nor reach
+    // the tail below (endPan would drop the pointer capture the drag still needs).
+    if (captureDrag.current && event.button !== 0) return;
+    if (captureDrag.current) {
       const { start } = captureDrag.current;
       const rect = clampedRect(start, rawPaintAt(event), g.width, g.height);
       captureDrag.current = null;

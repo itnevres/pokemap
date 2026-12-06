@@ -167,6 +167,13 @@ describe("capture ownership (review fixes)", () => {
     move(host.canvas, { x: 4, y: 3 }); up(host.canvas, { x: 4, y: 3 });
     expect(pick.mock.calls).toEqual([["cap:1,1,4,3"]]);
   });
+  it("a right-button release keeps the pointer capture, so leaving the canvas does not abandon the drag", () => {
+    const pick = vi.fn(); const host = mount({ onDropperPick: pick });
+    capturePointer(host.canvas); down(host.canvas, { x: 1, y: 1 }); move(host.canvas, { x: 3, y: 3 });
+    fireEvent.mouseUp(host.canvas, { button: 2, buttons: 1, clientX: px(3), clientY: px(3) });
+    fireEvent.mouseLeave(host.canvas); rawMove(host.canvas, 400, 400); rawUp(host.canvas, 400, 400);
+    expect(pick.mock.calls).toEqual([["cap:1,1,5,4"]]);
+  });
   it("the hover readout keeps tracking while the capture drags", () => {
     const hoverAt = vi.fn(() => null); const host = mount({ onDropperPick: vi.fn(), adapter: adapter({ hoverAt }) });
     down(host.canvas, { x: 1, y: 1 }); hoverAt.mockClear();
