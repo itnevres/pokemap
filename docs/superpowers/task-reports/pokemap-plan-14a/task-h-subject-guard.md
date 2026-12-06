@@ -32,3 +32,12 @@ Mutation check (subject absent): changed one `itWithCorpus` in `coverage.test.ts
 `EXPECTED_SKIPPED`: master pins 501. Local estimate 501 + 159 = 660; the exact CI number is taken from CI's own "Skipped count" step (the pinned public corpora differ from the local reference checkouts).
 
 Not run locally: ESLint (not installed in this checkout); CI runs it.
+
+## CI result
+PR #93 CI green: 313 files, 5205 passed, 0 failed, 660 skipped. The `EXPECTED_SKIPPED` estimate of 660 was exact. Lint, typecheck and UI build also pass in CI.
+
+## Gate
+Gate at 5878743 (local, worktree, subjects present): 5868 pass / 3 fail / 313 files (2 failed); CI (subjects absent) is the green run above; subjects unchanged (both repos clean before and after).
+Local failures, none caused by this change (no `packages/core/src` or `packages/server/src` diff vs master):
+- `core/test/config/engine.test.ts` "parses the subject repo's real porymap.project.cfg": known local failure, fails the same on master.
+- `server/test/brokenPaths.test.ts` (2 tests, `toThrow(PathEscapeError)`): passes 15/15 on the main checkout (master), fails 2/15 in this worktree. Worktree artifact: the root `node_modules/@pokemap/*` junctions point at the main checkout, so the test's `@pokemap/core/gbc/load/pathGuard` import and the worktree's core `src` are two module instances and `instanceof` fails. Passes in CI.
