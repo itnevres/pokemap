@@ -32,3 +32,10 @@
   4. Escape with no confirmation open: leaves in-context editing. [06-after-escape2.png](task-14a-9-shots/06-after-escape2.png)
   5. Before-state, same script with the guard clause temporarily removed: Escape #1 left in-context editing (panel gone). Restored from HEAD.
 - Not live-checked: the slow first GET (unit-tested with deferred promises; the live API answers in milliseconds) and the corrupt-library route answers (route tests).
+
+## Gate
+
+Gate at `08a279f` (merged with origin/master `3d76861`): 5997 pass / 4 fail / 317 files; typecheck pass, UI build pass; subjects unchanged (both repos' `git status --porcelain` empty before and after).
+- The 4 fails are not from this change: `core/test/config/engine.test.ts` "parses the subject repo's real porymap.project.cfg" (the known env failure, RESUME.md) and 3 timeouts at the 8 s limit in `server/test/gbcAddEventRoutes.test.ts` (the known load-dependent flake class in RESUME.md line 30). Re-run of that file alone: 2 of 39 fail on this branch and the same 2 fail on plain master `3d76861`; this change touches none of that file's code paths.
+- No skips added (CI `EXPECTED_SKIPPED` stays 660; this branch only adds tests).
+- Targeted run of the four files this task changes (core patterns, server patternRoutes, ui PatternPanel, ui useWorldContext): 4 files pass.
