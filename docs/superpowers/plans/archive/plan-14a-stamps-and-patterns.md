@@ -6,9 +6,9 @@ Rectangular selection in both families: capture a map area, preview and place ex
 
 Complete. Tasks 14A-1 to 14A-8 are merged to `master`; every step below is ticked. Spec: [2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md](../../specs/2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md) (S1-S18, B1-B11).
 
-Merged PRs: #85, #86, #87, #88, #89, #91, #92, #94, #95, #96 (14A-7 live acceptance on scratch clones, both families, 0 defects), #97 (14A-8 final review). Task reports and ledgers: `docs/superpowers/task-reports/pokemap-plan-14a/`; the final review is `14a-8-final-review.md`.
+Merged PRs: #85, #86, #87, #88, #89, #91, #92, #94, #95, #96 (14A-7 live acceptance on scratch clones, both families, 0 defects), #97 (14A-8 final review), #99 (14A-9 review fixes). Task reports and ledgers: `docs/superpowers/task-reports/pokemap-plan-14a/`; the final review is `14a-8-final-review.md`.
 
-14A-9 (fixes for the review's S2 and two of its four S3 findings: Escape on the pattern delete confirmation, the late first list GET, and the library guard's unique ids and names) is in flight as PR TBD; the number is filled in when it opens. Five review findings stay unfixed and are listed in `RESUME.md`.
+14A-9 is merged as [#99](https://github.com/itnevres/pokemap/pull/99). It fixes review findings 1 (S2: Escape on the pattern delete confirmation left world in-context editing), 2 (S3: a late first list GET overwrote a just-created pattern) and 4 (S3: the library guard now rejects duplicate ids and names and untrimmed or out-of-range names), plus a library-prop-change race found by Astra. Five review findings stay unfixed and are listed in `RESUME.md`.
 
 ## Depends on
 
