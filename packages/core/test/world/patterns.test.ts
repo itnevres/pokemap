@@ -109,6 +109,13 @@ describe("isPatternLibraryFile", () => {
     expect(isPatternLibraryFile(lib([gba({ id: "a", name: "House" }), gba({ id: "b", name: "house" })]))).toBe(true);
   });
 
+  it("counts the name length in UTF-16 units like the route: 32 emoji pass, 33 fail; Unicode-whitespace padding fails", () => {
+    expect(isPatternLibraryFile(lib([gba({ name: "\u{1F600}".repeat(32) })]))).toBe(true);
+    expect(isPatternLibraryFile(lib([gba({ name: "\u{1F600}".repeat(33) })]))).toBe(false);
+    expect(isPatternLibraryFile(lib([gba({ name: "\u00a0House" })]))).toBe(false);
+    expect(isPatternLibraryFile(lib([gba({ name: "House\u2003" })]))).toBe(false);
+  });
+
   it("rejects a library with two patterns of the same id", () => {
     expect(isPatternLibraryFile(lib([gba({ id: "same", name: "House" }), gbc({ id: "same", name: "Tree" })]))).toBe(false);
   });

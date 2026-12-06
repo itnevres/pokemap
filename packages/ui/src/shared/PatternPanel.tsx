@@ -99,6 +99,10 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
   const [busy, setBusy] = useState(false);
   // True only while the first list GET is pending; a failed GET has settled (nothing late can overwrite), so Save may go on.
   const listLoading = patterns === null && listError === null;
+  // The library this render talks to: a request that finishes after the prop changed belongs to the old library and must
+  // not touch the list the new library's GET is still loading.
+  const libraryRef = useRef(library);
+  libraryRef.current = library;
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   // Focus to restore after the render that removes the focused control (a closed field, a deleted row).
@@ -136,6 +140,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
     setBusy(true);
     try {
       const updated = await library.rename(pattern.id, name);
+      if (libraryRef.current !== library) return;
       setPatterns((prev) => (prev === null ? prev : prev.map((item) => (item.id === updated.id ? updated : item))));
       pendingFocus.current = { row: pattern.id };
       setEditingId(null);
@@ -160,6 +165,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
     setBusy(true);
     try {
       const created = await library.create(buildNewPattern(nameDraft.trim(), family, source, files, split));
+      if (libraryRef.current !== library) return;
       setPatterns((prev) => (prev === null ? [created] : [...prev, created]));
       pendingFocus.current = { save: true };
       setSavingOpen(false);
@@ -177,6 +183,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
     setBusy(true);
     try {
       await library.remove(pattern.id);
+      if (libraryRef.current !== library) return;
       const at = patterns?.findIndex((item) => item.id === pattern.id) ?? -1;
       const neighbour = patterns?.[at + 1] ?? patterns?.[at - 1];
       pendingFocus.current = neighbour ? { row: neighbour.id } : { save: true };

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 import type { SavedPattern } from "@pokemap/core/world/patterns";
 import { PatternPanel } from "../../src/shared/PatternPanel.js";
 import type { PatternLibrary } from "../../src/shared/patternApi.js";
@@ -504,6 +504,41 @@ describe("PatternPanel Save while the first list is loading (14A-9 finding 2)", 
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(rows().map((row) => row.textContent).join("|")).toMatch(/House.*Pond/);
     expect(lib.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("a request that finishes after the library prop changed does not fill the list the new library is still loading", async () => {
+    const first = fakeLibrary([gba("a", "House")]);
+    let finish: (p: SavedPattern) => void = () => {};
+    first.create.mockReturnValue(new Promise<SavedPattern>((resolve) => { finish = resolve; }));
+    const view = mountGba(first);
+    await findRow(/House/);
+    fireEvent.click(saveButton());
+    const input = screen.getByRole("textbox", { name: /pattern name/i });
+    fireEvent.change(input, { target: { value: "Pond" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const { lib: second, deliver } = slowLibrary([gba("a", "House"), gba("b", "Shop")]);
+    view.rerender(<PatternPanel family="gba" library={second} brush={gbaBrush} onLoad={vi.fn()} tilesetFiles={[P1, S1]} split={SPLIT} />);
+    await act(async () => { finish({ ...gba("n", "Pond") }); });
+    expect(saveButton().disabled).toBe(true); // the second list is still loading, the old create changed nothing
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    deliver();
+    await findRow(/Shop/);
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("an open Save form cannot commit while a replacement library's list is loading (the commit re-check)", async () => {
+    const first = fakeLibrary([]);
+    const view = mountGba(first);
+    await screen.findByText(/no saved patterns/i);
+    fireEvent.click(saveButton());
+    const { lib: second, deliver } = slowLibrary([]);
+    view.rerender(<PatternPanel family="gba" library={second} brush={gbaBrush} onLoad={vi.fn()} tilesetFiles={[P1, S1]} split={SPLIT} />);
+    fireEvent.change(screen.getByRole("textbox", { name: /pattern name/i }), { target: { value: "Pond" } });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: /pattern name/i }), { key: "Enter" });
+    expect(screen.getByRole("alert").textContent).toMatch(/still loading/i);
+    expect(first.create).not.toHaveBeenCalled();
+    expect(second.create).not.toHaveBeenCalled();
+    deliver();
   });
 
   it("a failed first list does not block Save for good", async () => {

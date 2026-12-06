@@ -10,3 +10,25 @@
 2. **First list GET (S3).** Save as pattern is disabled, with a reason, while the first list GET is pending; commit re-checks it. A failed GET counts as settled (Save works, nothing late can overwrite). Tests: Save disabled until a slow first GET resolves; a pattern created after that sits in the list with the loaded ones; a failed list leaves Save enabled.
 3. **Library guard (S3).** `isPatternLibraryFile` rejects a pattern whose name is not equal to its trim or is not 1-64 characters, and a library with duplicate ids or duplicate names (case-sensitive: the create/rename rule in `patternRoutes.ts` `checkedName` and the create duplicate check). Corrupt-file behaviour is unchanged: every route answers 409 and never rewrites the file. Tests: guard unit cases (core) and the route 409 matrix, GET/POST/PATCH/DELETE with bytes untouched (server).
 
+
+## Reviews
+
+- Spec and quality: GPT Astra (`gpt-6-astra`, Codex, read-only, static), separate passes: [task-14a-9-review-spec.md](task-14a-9-review-spec.md), [task-14a-9-review-quality.md](task-14a-9-review-quality.md). (`gpt-6.2-astra` is refused on this ChatGPT account; the first quality pass could not run git and was repeated with the diff in a file.) Conductor verified each finding against the code.
+- Findings and outcome:
+  1. Both: a create finishing after the `library` prop changed fills `patterns` and clears `listLoading` while the new GET is pending (should-fix, residual of finding 2). **Fixed** (`libraryRef` guard on create, rename and remove) with two new tests.
+  2. Spec nit: the commit re-check had no test of its own. **Fixed** (test: an open Save form, library replaced, Enter shows "still loading", no create).
+  3. Quality nit: duplicate-name comment said DELETE/PATCH hit the wrong entry (they select by id). **Fixed** (comment).
+  4. Quality nit: no Unicode boundary tests. **Fixed** (32 emoji accepted, 33 rejected, NBSP / em-space padding rejected).
+  5. Both: Escape fix, initial GET fix, guard and scope: compliant; findings 3, 5, 6, 7, 8 untouched.
+- Mutation checks: [task-14a-9-mutations.txt](task-14a-9-mutations.txt) (eight, every new test fails when its fix is reverted).
+
+## Live check (real app, in-context world editing, GBC)
+
+- Scratch copy of `pokecrystal-PerfPlus` (4,649 files, no `.git`, no build, no ROM) in the session scratchpad; subject repo never opened (D29). `pokemap/patterns.json` with one pattern written into the copy only. Hub and Vite dev server started from this worktree on 5174 and 5173, served code verified to contain the change (`data-escape-local` in both source files), stopped afterwards. Own headless Chromium via playwright-core, 1600x1000.
+- Flow: World view, double-click a map (IcePath1F) enters in-context editing ("Done" bar, Patterns panel visible), focus the pattern row, Delete.
+  1. Delete: confirmation opens, row carries `data-escape-local="true"`. [03-confirm-open.png](task-14a-9-shots/03-confirm-open.png)
+  2. Escape: confirmation closes, **still in context**, focus on the row, marker gone. [04-after-escape1.png](task-14a-9-shots/04-after-escape1.png)
+  3. Delete, focus the Confirm delete button, Escape: confirmation closes, still in context. [05-after-escape-button.png](task-14a-9-shots/05-after-escape-button.png)
+  4. Escape with no confirmation open: leaves in-context editing. [06-after-escape2.png](task-14a-9-shots/06-after-escape2.png)
+  5. Before-state, same script with the guard clause temporarily removed: Escape #1 left in-context editing (panel gone). Restored from HEAD.
+- Not live-checked: the slow first GET (unit-tested with deferred promises; the live API answers in milliseconds) and the corrupt-library route answers (route tests).

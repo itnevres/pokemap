@@ -19,3 +19,11 @@ Run B (2 mutations at once):
   M6 guard no longer checks duplicate names
      -> FAIL core "rejects a library with two patterns of the same name" and server 409 matrix "two patterns with the same name"
 All fixes restored afterwards (diff against the saved copies is empty); final run green.
+
+Run C (after the review round; each alone):
+  M7 remove the three `libraryRef.current !== library` guards (create, rename, remove)
+     -> FAIL "a request that finishes after the library prop changed does not fill the list the new library is still loading"
+        (first draft of that test passed because it did not flush React updates before asserting; fixed with act(), re-run: fails as shown)
+  M8 commitSave calls saveBlocker(..., false) instead of listLoading (drops the commit re-check)
+     -> FAIL "an open Save form cannot commit while a replacement library's list is loading (the commit re-check)"
+Live mutation (real app, Playwright): removing the `[data-escape-local="true"]` clause from useWorldContext.ts made Escape #1 leave in-context editing (Patterns panel gone), the pre-fix behaviour; restored from HEAD afterwards.

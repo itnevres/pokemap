@@ -117,8 +117,9 @@ export function isPatternLibraryFile(data: unknown): data is PatternLibraryFile 
     if (data.version !== 1) return false;
     if (!Array.isArray(data.patterns)) return false;
     if (!data.patterns.every(isSavedPattern)) return false;
-    // Routes address a pattern by id and refuse a duplicate name (case-sensitive), so a hand-edited library with
-    // either would make DELETE/PATCH hit the wrong entry: it is as corrupt as a bad shape.
+    // Routes address a pattern by id, so a duplicate id makes DELETE/PATCH ambiguous (they hit the first entry); create
+    // and rename refuse a duplicate name (case-sensitive). The routes never write either, so a file with one was
+    // hand-edited and is as corrupt as a bad shape.
     const patterns = data.patterns as SavedPattern[];
     return new Set(patterns.map((p) => p.id)).size === patterns.length
       && new Set(patterns.map((p) => p.name)).size === patterns.length;
