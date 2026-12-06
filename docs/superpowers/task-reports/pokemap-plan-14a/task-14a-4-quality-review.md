@@ -1,0 +1,7 @@
+- **major** — `packages/ui/src/canvas/MapSurface.tsx:299`: Capture release checks neither the current tool nor edit-session ownership. Start a Dropper drag, press **P** while holding the mouse, then release: the abandoned Dropper gesture still replaces the pencil brush. Removing `editSession` mid-drag also still permits capture and `onDropperPick`.
+
+- **minor** — `packages/ui/src/canvas/MapSurface.tsx:275`: The capture branch returns before updating hover. Hover cell A, then Dropper-drag to cell B with different metadata: the status strip and hovered-metatile callback remain on A throughout the drag and after release until another mousemove.
+
+- **minor** — `packages/ui/src/canvas/MapSurface.tsx:277`: Ghost position updates only on mousemove, so view changes leave it anchored to an obsolete cell. With 16px cells, origin `(16,16)`, zoom `1`, pan `(0,0)`, hover at `(56,40)` stores cell `(2,1)`. Change pan to `(16,0)` without moving the pointer: the ghost stays on `(2,1)`, but clicking paints `(1,1)`.
+
+- **minor** — `packages/ui/src/canvas/MapSurface.tsx:299`: Any mouse-button release commits capture. Hold left to drag, press and release right while still holding left: the right-button `mouseup` commits the brush and clears the marquee before the capture gesture ends.
