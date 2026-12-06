@@ -37,12 +37,12 @@ export interface GbcMetatilePaletteProps {
 }
 
 /**
- * A read-only grid of every metatile in the open map's tileset (Plan 6b Task
+ * A grid of every metatile in the open map's tileset (Plan 6b Task
  * 4) -- `/api/metatile/:map/:id.png?time=` thumbnails at 32px, one per id
- * `0..metatileCount-1`. Unlike GBA's `MetatilePalette` (drag-select, search,
- * primary/secondary split), this never selects or writes anything: it only
- * highlights whichever id `GbcMapCanvas`'s hover already resolved, and
- * scrolls it into view.
+ * `0..metatileCount-1`. Like GBA's `MetatilePalette` it picks a stamp (click one cell, or drag a
+ * rectangle; Plan 14A Task 14A-5) but has no primary/secondary split. It never writes anything
+ * itself: it hands the shell a stamp, and highlights whichever id `GbcMapCanvas`'s hover already
+ * resolved, scrolling it into view.
  *
  * Scrolling is gated on `highlightId` alone in the effect's own dependency
  * list -- React only re-runs an effect when a listed dependency's value
@@ -154,7 +154,7 @@ export const GbcMetatilePalette = memo(function GbcMetatilePalette({ mapName, ti
               className={`gbc-metatile-palette__cell${hovered ? " gbc-metatile-palette__cell--selected" : ""}${picked ? " gbc-metatile-palette__cell--picked" : ""}`}
               aria-label={`metatile ${hex(id)}`}
               aria-pressed={picked}
-              aria-current={picked ? "true" : undefined}
+              aria-current={picked && pickedIds.size === 1 ? "true" : undefined}
               disabled={!onSelect}
               // As GBA's: a keyboard Enter/Space gives a lone `click` (one cell); a real cross-cell drag gives
               // mousedown + mouseup on two elements and no click; a same-cell press gives `click` only.

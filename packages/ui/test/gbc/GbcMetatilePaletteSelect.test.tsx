@@ -72,6 +72,27 @@ describe("GbcMetatilePalette selection (Plan 7 Task 5)", () => {
       for (const b of out) expect(Object.keys(b)).toEqual(["metatileId"]);
     });
 
+    it("a rectangle reaching past a short last row skips the missing cell and keeps the grid shape", () => {
+      const onSelect = vi.fn();
+      // 14 ids: 4 rows, fold at row 2, so rows 2-3 share the right column; row 3 holds only ids 12 and 13.
+      const { container } = render(<GbcMetatilePalette mapName="A" time="day" tilesetName="T" metatileCount={14} onSelect={onSelect} />);
+      fireEvent.mouseDown(byId(container, 10), { button: 0 });
+      fireEvent.mouseUp(byId(container, 13), { button: 0 });
+      const stamp = onSelect.mock.calls[0]![0];
+      expect([stamp.width, stamp.height]).toEqual([2, 2]);
+      expect(stamp.cells[0]).toEqual({ metatileId: 9 });
+      expect(stamp.cells[1]).toEqual({ metatileId: 10 });
+      expect(stamp.cells[2]).toEqual({ metatileId: 13 });
+      expect(stamp.cells[3]).toBeUndefined();
+    });
+
+    it("aria-current marks the picked cell only when exactly one cell is picked", () => {
+      const stamp = { width: 2, height: 1, cells: [{ metatileId: 1 }, { metatileId: 2 }] };
+      const { container } = render(<GbcMetatilePalette mapName="A" time="day" tilesetName="T" metatileCount={4} onSelect={vi.fn()} selectedStamp={stamp} />);
+      expect(byId(container, 1).getAttribute("aria-current")).toBeNull();
+      expect(byId(container, 1).getAttribute("aria-pressed")).toBe("true");
+    });
+
     it("a one-row drag gives a 3x1 stamp", () => {
       const { onSelect, container } = setup();
       drag(container, 0, 2);
