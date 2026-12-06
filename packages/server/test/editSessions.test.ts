@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { openProject } from "@pokemap/core/project";
 import { createEditSessionStore, snapshotOf, snapshotCommand } from "../src/editSessions.js";
-import { SUBJECT_ROOT, hasProject } from "@pokemap/core/test/helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, hasProject } from "../../core/test/helpers/corpus.js";
 
 describe.skipIf(!hasProject(SUBJECT_ROOT))("createEditSessionStore", () => {
-  const project = openProject(SUBJECT_ROOT);
+  const project = subjectOnly(() => openProject(SUBJECT_ROOT));
 
   it("snapshots script replacements and restores previous arrays on undo and redo", () => {
     const { session, stack } = createEditSessionStore(project).open("NewBarkTown_Lab");

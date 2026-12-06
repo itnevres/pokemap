@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { validateMetatileRange, validatePaletteRange } from "../../src/validate/metatileRange.js";
 import { openProject } from "../../src/project.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 
-const proj = openProject(SUBJECT_ROOT);
+const proj = subjectOnly(() => openProject(SUBJECT_ROOT));
 
 describe("validateMetatileRange", () => {
   itWithCorpus("agrees with the subject repo's Python checker: only Saffron_Temp is out of range", () => {

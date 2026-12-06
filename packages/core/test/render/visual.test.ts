@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { openProject } from "../../src/project.js";
 import { renderLayout } from "../../src/render/layout.js";
-import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
+import { subjectOnly, SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 
-const proj = openProject(SUBJECT_ROOT);
+const proj = subjectOnly(() => openProject(SUBJECT_ROOT));
 const list = JSON.parse(readFileSync("fixtures/visual-list.json", "utf8")) as { maps: string[] };
 const HASHES = "fixtures/visual-hashes.json";
 

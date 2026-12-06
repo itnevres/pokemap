@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect } from "vitest";
+import { itWithCorpus as it } from "../helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { copyGbaAddEventProject, removeGbaTemp } from "../helpers/gbaTempProject.js";
