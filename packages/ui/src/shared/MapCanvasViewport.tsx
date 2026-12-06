@@ -1,4 +1,4 @@
-import type { MouseEventHandler, PointerEventHandler, ReactEventHandler, ReactNode, RefObject } from "react";
+import type { FocusEventHandler, KeyboardEventHandler, MouseEventHandler, PointerEventHandler, ReactEventHandler, ReactNode, RefObject } from "react";
 
 interface MapCanvasViewportProps {
   containerRef: RefObject<HTMLDivElement | null>;
@@ -17,12 +17,17 @@ interface MapCanvasViewportProps {
   onMouseMove: MouseEventHandler<HTMLCanvasElement>;
   onMouseUp: MouseEventHandler<HTMLCanvasElement>;
   onMouseLeave: MouseEventHandler<HTMLCanvasElement>;
+  /** Keyboard access (Plan 14A-4b): the canvas is a tab stop with an accessible name that follows the cursor cell. */
+  ariaLabel?: string;
+  onKeyDown?: KeyboardEventHandler<HTMLCanvasElement>;
+  onFocus?: FocusEventHandler<HTMLCanvasElement>;
+  onBlur?: FocusEventHandler<HTMLCanvasElement>;
   /** The family's EncounterBorder (its geometry, band and time differ). */
   children: ReactNode;
 }
 
 /** The map canvas mount: hidden source image, the stage canvas, then the family's overlay children. */
-export function MapCanvasViewport({ containerRef, imgRef, canvasRef, imageUrl, onImgLoad, onImgError, onPointerDown, onPointerCancel, onLostPointerCapture, width, height, onContextMenu, onMouseDown, onMouseMove, onMouseUp, onMouseLeave, children }: MapCanvasViewportProps) {
+export function MapCanvasViewport({ containerRef, imgRef, canvasRef, imageUrl, onImgLoad, onImgError, onPointerDown, onPointerCancel, onLostPointerCapture, width, height, onContextMenu, onMouseDown, onMouseMove, onMouseUp, onMouseLeave, children, ariaLabel, onKeyDown, onFocus, onBlur }: MapCanvasViewportProps) {
   return (
     <div className="map-canvas__viewport" ref={containerRef}>
       <img ref={imgRef} src={imageUrl} onLoad={onImgLoad} onError={onImgError} alt="" className="map-canvas__source-image" />
@@ -39,6 +44,11 @@ export function MapCanvasViewport({ containerRef, imgRef, canvasRef, imageUrl, o
         onMouseMove={onMouseMove}
         onMouseUp={onMouseUp}
         onMouseLeave={onMouseLeave}
+        tabIndex={ariaLabel === undefined ? undefined : 0}
+        aria-label={ariaLabel}
+        onKeyDown={onKeyDown}
+        onFocus={onFocus}
+        onBlur={onBlur}
       />
       {children}
     </div>
