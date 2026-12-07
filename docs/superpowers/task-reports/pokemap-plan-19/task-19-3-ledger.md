@@ -38,3 +38,9 @@ Not changed (fail safe, none occur in either corpus; recorded as known limits): 
 - `block.lastEnd` and `group.lastEnd` exclude the line terminator: insert the file's line ending plus the new text at them; the readers do not report the line ending, so 19-4 detects CRLF itself.
 - Pairing is by position only; a fork that reordered groups with equal counts would pass. 19-4 may also check the order against `party_pointers.asm` (PerfPlus `dba`, pret `dw`).
 - Spans are string indices: splice strings, never Buffers.
+
+## Gate
+
+Gate at `3dd16a1` (origin/master `2d09817`, already merged): 6024 pass / 1 fail / 32 skipped / 319 files; typecheck pass, UI build pass; subjects unchanged (both repos' `git status --porcelain` empty before and after).
+- The 1 fail is the known `core/test/config/engine.test.ts` "parses the subject repo's real porymap.project.cfg" (RESUME.md). The 32 skips and the second failed file are `core/test/addEvent/gbaBuild.test.ts`, whose `beforeAll` hit the 10 s hook timeout under machine load (other sessions running); re-run alone: 32/32 pass. This task touches nothing in that file's paths.
+- This branch adds tests only to `packages/core/test/trainers/` (55 + corpus). CI `EXPECTED_SKIPPED` stays 660 (this change adds no skips).
