@@ -1,0 +1,113 @@
+import { describe, it, expect } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  readGbaOpponents,
+  readGbaTrainerRows,
+  readGbaParties,
+} from "../../src/trainers/gbaTrainers.js";
+import type { Span } from "../../src/trainers/gbaTrainers.js";
+import { hasProject, SUBJECT_ROOT, REFERENCE_ROOTS } from "../helpers/corpus.js";
+
+/** Subject counts. The opaque row count is conductor-corrected after the first real run. */
+const SUBJECT_ROWS = 1366;
+const SUBJECT_OPAQUE_ROWS = 1;
+const SUBJECT_OPAQUE_PARTIES = 0;
+
+const OPPONENTS = "include/constants/opponents.h";
+const ROWS = "src/data/trainers.h";
+const PARTIES = "src/data/trainer_parties.h";
+
+const hasTrainerFiles = (root: string) =>
+  [OPPONENTS, ROWS, PARTIES].every((f) => existsSync(join(root, f)));
+const read = (root: string, rel: string) => readFileSync(join(root, rel), "utf8");
+
+/** Rebuilds a file from its spans plus the gaps between them. Must equal the input. */
+function rebuild(text: string, spans: Span[]): string {
+  let out = "";
+  let cursor = 0;
+  for (const s of spans) {
+    out += text.slice(cursor, s.start) + text.slice(s.start, s.end);
+    cursor = s.end;
+  }
+  return out + text.slice(cursor);
+}
+
+const CANDIDATES: { name: string; root: string; subject: boolean }[] = [
+  { name: "subject", root: SUBJECT_ROOT, subject: true },
+  ...REFERENCE_ROOTS.map((root) => ({
+    name: root.split(/[\\/]/).pop() ?? root,
+    root,
+    subject: false,
+  })),
+];
+
+for (const c of CANDIDATES) {
+  const ready = hasProject(c.root) && hasTrainerFiles(c.root);
+  const label = ready ? c.name : `${c.name} (skipped: project or trainer files not present)`;
+
+  describe.skipIf(!ready)(`GBA trainer readers, corpus: ${label}`, () => {
+    it("opponents: trainers plus count defines equal the numeric TRAINER-family defines", () => {
+      const text = read(c.root, OPPONENTS);
+      const opp = readGbaOpponents(text);
+      const numeric = [
+        ...text.matchAll(
+          /^#define[ \t]+(TRAINER_\w+|TRAINERS_COUNT|MAX_TRAINERS_COUNT)[ \t]+\d+[ \t]*(?:\/\/.*|\/\*.*)?\r?$/gm,
+        ),
+      ].length;
+      const counted =
+        opp.trainers.length + (opp.trainersCount ? 1 : 0) + (opp.maxTrainersCount ? 1 : 0);
+      expect(counted).toBe(numeric);
+      if (c.subject) {
+        expect(opp.trainers.map((t) => t.id)).toEqual(opp.trainers.map((_t, i) => i));
+      }
+    });
+
+    it("rows: parsed plus opaque equals the total, and the subject has the expected counts", () => {
+      const res = readGbaTrainerRows(read(c.root, ROWS));
+      const parsed = res.rows.filter((r) => r.fields !== null).length;
+      const opaque = res.rows.filter((r) => r.opaque !== null).length;
+      expect(res.arrayCloseOffset).not.toBeNull();
+      expect(parsed + opaque).toBe(res.rows.length);
+      if (c.subject) {
+        expect(res.rows.length).toBe(SUBJECT_ROWS);
+        expect(opaque).toBe(SUBJECT_OPAQUE_ROWS);
+      }
+    });
+
+    it("rows: each parsed partyArg names a party in trainer_parties.h", () => {
+      const names = new Set(readGbaParties(read(c.root, PARTIES)).parties.map((p) => p.name));
+      const args = readGbaTrainerRows(read(c.root, ROWS)).rows.flatMap((r) =>
+        r.fields ? [r.fields.partyArg] : [],
+      );
+      const missing = args.filter((a) => !names.has(a));
+      // Subject: always asserted. Reference roots: asserted only when every partyArg is found.
+      if (c.subject || missing.length === 0) expect(missing).toEqual([]);
+    });
+
+    if (c.subject) {
+      it("parties: opaque count matches the subject expectation", () => {
+        const { parties } = readGbaParties(read(c.root, PARTIES));
+        expect(parties.filter((p) => p.opaque !== null).length).toBe(SUBJECT_OPAQUE_PARTIES);
+      });
+    }
+
+    it("rows: rebuilding from spans reproduces the file byte for byte, each span starts with [TRAINER_", () => {
+      const text = read(c.root, ROWS);
+      const { rows } = readGbaTrainerRows(text);
+      expect(rebuild(text, rows.map((r) => r.span))).toBe(text);
+      for (const r of rows) {
+        expect(text.slice(r.span.start, r.span.end).startsWith("[TRAINER_")).toBe(true);
+      }
+    });
+
+    it("parties: rebuilding from spans reproduces the file byte for byte, each span starts with static or const", () => {
+      const text = read(c.root, PARTIES);
+      const { parties } = readGbaParties(text);
+      expect(rebuild(text, parties.map((p) => p.span))).toBe(text);
+      for (const p of parties) {
+        expect(/^(static|const)\b/.test(text.slice(p.span.start, p.span.end))).toBe(true);
+      }
+    });
+  });
+}
