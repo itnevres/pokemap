@@ -74,14 +74,18 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
     return refuse("UNSUPPORTED_LAYOUT", "trainers.party layouts are unsupported");
   }
   if (typeof files?.opponents?.text !== "string" || typeof files?.trainers?.text !== "string"
-    || typeof files?.parties?.text !== "string") {
-    return refuse("UNSUPPORTED_LAYOUT", "Expected opponents, trainers and parties file text");
+    || typeof files?.parties?.text !== "string" || typeof files.opponents.path !== "string"
+    || typeof files.trainers.path !== "string" || typeof files.parties.path !== "string") {
+    return refuse("UNSUPPORTED_LAYOUT", "Expected opponents, trainers and parties file text and string paths");
   }
   const opponents = readGbaOpponents(files.opponents.text);
   const count = opponents.trainersCount;
   const max = opponents.maxTrainersCount;
   if (count === null || max === null) {
     return refuse("UNSUPPORTED_LAYOUT", "TRAINERS_COUNT and MAX_TRAINERS_COUNT must be plain decimal defines");
+  }
+  if (!Number.isSafeInteger(count.value + 1) || !Number.isSafeInteger(max.value)) {
+    return refuse("UNSUPPORTED_LAYOUT", "TRAINERS_COUNT + 1 and MAX_TRAINERS_COUNT must be safe integers");
   }
   const trainers = readGbaTrainerRows(files.trainers.text);
   if (trainers.arrayCloseOffset === null) {
@@ -90,8 +94,17 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
   if (opponents.trainers.some((d) => d.id >= count.value)) {
     return refuse("UNSUPPORTED_LAYOUT", "An existing trainer id is at or above TRAINERS_COUNT");
   }
+  const trainerText = files.trainers.text;
+  const insertAt = lineStart(trainerText, trainers.arrayCloseOffset);
+  const lastRow = trainers.rows.at(-1);
+  if (!lastRow || lastRow.span.end > insertAt
+    || !/^\s*$/.test(trainerText.slice(lastRow.span.end, insertAt))
+    || !trainerText.slice(0, insertAt).trimEnd().endsWith(",")
+    || !/^\s*$/.test(trainerText.slice(insertAt, trainers.arrayCloseOffset))) {
+    return refuse("UNSUPPORTED_LAYOUT", "The last gTrainers row must end with a comma, followed only by whitespace and a closing }; on its own line");
+  }
   if (count.value + 1 > max.value) {
-    return refuse("NO_TRAINER_SLOT", `Adding a trainer uses 1 spare id; TRAINERS_COUNT is ${count.value}, MAX_TRAINERS_COUNT is ${max.value}`);
+    return refuse("NO_TRAINER_SLOT", `Adding a trainer uses 1 spare id; TRAINERS_COUNT is ${count.value}, MAX_TRAINERS_COUNT is ${max.value}. Raise MAX_TRAINERS_COUNT by hand for more (it shifts system and region flags); this tool never edits it.`);
   }
   if (!token(request?.constant, /^TRAINER_[A-Z0-9_]+$/)
     || typeof request?.name !== "string" || request.name.length < 1 || request.name.length > 10
@@ -117,9 +130,17 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
     let suffix = 2;
     while (partyNames.has(partyName)) partyName = `${base}_${suffix++}`;
   }
+  if (typeof request.from !== "string") {
+    return refuse("SOURCE_UNSUPPORTED", "Source trainer must be a row designator string");
+  }
   const source = trainers.rows.find((row) => row.constant === request.from);
   if (!source || source.fields === null || source.opaque !== null) {
     return refuse("SOURCE_UNSUPPORTED", `Source trainer ${request.from} is missing or opaque`);
+  }
+  const rowStart = lineStart(trainerText, source.span.start);
+  const constantStart = designatorStart(trainerText, source.span.start);
+  if (!/^[ \t]*$/.test(trainerText.slice(rowStart, source.span.start))) {
+    return refuse("SOURCE_UNSUPPORTED", "Source designator must be preceded only by spaces or tabs on its line");
   }
   const fields = source.fields;
   const sourceParty = parties.find((party) => party.name === fields.partyArg);
@@ -147,9 +168,17 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
   const oppText = files.opponents.text;
   const countLine = lineStart(oppText, count.span.start);
   const preceding = opponents.trainers.filter((d) => d.span.start < count.span.start).at(-1);
-  const valueColumn = preceding
+  let valueColumn = preceding
     ? preceding.valueSpan.start - lineStart(oppText, preceding.span.start)
     : count.valueSpan.start - countLine;
+  // Opaque aliases have no value span in the reader, but still set alignment.
+  for (const line of oppText.slice(0, countLine).split("\n").reverse()) {
+    const match = /^[ \t]*#define[ \t]+TRAINER_\w+[ \t]+(?=\S)/.exec(line);
+    if (match) {
+      valueColumn = match[0].length;
+      break;
+    }
+  }
   const define = `#define ${request.constant}`;
   const newDefine = define + " ".repeat(Math.max(1, valueColumn - define.length)) + count.value + terminator(oppText);
   const oppAfter = splice(oppText, [
@@ -157,9 +186,6 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
     { start: countLine, end: countLine, text: newDefine },
   ]);
 
-  const trainerText = files.trainers.text;
-  const rowStart = lineStart(trainerText, source.span.start);
-  const constantStart = designatorStart(trainerText, source.span.start);
   const relative = (span: Span, text: string): Replacement => ({
     start: span.start - rowStart, end: span.end - rowStart, text,
   });
@@ -168,7 +194,6 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
     relative(fields.trainerNameSpan, request.name),
     relative(fields.partyArgSpan, partyName),
   ]);
-  const insertAt = lineStart(trainerText, trainers.arrayCloseOffset);
   const trainerAfter = splice(trainerText, [
     { start: insertAt, end: insertAt, text: newRow + terminator(trainerText) },
   ]);
