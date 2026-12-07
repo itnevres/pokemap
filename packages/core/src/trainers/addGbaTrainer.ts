@@ -87,6 +87,9 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
   if (!Number.isSafeInteger(count.value + 1) || !Number.isSafeInteger(max.value)) {
     return refuse("UNSUPPORTED_LAYOUT", "TRAINERS_COUNT + 1 and MAX_TRAINERS_COUNT must be safe integers");
   }
+  if (!/^[ \t]*$/.test(files.opponents.text.slice(lineStart(files.opponents.text, count.span.start), count.span.start))) {
+    return refuse("UNSUPPORTED_LAYOUT", "TRAINERS_COUNT must start its own line (a comment end or code precedes it)");
+  }
   const trainers = readGbaTrainerRows(files.trainers.text);
   if (trainers.arrayCloseOffset === null) {
     return refuse("UNSUPPORTED_LAYOUT", "gTrainers has no recognised closing brace");

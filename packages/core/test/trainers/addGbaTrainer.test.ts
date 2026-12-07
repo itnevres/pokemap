@@ -778,4 +778,11 @@ describe("addGbaTrainer: review round 1 hardening", () => {
     const r = okOf(addGbaTrainer(withTrainers(crlf(TRAINERS_BEFORE)), req()));
     expect(r.edits[1]!.after).toBe(crlf(TRAINERS_WITHOUT_CLOSE + ROW_FROM_SAWYER + "};\n"));
   });
+
+  it("UNSUPPORTED_LAYOUT when TRAINERS_COUNT shares its line with a comment end (insert would land in a comment)", () => {
+    const line = "#define TRAINERS_COUNT          5\n";
+    const text = OPP_BEFORE.replace(line, "/* note\n */ " + line);
+    expect(text).not.toBe(OPP_BEFORE);
+    expectRefusal(addGbaTrainer(files({ opponents: { path: OPP_PATH, text } }), req()), "UNSUPPORTED_LAYOUT");
+  });
 });
