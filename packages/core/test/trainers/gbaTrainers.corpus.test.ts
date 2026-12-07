@@ -59,7 +59,12 @@ for (const c of CANDIDATES) {
         opp.trainers.length + (opp.trainersCount ? 1 : 0) + (opp.maxTrainersCount ? 1 : 0);
       expect(counted).toBe(numeric);
       if (c.subject) {
-        expect(opp.trainers.map((t) => t.id)).toEqual(opp.trainers.map((_t, i) => i));
+        // File order is NOT id order (TRAINER_KANTO_ARTHUR 908 appears after id 1208), but the ids are unique and
+        // together cover exactly 0..TRAINERS_COUNT-1, so the next free id is TRAINERS_COUNT (what 19-2 relies on).
+        const ids = opp.trainers.map((t) => t.id);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect([...ids].sort((a, b) => a - b)).toEqual(ids.map((_t, i) => i));
+        expect(opp.trainersCount!.value).toBe(ids.length);
       }
     });
 
