@@ -706,3 +706,76 @@ describe("addGbaTrainer: purity", () => {
     expect(addGbaTrainer(files(), noFrom).ok).toBe(false);
   });
 });
+
+// ------------------------------------------------------------ review round 1
+
+describe("addGbaTrainer: review round 1 hardening", () => {
+  const withTrainers = (text: string) => files({ trainers: { path: TRAINERS_PATH, text } });
+
+  it("never throws on a non-string `from` (returns SOURCE_UNSUPPORTED)", () => {
+    const weird = req({ from: { toString: null } as unknown as string });
+    expect(() => addGbaTrainer(files(), weird)).not.toThrow();
+    expectRefusal(addGbaTrainer(files(), weird), "SOURCE_UNSUPPORTED");
+  });
+
+  it("aligns the new define with the closest preceding TRAINER define even when that one is opaque", () => {
+    const alias = "#define TRAINER_ALIAS_1" + " ".repeat(40 - "#define TRAINER_ALIAS_1".length) + "TRAINER_SAWYER_1\n";
+    const before = OPP_BEFORE.replace("#define TRAINERS_COUNT          5\n", alias + "#define TRAINERS_COUNT          5\n");
+    expect(before).not.toBe(OPP_BEFORE);
+    const r = okOf(addGbaTrainer(files({ opponents: { path: OPP_PATH, text: before } }), req()));
+    const want = before.replace(
+      "#define TRAINERS_COUNT          5\n",
+      "#define TRAINER_TEST_1" + " ".repeat(40 - "#define TRAINER_TEST_1".length) + "5\n#define TRAINERS_COUNT          6\n",
+    );
+    expect(r.edits[0]!.after).toBe(want);
+  });
+
+  it("NO_TRAINER_SLOT message names MAX_TRAINERS_COUNT and says to raise it by hand", () => {
+    const r = addGbaTrainer(files({ opponents: { path: OPP_PATH, text: OPP_FULL } }), req());
+    expectRefusal(r, "NO_TRAINER_SLOT");
+    if (r.ok) return;
+    expect(r.message).toContain("MAX_TRAINERS_COUNT");
+    expect(r.message).toContain("by hand");
+  });
+
+  it("UNSUPPORTED_LAYOUT when the last gTrainers row has no trailing comma", () => {
+    const text = TRAINERS_BEFORE.replace(/    \},\n\};\n$/, "    }\n};\n");
+    expect(text).not.toBe(TRAINERS_BEFORE);
+    expectRefusal(addGbaTrainer(withTrainers(text), req()), "UNSUPPORTED_LAYOUT");
+  });
+
+  it("UNSUPPORTED_LAYOUT when the closing `};` shares a line with the last row's brace", () => {
+    const text = TRAINERS_BEFORE.replace(/    \},\n\};\n$/, "    }, };\n");
+    expect(text).not.toBe(TRAINERS_BEFORE);
+    expectRefusal(addGbaTrainer(withTrainers(text), req()), "UNSUPPORTED_LAYOUT");
+  });
+
+  it("SOURCE_UNSUPPORTED when the source designator is preceded by an unmatched comment end on its line", () => {
+    const text = TRAINERS_BEFORE.replace("    [TRAINER_SAWYER_1]", "/* note\n */ [TRAINER_SAWYER_1]");
+    expect(text).not.toBe(TRAINERS_BEFORE);
+    expectRefusal(addGbaTrainer(withTrainers(text), req()), "SOURCE_UNSUPPORTED");
+  });
+
+  it("UNSUPPORTED_LAYOUT when TRAINERS_COUNT + 1 is not a safe integer", () => {
+    const big =
+      "#define TRAINER_NONE            0\n\n#define TRAINERS_COUNT          9007199254740992\n#define MAX_TRAINERS_COUNT      9007199254740994\n";
+    expectRefusal(addGbaTrainer(files({ opponents: { path: OPP_PATH, text: big } }), req()), "UNSUPPORTED_LAYOUT");
+  });
+
+  it("UNSUPPORTED_LAYOUT when a file path is not a string", () => {
+    const bad = files({ opponents: { path: 42 as unknown as string, text: OPP_BEFORE } });
+    expectRefusal(addGbaTrainer(bad, req()), "UNSUPPORTED_LAYOUT");
+  });
+
+  it("refusal precedence: NO_TRAINER_SLOT beats BAD_NAME; NAME_TAKEN beats a missing source", () => {
+    const full = files({ opponents: { path: OPP_PATH, text: OPP_FULL } });
+    expectRefusal(addGbaTrainer(full, req({ name: "" })), "NO_TRAINER_SLOT");
+    expectRefusal(addGbaTrainer(files(), req({ constant: "TRAINER_BROCK_1", from: "TRAINER_NOPE" })), "NAME_TAKEN");
+  });
+
+  it("keeps CRLF in the inserted trainers.h row when trainers.h uses CRLF", () => {
+    const crlf = (s: string) => s.replace(/\n/g, "\r\n");
+    const r = okOf(addGbaTrainer(withTrainers(crlf(TRAINERS_BEFORE)), req()));
+    expect(r.edits[1]!.after).toBe(crlf(TRAINERS_WITHOUT_CLOSE + ROW_FROM_SAWYER + "};\n"));
+  });
+});
