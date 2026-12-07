@@ -1,0 +1,20 @@
+## M1 end row at first }
+['Tests  20 failed | 8 passed (28)', 'Tests 20 ⎯⎯⎯⎯⎯⎯⎯']
+FAIL  |node| packages/core/test/trainers/gbaTrainers.test.ts > readGbaParties > does not end an array early on braces or '};' inside a // comment between members
+FAIL  |node| packages/core/test/trainers/gbaTrainers.test.ts > readGbaParties > keeps member order in a multi-member array; member and party spans slice correctly
+FAIL  |node| packages/core/test/trainers/gbaTrainers.test.ts > readGbaParties > makes a NoItem* party with a .heldItem opaque, neighbours unaffected
+FAIL  |node| packages/core/test/trainers/gbaTrainers.test.ts > readGbaParties > makes a party with an unknown member field opaque, neighbours unaffected
+FAIL  |node| packages/core/test/trainers/gbaTrainers.test.ts > readGbaParties > makes a party with an unknown struct name opaque with kind null, neighbours unaffected
+FAIL  |node| packages/core/test/trainers/gbaTrainers.test.ts > readGbaParties > makes an *DefaultMoves party with a .moves opaque, neighbours unaffected
+FAIL  |node| packages/core/test/trainers/gbaTrainers.test.ts > readGbaParties > parses a one-member NoItemDefaultMoves party (four-space style) with exact spans
+FAIL  |node| packages/core/test/trainers/gbaTrainers.test.ts > readGbaParties > parses one array per kind with the right optional fields
+
+## M2 ignore string literals
+['Tests  1 failed | 27 passed (28)', 'Tests 1 ⎯⎯⎯⎯⎯⎯⎯']
+FAIL  |node| packages/core/test/trainers/gbaTrainers.test.ts > readGbaTrainerRows > does not end a row early on a '}' or '};' inside a string literal
+× does not end a row early on a '}' or '};' inside a string literal 7ms
+
+## M3 drop heldItem from member parse
+['Tests  1 failed | 27 passed (28)', 'Tests 1 ⎯⎯⎯⎯⎯⎯⎯']
+FAIL  |node| packages/core/test/trainers/gbaTrainers.test.ts > readGbaParties > parses one array per kind with the right optional fields
+× parses one array per kind with the right optional fields 6ms
