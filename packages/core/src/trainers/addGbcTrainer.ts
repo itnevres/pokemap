@@ -70,12 +70,22 @@ function memberProblem(member: AddGbcTrainerMember | undefined, kind: GbcPartyKi
   return undefined;
 }
 
-/** The entries of the pointer table in order (PerfPlus `dba X`, pret `dw X`). An entry that is not a plain label still counts, so it cannot shift the later ones. */
-function groupPointers(text: string): string[] {
-  return codeLines(text).flatMap((line) => {
-    const match = /^\s*(?:dba|dw)\s+(.+?)\s*$/.exec(stripComment(line.text));
-    return match ? [match[1]!] : [];
-  });
+/**
+ * The entries of the pointer table in order (PerfPlus `dba X`, pret `dw X`). An entry that is not a plain label still
+ * counts, so it cannot shift the later ones. Any other code line than the table's own (label, `table_width`,
+ * `assert_table_length`) may move entry positions (`REPT`, `IF`, a macro), so it is reported instead of guessed at.
+ */
+function groupPointers(text: string): { entries: string[]; unknown?: string } {
+  const entries: string[] = [];
+  let unknown: string | undefined;
+  for (const line of codeLines(text)) {
+    const code = stripComment(line.text).trim();
+    if (code === "") continue;
+    const entry = /^(?:dba|dw)\s+(.+)$/.exec(code);
+    if (entry) entries.push(entry[1]!.trim());
+    else if (!/^(?:\w+::?|table_width\b.*|assert_table_length\b.*)$/.test(code)) unknown ??= code;
+  }
+  return unknown === undefined ? { entries } : { entries, unknown };
 }
 
 /** Every name a new trainer const must not reuse: `const X` / `DEF X` in `constants/*.asm` (as `gbcOptions.ts` reads them) and class names. */
@@ -126,7 +136,10 @@ export function addGbcTrainer(files: Readonly<Record<string, string>>, request: 
     return refuse("INCONSISTENT_CLASS", `Class ${block.className} cannot take a new trainer: ${check.reason ?? "no party group"}`);
   }
   // Pairing is by order, so the pointer table must confirm it (a reordered group would pass the counts).
-  const entries = groupPointers(pointersText);
+  const { entries, unknown } = groupPointers(pointersText);
+  if (unknown !== undefined) {
+    return refuse("INCONSISTENT_CLASS", `${POINTERS_PATH} has a line this tool does not read (${unknown}), so the class order cannot be confirmed`);
+  }
   if (entries.length !== groups.length || entries[classIndex] !== group.label) {
     return refuse("INCONSISTENT_CLASS", `Class ${block.className} expects ${group.label} at its place in ${POINTERS_PATH} (${entries.length} entries, ${groups.length} groups)`);
   }

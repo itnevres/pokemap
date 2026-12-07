@@ -36,3 +36,4 @@
 24 duplicate-class check removed: KILLED | 2 failed | 110 passed (112)
 25 pointer file not required: KILLED | 1 failed | 111 passed (112)
 26 sparse moves via every(): KILLED | 1 failed | 111 passed (112)
+27 pointer table directive check skipped: KILLED | 1 failed | 113 passed (114) (added after the round-3 review: REPT/IF/macro lines in party_pointers.asm are refused)

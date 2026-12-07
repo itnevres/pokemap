@@ -507,6 +507,12 @@ describe("addGbcTrainer: refusals", () => {
       const ptr = insertAfter(POINTER_LINES, at(POINTER_LINES, "\tdba MysticalmanGroup"), ["\tdba ExtraGroup"]);
       refuse(build({}, CONST_LINES, PARTY_LINES, ptr), REQUEST, "INCONSISTENT_CLASS", /5 entries, 4 groups/);
     });
+    it("a pointer table with a directive that can move entries (REPT, IF, a macro call) is refused", () => {
+      for (const directive of [["REPT 2", "\tdba FalknerGroup", "ENDR"], ["IF DEF(X)", "\tdba FalknerGroup", "ENDC"], ["somemacro FalknerGroup"]]) {
+        const ptr = [...POINTER_LINES.slice(0, at(POINTER_LINES, "\tdba FalknerGroup")), ...directive, ...POINTER_LINES.slice(at(POINTER_LINES, "\tdba FalknerGroup") + 1)];
+        refuse(build({}, CONST_LINES, PARTY_LINES, ptr), REQUEST, "INCONSISTENT_CLASS", /does not read/);
+      }
+    });
     it("a duplicate class is refused whichever block holds the source", () => {
       const c = replaceLines(CONST_LINES, "\ttrainerclass SCHOOLBOY ; 3", 1, ["\ttrainerclass FALKNER ; 3"]);
       refuse(build({}, c), req({ from: "FALKNER,CAL1" }), "INCONSISTENT_CLASS", /more than once/);
