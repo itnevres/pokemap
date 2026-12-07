@@ -403,42 +403,42 @@ describe("addGbaTrainer: success edits", () => {
     expect(r.define).toBe("TRAINER_TEST_1");
     expect(r.partyName).toBe("sParty_Test1");
     expect(r.edits.map((e) => e.path)).toEqual([OPP_PATH, TRAINERS_PATH, PARTIES_PATH]);
-    expect(r.edits[0].before).toBe(OPP_BEFORE);
-    expect(r.edits[1].before).toBe(TRAINERS_BEFORE);
-    expect(r.edits[2].before).toBe(PARTIES_BEFORE);
-    expect(r.edits[0].after).toBe(OPP_AFTER);
-    expect(r.edits[1].after).toBe(TRAINERS_WITHOUT_CLOSE + ROW_FROM_SAWYER + "};\n");
-    expect(r.edits[2].after).toBe(PARTIES_BEFORE + "\n" + PARTY_DEFAULT);
+    expect(r.edits[0]!.before).toBe(OPP_BEFORE);
+    expect(r.edits[1]!.before).toBe(TRAINERS_BEFORE);
+    expect(r.edits[2]!.before).toBe(PARTIES_BEFORE);
+    expect(r.edits[0]!.after).toBe(OPP_AFTER);
+    expect(r.edits[1]!.after).toBe(TRAINERS_WITHOUT_CLOSE + ROW_FROM_SAWYER + "};\n");
+    expect(r.edits[2]!.after).toBe(PARTIES_BEFORE + "\n" + PARTY_DEFAULT);
   });
 
   it("NO_ITEM_CUSTOM_MOVES: one-line source row, four moves written as one braced list", () => {
-    const k = KINDS[1];
+    const k = KINDS[1]!;
     const r = okOf(addGbaTrainer(files(), req({ from: k.from, party: k.party })));
     expect(r.newId).toBe(5);
     expect(r.partyName).toBe("sParty_Test1");
-    expect(r.edits[0].after).toBe(OPP_AFTER);
-    expect(r.edits[1].after).toBe(TRAINERS_WITHOUT_CLOSE + ROW_FROM_ROCKET + "};\n");
-    expect(r.edits[2].after).toBe(PARTIES_BEFORE + "\n" + PARTY_CUSTOM);
+    expect(r.edits[0]!.after).toBe(OPP_AFTER);
+    expect(r.edits[1]!.after).toBe(TRAINERS_WITHOUT_CLOSE + ROW_FROM_ROCKET + "};\n");
+    expect(r.edits[2]!.after).toBe(PARTIES_BEFORE + "\n" + PARTY_CUSTOM);
   });
 
   it("ITEM_DEFAULT_MOVES: one-line source row, heldItem written for the member", () => {
-    const k = KINDS[2];
+    const k = KINDS[2]!;
     const r = okOf(addGbaTrainer(files(), req({ from: k.from, party: k.party })));
     expect(r.newId).toBe(5);
     expect(r.partyName).toBe("sParty_Test1");
-    expect(r.edits[0].after).toBe(OPP_AFTER);
-    expect(r.edits[1].after).toBe(TRAINERS_WITHOUT_CLOSE + ROW_FROM_BRENDA + "};\n");
-    expect(r.edits[2].after).toBe(PARTIES_BEFORE + "\n" + PARTY_ITEM_DEFAULT);
+    expect(r.edits[0]!.after).toBe(OPP_AFTER);
+    expect(r.edits[1]!.after).toBe(TRAINERS_WITHOUT_CLOSE + ROW_FROM_BRENDA + "};\n");
+    expect(r.edits[2]!.after).toBe(PARTIES_BEFORE + "\n" + PARTY_ITEM_DEFAULT);
   });
 
   it("ITEM_CUSTOM_MOVES: source row with a | union music value is copied verbatim apart from name and party", () => {
-    const k = KINDS[3];
+    const k = KINDS[3]!;
     const r = okOf(addGbaTrainer(files(), req({ from: k.from, party: k.party })));
     expect(r.newId).toBe(5);
     expect(r.partyName).toBe("sParty_Test1");
-    expect(r.edits[0].after).toBe(OPP_AFTER);
-    expect(r.edits[1].after).toBe(TRAINERS_WITHOUT_CLOSE + ROW_FROM_TOWER + "};\n");
-    expect(r.edits[2].after).toBe(PARTIES_BEFORE + "\n" + PARTY_ITEM_CUSTOM);
+    expect(r.edits[0]!.after).toBe(OPP_AFTER);
+    expect(r.edits[1]!.after).toBe(TRAINERS_WITHOUT_CLOSE + ROW_FROM_TOWER + "};\n");
+    expect(r.edits[2]!.after).toBe(PARTIES_BEFORE + "\n" + PARTY_ITEM_CUSTOM);
   });
 });
 
@@ -463,8 +463,8 @@ describe("addGbaTrainer: derived party name", () => {
   it("uses an explicit partyName when it is free", () => {
     const r = okOf(addGbaTrainer(files(), req({ partyName: "sParty_Albert" })));
     expect(r.partyName).toBe("sParty_Albert");
-    expect(r.edits[2].after.startsWith(PARTIES_BEFORE + "\n")).toBe(true);
-    expect(r.edits[2].after).toContain("static const struct TrainerMonNoItemDefaultMoves sParty_Albert[] = {");
+    expect(r.edits[2]!.after.startsWith(PARTIES_BEFORE + "\n")).toBe(true);
+    expect(r.edits[2]!.after).toContain("static const struct TrainerMonNoItemDefaultMoves sParty_Albert[] = {");
   });
 });
 
@@ -477,10 +477,10 @@ describe("addGbaTrainer: CRLF files", () => {
       parties: { path: PARTIES_PATH, text: PARTIES_BEFORE.replace(/\n/g, "\r\n") },
     });
     const r = okOf(addGbaTrainer(f, req()));
-    expect(r.edits[0].after).toBe(OPP_AFTER.replace(/\n/g, "\r\n"));
-    expect(r.edits[2].after).toBe((PARTIES_BEFORE + "\n" + PARTY_DEFAULT).replace(/\n/g, "\r\n"));
-    expect(r.edits[0].after).not.toMatch(/(^|[^\r])\n/);
-    expect(r.edits[2].after).not.toMatch(/(^|[^\r])\n/);
+    expect(r.edits[0]!.after).toBe(OPP_AFTER.replace(/\n/g, "\r\n"));
+    expect(r.edits[2]!.after).toBe((PARTIES_BEFORE + "\n" + PARTY_DEFAULT).replace(/\n/g, "\r\n"));
+    expect(r.edits[0]!.after).not.toMatch(/(^|[^\r])\n/);
+    expect(r.edits[2]!.after).not.toMatch(/(^|[^\r])\n/);
   });
 });
 
@@ -537,10 +537,11 @@ describe("addGbaTrainer: refusals", () => {
   });
 
   it("SOURCE_UNSUPPORTED when the source row is opaque (missing field)", () => {
-    const bad = ghostTrainers("sParty_Sawyer1", "TRAINER_BADROW_1").replace(
-      "        .items = {},\n",
-      "",
-    );
+    const full = ghostTrainers("sParty_Sawyer1", "TRAINER_BADROW_1");
+    const needle = "        .items = {},\n";
+    const at = full.lastIndexOf(needle); // the ghost row is the last row
+    expect(at).toBeGreaterThan(0);
+    const bad = full.slice(0, at) + full.slice(at + needle.length);
     const r = addGbaTrainer(
       files({ trainers: { path: TRAINERS_PATH, text: bad } }),
       req({ from: "TRAINER_BADROW_1" }),
@@ -620,7 +621,7 @@ describe("addGbaTrainer: refusals", () => {
 describe("addGbaTrainer: round trip through the readers", () => {
   it.each(KINDS)("$kind: after texts read back as the old data plus one define, row and party", (k) => {
     const r = okOf(addGbaTrainer(files(), req({ from: k.from, party: k.party })));
-    const [oppAfter, trAfter, parAfter] = r.edits.map((e) => e.after);
+    const [oppAfter, trAfter, parAfter] = r.edits.map((e) => e.after) as [string, string, string];
 
     // opponents: exactly one new define, old defines untouched
     const o0 = readGbaOpponents(OPP_BEFORE);
@@ -630,15 +631,15 @@ describe("addGbaTrainer: round trip through the readers", () => {
       ["TRAINER_TEST_1", 5],
     ]);
     expect(o1.trainersCount?.value).toBe(6);
-    o0.trainers.forEach((d, i) => expect(slice(oppAfter, o1.trainers[i].span)).toBe(slice(OPP_BEFORE, d.span)));
+    o0.trainers.forEach((d, i) => expect(slice(oppAfter, o1.trainers[i]!.span)).toBe(slice(OPP_BEFORE, d.span)));
 
     // trainers: exactly one new row, old rows keep their text
     const t0 = readGbaTrainerRows(TRAINERS_BEFORE);
     const t1 = readGbaTrainerRows(trAfter);
     expect(t1.rows.map((row) => row.constant)).toEqual([...t0.rows.map((row) => row.constant), "TRAINER_TEST_1"]);
-    t0.rows.forEach((row, i) => expect(slice(trAfter, t1.rows[i].span)).toBe(slice(TRAINERS_BEFORE, row.span)));
+    t0.rows.forEach((row, i) => expect(slice(trAfter, t1.rows[i]!.span)).toBe(slice(TRAINERS_BEFORE, row.span)));
     const src = t0.rows.find((row) => row.constant === k.from)!.fields!;
-    const added = t1.rows[t1.rows.length - 1].fields!;
+    const added = t1.rows[t1.rows.length - 1]!.fields!;
     expect(added.trainerName).toBe("ALBERT");
     expect(added.partyArg).toBe("sParty_Test1");
     expect(added.partyMacro).toBe(src.partyMacro);
@@ -662,8 +663,8 @@ describe("addGbaTrainer: round trip through the readers", () => {
     const p0 = readGbaParties(PARTIES_BEFORE).parties;
     const p1 = readGbaParties(parAfter).parties;
     expect(p1.map((p) => p.name)).toEqual([...p0.map((p) => p.name), "sParty_Test1"]);
-    p0.forEach((p, i) => expect(slice(parAfter, p1[i].span)).toBe(slice(PARTIES_BEFORE, p.span)));
-    const np = p1[p1.length - 1];
+    p0.forEach((p, i) => expect(slice(parAfter, p1[i]!.span)).toBe(slice(PARTIES_BEFORE, p.span)));
+    const np = p1[p1.length - 1]!;
     expect(np.kind).toBe(k.kind);
     expect(np.structName).toBe(k.struct);
     expect(np.members.map((m) => ({ iv: m.iv, lvl: m.lvl, species: m.species, heldItem: m.heldItem, moves: m.moves }))).toEqual(
