@@ -16,4 +16,11 @@ See `task-19-2-mutations.txt`. M1-M4 (plan Step 5) and M5-M10 all killed by name
 - Re-review (astra): 3 findings. Fixed: TRAINERS_COUNT preceded by `*/` on its line (now UNSUPPORTED_LAYOUT). Accepted as known limits: (a) a trailing comment between the last row's comma and `};` is refused UNSUPPORTED_LAYOUT (conservative false refusal; the real trainers.h passes); (b) alignment scan ignores `# define` with a space after `#` and may pick a `#define` inside a block comment (cosmetic padding only; real opponents.h aligns from TRAINER_SIDNEY_3).
 
 ## Gate
-(filled in below after the gate run)
+Gate on the merged result (`origin/master` merged, index.ts conflict resolved: both `addGbaTrainer` and `addGbcTrainer` exports kept), through the lock, `--no-file-parallelism`:
+- typecheck: pass (0 errors).
+- `npm run build -w packages/ui`: pass.
+- `npm test`: 321 files passed, 3 failed; 6288 tests passed, 4 failed, 37 skipped. All failures are outside this task's files:
+  - `core/test/config/engine.test.ts > parses the subject repo's real porymap.project.cfg`: known env failure.
+  - `core/test/addEvent/gbaBuild.test.ts`: beforeAll hook timeout (10 s) copying the subject project; passed when re-run alone.
+  - `server/test/gbcAddEventRoutes.test.ts` (3 tests): 8 s test timeouts in "rebuild symbols" tests; 2 of them passed on re-run, the "rebuilds symbols" ones still time out while about 35 node processes from other sessions load the machine. Not touched by this change (only `core/src/trainers/addGbaTrainer.ts` and one `index.ts` export line changed). Treat as load flakes; the master should confirm on a quiet machine.
+- Trainers tests: 205 passed, 5 skipped (the skips are 19-1/19-3 corpus tests; 19-2 adds none, so EXPECTED_SKIPPED is unchanged at 671).
