@@ -26,7 +26,8 @@ jobs:
       # Measured 2026-11-24 on the pinned public corpora (500 pending, 0 todo). Bump deliberately when a test is added that skips here, or when the corpora change.
       # 501 from Plan 14A-3: patternRoutes.test.ts "mounted in the GBA handler" copies the private GBA subject (the GBC twin runs on the public PerfPlus corpus; the bare-mount tests need no corpus).
       # 660 from h-subject-guard: the 20 formerly excluded subject-only files now run and skip themselves (159 more skips; confirmed by the first CI run).
-      EXPECTED_SKIPPED: "660"
+      # 671 from Plan 19-1: gbaTrainers.corpus.test.ts skips 6 cases for the absent private subject and 5 for the reference repo without trainer files (estimated from the local run; confirm on the first CI run).
+      EXPECTED_SKIPPED: "671"
     steps:
       - uses: actions/checkout@v4
         with:
