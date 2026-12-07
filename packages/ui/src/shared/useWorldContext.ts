@@ -108,7 +108,8 @@ export function useWorldContext(args: UseWorldContextArgs): WorldContext {
   // close on Escape from a React handler without stopping propagation (and React may flush that unmount before a
   // bubble listener on window ran), and the context menu closes on its own window listener. Skipped when another
   // handler already took the key (defaultPrevented), when a context menu or a modal dialog is open, and when the key
-  // came from a text field (those use Escape locally).
+  // came from a text field or from inside a `data-escape-local="true"` element (an inline confirmation that closes on
+  // Escape and must not also leave in-context editing; those use Escape locally).
   const onExitRequestRef = useRef(context?.onExitRequest);
   onExitRequestRef.current = context?.onExitRequest;
   const isBlockedRef = useRef(args.isBlocked);
@@ -117,7 +118,7 @@ export function useWorldContext(args: UseWorldContextArgs): WorldContext {
     if (!inContext) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || isBlockedRef.current() || document.querySelector('[aria-modal="true"]')) return;
-      if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [data-escape-local="true"]')) return;
       onExitRequestRef.current?.();
     };
     window.addEventListener("keydown", onKeyDown, true);

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderHook, act } from "@testing-library/react";
+import { renderHook, act, render, screen, fireEvent } from "@testing-library/react";
+import { PatternPanel } from "../../src/shared/PatternPanel.js";
 import { StrictMode, useState, type ReactNode } from "react";
 import type { MapView, Zoom } from "../../src/components/mapView.js";
 import { useWorldContext, type ContextPlacement } from "../../src/shared/useWorldContext.js";
@@ -142,6 +143,38 @@ describe("useWorldContext: Escape", () => {
     modal.setAttribute("aria-modal", "true");
     esc();
     expect(h.onExitRequest).not.toHaveBeenCalled();
+  });
+
+  it("is ignored from inside a data-escape-local element (an inline confirmation), but not from outside one", () => {
+    const h = setup({ native: 16, zoom: 16 });
+    const local = document.body.appendChild(document.createElement("li"));
+    local.setAttribute("data-escape-local", "true");
+    const inner = local.appendChild(document.createElement("button"));
+    esc(local);
+    esc(inner);
+    expect(h.onExitRequest).not.toHaveBeenCalled();
+    local.removeAttribute("data-escape-local");
+    esc(inner);
+    expect(h.onExitRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape on a PatternPanel row with its delete confirmation open closes only the confirmation; the next one exits (14A-9 finding 1)", async () => {
+    const h = setup({ native: 16, zoom: 16 });
+    const pattern = {
+      id: "a", name: "House", family: "gba", width: 1, height: 1, tilesetFiles: ["p", "s"], split: 1, createdAt: 1,
+      cells: [[{ metatileId: 1, collision: 0, elevation: 3 }]],
+    };
+    const library = { list: async () => [pattern], create: async () => pattern, rename: async () => pattern, remove: async () => {} };
+    render(<PatternPanel family="gba" library={library as never} brush={null} onLoad={() => {}} tilesetFiles={["p", "s"]} split={1} />);
+    const row = (await screen.findByText("House")).closest("li")!;
+    row.focus();
+    fireEvent.keyDown(row, { key: "Delete" });
+    expect(screen.getByRole("button", { name: /confirm delete/i })).toBeTruthy();
+    fireEvent.keyDown(row, { key: "Escape" });
+    expect(screen.queryByRole("button", { name: /confirm delete/i })).toBeNull();
+    expect(h.onExitRequest).not.toHaveBeenCalled();
+    fireEvent.keyDown(row, { key: "Escape" });
+    expect(h.onExitRequest).toHaveBeenCalledTimes(1);
   });
 
   it("honours defaultPrevented set before the window capture listener", () => {

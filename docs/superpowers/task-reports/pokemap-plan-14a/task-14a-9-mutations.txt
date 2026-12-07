@@ -1,0 +1,29 @@
+Task 14A-9 mutation checks (each run: vitest --no-file-parallelism on core patterns.test, server patternRoutes.test, ui PatternPanel.test, ui useWorldContext.test; baseline 173 pass)
+
+Run A (4 mutations at once; each failed test belongs to one mutation):
+  M1 drop `data-escape-local` from the row in PatternPanel.tsx
+     -> FAIL "Escape with the confirmation open reaches a window CAPTURE listener ..." (PatternPanel.test.tsx)
+        FAIL "Escape on a PatternPanel row with its delete confirmation open closes only the confirmation ..." (useWorldContext.test.tsx, real panel + real hook)
+  M2 saveBlocker ignores `listLoading` (Save enabled during the first GET)
+     -> FAIL "keeps Save disabled, with the reason, until the first list has arrived"
+        FAIL "a pattern saved after the slow first list lands is in the list together with the loaded ones"
+  M3 guard no longer checks the name (trim, 1-64)
+     -> FAIL core: rejects an empty / whitespace-only / leading space / trailing space / trailing newline / 65-character name (6 cases)
+        FAIL server 409 matrix: a name that is not trimmed, longer than 64 characters, an empty name
+  M4 guard no longer checks duplicate ids
+     -> FAIL core "rejects a library with two patterns of the same id"
+        FAIL server 409 matrix "two patterns with the same id"
+Run B (2 mutations at once):
+  M5 useWorldContext Escape guard without the `[data-escape-local="true"]` clause
+     -> FAIL "is ignored from inside a data-escape-local element ..." and the real-panel integration test
+  M6 guard no longer checks duplicate names
+     -> FAIL core "rejects a library with two patterns of the same name" and server 409 matrix "two patterns with the same name"
+All fixes restored afterwards (diff against the saved copies is empty); final run green.
+
+Run C (after the review round; each alone):
+  M7 remove the three `libraryRef.current !== library` guards (create, rename, remove)
+     -> FAIL "a request that finishes after the library prop changed does not fill the list the new library is still loading"
+        (first draft of that test passed because it did not flush React updates before asserting; fixed with act(), re-run: fails as shown)
+  M8 commitSave calls saveBlocker(..., false) instead of listLoading (drops the commit re-check)
+     -> FAIL "an open Save form cannot commit while a replacement library's list is loading (the commit re-check)"
+Live mutation (real app, Playwright): removing the `[data-escape-local="true"]` clause from useWorldContext.ts made Escape #1 leave in-context editing (Patterns panel gone), the pre-fix behaviour; restored from HEAD afterwards.

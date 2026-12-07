@@ -47,7 +47,10 @@ function incompatibility(pattern: SavedPattern, family: "gba" | "gbc", tilesetFi
 }
 
 /** Why the current brush cannot be saved, or null when it can. */
-function saveBlocker(brush: PatternBrush | null, family: "gba" | "gbc", tilesetFiles: string[] | undefined): string | null {
+function saveBlocker(brush: PatternBrush | null, family: "gba" | "gbc", tilesetFiles: string[] | undefined, listLoading: boolean): string | null {
+  // The first list GET replaces the array when it lands, so a pattern created before then would vanish from the list
+  // (and the duplicate-name check would run on an incomplete list).
+  if (listLoading) return "Saved patterns are still loading; save is available once they have.";
   if (tilesetFiles === undefined) return "The open map's tileset files are unknown; this brush cannot be saved yet.";
   if (brush === null) return "Pick or capture a brush to save it as a pattern.";
   const expected = brush.width * brush.height;
@@ -94,6 +97,12 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
   const [savingOpen, setSavingOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  // True only while the first list GET is pending; a failed GET has settled (nothing late can overwrite), so Save may go on.
+  const listLoading = patterns === null && listError === null;
+  // The library this render talks to: a request that finishes after the prop changed belongs to the old library and must
+  // not touch the list the new library's GET is still loading.
+  const libraryRef = useRef(library);
+  libraryRef.current = library;
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   // Focus to restore after the render that removes the focused control (a closed field, a deleted row).
@@ -131,6 +140,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
     setBusy(true);
     try {
       const updated = await library.rename(pattern.id, name);
+      if (libraryRef.current !== library) return;
       setPatterns((prev) => (prev === null ? prev : prev.map((item) => (item.id === updated.id ? updated : item))));
       pendingFocus.current = { row: pattern.id };
       setEditingId(null);
@@ -148,13 +158,14 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
     const files = tilesetFiles;
     if (busy || source === null || files === undefined) return;
     // The brush can change while the form is open (a palette pick drops collision/elevation): re-check, do not send it.
-    const blocked = saveBlocker(source, family, files);
+    const blocked = saveBlocker(source, family, files, listLoading);
     if (blocked !== null) return setActionError(blocked);
     const invalid = nameError(nameDraft, patterns ?? [], null);
     if (invalid !== null) return setActionError(invalid);
     setBusy(true);
     try {
       const created = await library.create(buildNewPattern(nameDraft.trim(), family, source, files, split));
+      if (libraryRef.current !== library) return;
       setPatterns((prev) => (prev === null ? [created] : [...prev, created]));
       pendingFocus.current = { save: true };
       setSavingOpen(false);
@@ -172,6 +183,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
     setBusy(true);
     try {
       await library.remove(pattern.id);
+      if (libraryRef.current !== library) return;
       const at = patterns?.findIndex((item) => item.id === pattern.id) ?? -1;
       const neighbour = patterns?.[at + 1] ?? patterns?.[at - 1];
       pendingFocus.current = neighbour ? { row: neighbour.id } : { save: true };
@@ -195,8 +207,9 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
   };
 
   const onRowKey = (event: KeyboardEvent<HTMLLIElement>, index: number, pattern: SavedPattern, disabled: boolean) => {
-    // Escape closes this row's open confirmation and stays local: the in-context world overlay treats an Escape
-    // from a non-text target as "leave in-context editing" (`useWorldContext`).
+    // Escape closes this row's open confirmation and stays local. `stopPropagation` only hides it from document and
+    // bubble listeners: the in-context world overlay's window CAPTURE listener (`useWorldContext`) runs first, so the
+    // row carries `data-escape-local` while the confirmation is open and that listener skips it.
     if (event.key === "Escape" && confirmId === pattern.id) {
       event.stopPropagation();
       pendingFocus.current = { row: pattern.id };
@@ -226,7 +239,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
   };
 
   const alert = actionError ?? listError;
-  const blocker = saveBlocker(brush, family, tilesetFiles);
+  const blocker = saveBlocker(brush, family, tilesetFiles, listLoading);
   const activeIndex = patterns === null ? 0 : Math.min(focusIndex, patterns.length - 1);
   const draftInput = (commit: () => void) => (
     <input
@@ -259,6 +272,7 @@ export function PatternPanel({ family, library, brush, onLoad, tilesetFiles, spl
                 key={pattern.id}
                 ref={(element) => { if (element !== null) rowRefs.current.set(pattern.id, element); else rowRefs.current.delete(pattern.id); }}
                 aria-disabled={disabled ? "true" : undefined}
+                data-escape-local={confirmId === pattern.id ? "true" : undefined}
                 tabIndex={index === activeIndex ? 0 : -1}
                 className={`pattern-panel__row${disabled ? " pattern-panel__row--disabled" : ""}`}
                 onFocus={(event) => { if (event.target === event.currentTarget) setFocusIndex(index); }}

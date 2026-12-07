@@ -92,6 +92,38 @@ describe("isPatternLibraryFile", () => {
     expect(isPatternLibraryFile(lib([p]))).toBe(false);
   });
 
+  it.each([
+    ["an empty name", gba({ name: "" })],
+    ["a whitespace-only name", gba({ name: "   " })],
+    ["a name with leading space", gba({ name: " House" })],
+    ["a name with trailing space", gba({ name: "House " })],
+    ["a name with a trailing newline", gba({ name: "House\n" })],
+    ["a name of 65 characters", gba({ name: "x".repeat(65) })],
+  ])("rejects %s (names are trimmed, 1-64 characters: the create/rename rule)", (_n, p) => {
+    expect(isPatternLibraryFile(lib([p]))).toBe(false);
+  });
+
+  it("accepts names of 1 and 64 characters and names that differ only by case", () => {
+    expect(isPatternLibraryFile(lib([gba({ name: "x" })]))).toBe(true);
+    expect(isPatternLibraryFile(lib([gba({ name: "x".repeat(64) })]))).toBe(true);
+    expect(isPatternLibraryFile(lib([gba({ id: "a", name: "House" }), gba({ id: "b", name: "house" })]))).toBe(true);
+  });
+
+  it("counts the name length in UTF-16 units like the route: 32 emoji pass, 33 fail; Unicode-whitespace padding fails", () => {
+    expect(isPatternLibraryFile(lib([gba({ name: "\u{1F600}".repeat(32) })]))).toBe(true);
+    expect(isPatternLibraryFile(lib([gba({ name: "\u{1F600}".repeat(33) })]))).toBe(false);
+    expect(isPatternLibraryFile(lib([gba({ name: "\u00a0House" })]))).toBe(false);
+    expect(isPatternLibraryFile(lib([gba({ name: "House\u2003" })]))).toBe(false);
+  });
+
+  it("rejects a library with two patterns of the same id", () => {
+    expect(isPatternLibraryFile(lib([gba({ id: "same", name: "House" }), gbc({ id: "same", name: "Tree" })]))).toBe(false);
+  });
+
+  it("rejects a library with two patterns of the same name (case-sensitive, like create/rename)", () => {
+    expect(isPatternLibraryFile(lib([gba({ id: "a", name: "House" }), gbc({ id: "b", name: "House" })]))).toBe(false);
+  });
+
   it("rejects cells whose rows do not match height and width", () => {
     const g = gba();
     const r0 = g.cells[0]!;

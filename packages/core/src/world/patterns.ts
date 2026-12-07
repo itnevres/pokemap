@@ -88,6 +88,8 @@ function isCells(value: unknown, width: number, height: number, family: "gba" | 
 function isSavedPattern(value: unknown): value is SavedPattern {
   if (!isObject(value)) return false;
   if (typeof value.id !== "string" || typeof value.name !== "string") return false;
+  // The create/rename rule (patternRoutes `checkedName`): a trimmed name of 1..64 characters.
+  if (value.name !== value.name.trim() || value.name.length < 1 || value.name.length > 64) return false;
   if (value.family !== "gba" && value.family !== "gbc") return false;
   if (!Array.isArray(value.tilesetFiles)
     || !value.tilesetFiles.every((file: unknown) => typeof file === "string")) return false;
@@ -114,7 +116,13 @@ export function isPatternLibraryFile(data: unknown): data is PatternLibraryFile 
     if (!isObject(data)) return false;
     if (data.version !== 1) return false;
     if (!Array.isArray(data.patterns)) return false;
-    return data.patterns.every(isSavedPattern);
+    if (!data.patterns.every(isSavedPattern)) return false;
+    // Routes address a pattern by id, so a duplicate id makes DELETE/PATCH ambiguous (they hit the first entry); create
+    // and rename refuse a duplicate name (case-sensitive). The routes never write either, so a file with one was
+    // hand-edited and is as corrupt as a bad shape.
+    const patterns = data.patterns as SavedPattern[];
+    return new Set(patterns.map((p) => p.id)).size === patterns.length
+      && new Set(patterns.map((p) => p.name)).size === patterns.length;
   } catch {
     // A pathologically deep `split` (stack overflow) or a throwing getter: the file is not a valid library.
     return false;
