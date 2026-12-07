@@ -17,16 +17,23 @@ const SUBJECT_OPAQUE_PARTIES = 0;
 const OPPONENTS = "include/constants/opponents.h";
 const ROWS = "src/data/trainers.h";
 const PARTIES = "src/data/trainer_parties.h";
+// Populate only from confirmed missing declarations in a reference checkout.
+const EXPECTED_MISSING: Partial<Record<string, string[]>> = {};
 
 const hasTrainerFiles = (root: string) =>
   [OPPONENTS, ROWS, PARTIES].every((f) => existsSync(join(root, f)));
 const read = (root: string, rel: string) => readFileSync(join(root, rel), "utf8");
 
 /** Rebuilds a file from its spans plus the gaps between them. Must equal the input. */
-function rebuild(text: string, spans: Span[]): string {
+function rebuild(text: string, spans: Span[], ending: RegExp): string {
   let out = "";
   let cursor = 0;
-  for (const s of spans) {
+  for (const [i, s] of spans.entries()) {
+    expect(s.start).toBeGreaterThanOrEqual(cursor);
+    if (i > 0) expect(s.start).toBeGreaterThan(spans[i - 1].start);
+    expect(s.end).toBeGreaterThan(s.start);
+    expect(s.end).toBeLessThanOrEqual(text.length);
+    expect(text.slice(s.start, s.end)).toMatch(ending);
     out += text.slice(cursor, s.start) + text.slice(s.start, s.end);
     cursor = s.end;
   }
@@ -58,6 +65,10 @@ for (const c of CANDIDATES) {
       const counted =
         opp.trainers.length + (opp.trainersCount ? 1 : 0) + (opp.maxTrainersCount ? 1 : 0);
       expect(counted).toBe(numeric);
+      const defines = [...opp.trainers, ...[opp.trainersCount, opp.maxTrainersCount].filter((d) => d !== null)];
+      for (const define of defines) {
+        expect(text.slice(define.span.start, define.span.end).startsWith("#define")).toBe(true);
+      }
       if (c.subject) {
         // File order is NOT id order (TRAINER_KANTO_ARTHUR 908 appears after id 1208), but the ids are unique and
         // together cover exactly 0..TRAINERS_COUNT-1, so the next free id is TRAINERS_COUNT (what 19-2 relies on).
@@ -69,12 +80,16 @@ for (const c of CANDIDATES) {
     });
 
     it("rows: parsed plus opaque equals the total, and the subject has the expected counts", () => {
-      const res = readGbaTrainerRows(read(c.root, ROWS));
+      const text = read(c.root, ROWS);
+      const res = readGbaTrainerRows(text);
       const parsed = res.rows.filter((r) => r.fields !== null).length;
       const opaque = res.rows.filter((r) => r.opaque !== null).length;
       expect(res.arrayCloseOffset).not.toBeNull();
       expect(parsed + opaque).toBe(res.rows.length);
       if (c.subject) {
+        expect(new Set(res.rows.map((r) => r.constant))).toEqual(
+          new Set([...text.matchAll(/\[(TRAINER_\w+)\]\s*=/g)].map((m) => m[1])),
+        );
         expect(res.rows.length).toBe(SUBJECT_ROWS);
         expect(opaque).toBe(SUBJECT_OPAQUE_ROWS);
       }
@@ -86,8 +101,7 @@ for (const c of CANDIDATES) {
         r.fields ? [r.fields.partyArg] : [],
       );
       const missing = args.filter((a) => !names.has(a));
-      // Subject: always asserted. Reference roots: asserted only when every partyArg is found.
-      if (c.subject || missing.length === 0) expect(missing).toEqual([]);
+      expect(missing).toEqual(EXPECTED_MISSING[c.name] ?? []);
     });
 
     if (c.subject) {
@@ -100,7 +114,7 @@ for (const c of CANDIDATES) {
     it("rows: rebuilding from spans reproduces the file byte for byte, each span starts with [TRAINER_", () => {
       const text = read(c.root, ROWS);
       const { rows } = readGbaTrainerRows(text);
-      expect(rebuild(text, rows.map((r) => r.span))).toBe(text);
+      expect(rebuild(text, rows.map((r) => r.span), /},?$/)).toBe(text);
       for (const r of rows) {
         expect(text.slice(r.span.start, r.span.end).startsWith("[TRAINER_")).toBe(true);
       }
@@ -109,7 +123,9 @@ for (const c of CANDIDATES) {
     it("parties: rebuilding from spans reproduces the file byte for byte, each span starts with static or const", () => {
       const text = read(c.root, PARTIES);
       const { parties } = readGbaParties(text);
-      expect(rebuild(text, parties.map((p) => p.span))).toBe(text);
+      const declarations = [...text.matchAll(/^\s*(?:static\s+)?const\s+struct\s+\w+\s+(sParty_\w+)\s*\[\s*\]/gm)];
+      expect(parties.length).toBe(declarations.length);
+      expect(rebuild(text, parties.map((p) => p.span), /;$/)).toBe(text);
       for (const p of parties) {
         expect(/^(static|const)\b/.test(text.slice(p.span.start, p.span.end))).toBe(true);
       }

@@ -29,11 +29,10 @@ function maskCode(text: string, keepPreprocessor: boolean): string {
     out.push(chunk);
     copied = to;
   };
-  let atLineStart = true;
   let i = 0;
   while (i < n) {
     const c = text[i];
-    if (c === "\n") { atLineStart = true; i++; continue; }
+    if (c === "\n") { i++; continue; }
     if (c === " " || c === "\t" || c === "\r") { i++; continue; }
     if (c === "/" && text[i + 1] === "/") {
       let j = i + 2;
@@ -47,23 +46,8 @@ function maskCode(text: string, keepPreprocessor: boolean): string {
       const j = close === -1 ? n : close + 2;
       replace(i, j, " ", true);
       i = j;
-      atLineStart = false;
       continue;
     }
-    if (c === "#" && atLineStart && !keepPreprocessor) {
-      let j = i;
-      while (j < n) {
-        if (text[j] === "\n") {
-          if (text[j - 1] === "\\" || (text[j - 1] === "\r" && text[j - 2] === "\\")) { j++; continue; }
-          break;
-        }
-        j++;
-      }
-      replace(i, j, " ", true);
-      i = j;
-      continue;
-    }
-    atLineStart = false;
     if (c === '"' || c === "'") {
       let j = i + 1;
       while (j < n && text[j] !== c && text[j] !== "\n" && text[j] !== "\r") {
@@ -79,7 +63,17 @@ function maskCode(text: string, keepPreprocessor: boolean): string {
     i++;
   }
   if (copied < n) out.push(text.slice(copied));
-  return out.join("");
+  const masked = out.join("");
+  if (keepPreprocessor) return masked;
+  // Mask comments first, including those opened on directive lines. A leading comment
+  // is whitespace for directive recognition, and multiline comments retain their state.
+  let continued = false;
+  return masked.replace(/[^\n]*(?:\n|$)/g, (line: string, offset: number) => {
+    const directive = continued || /^[ \t\r]*#/.test(line);
+    // Continuations are physical source spelling, even if the slash was masked in a comment.
+    continued = directive && /\\\r?\n$/.test(text.slice(offset, offset + line.length));
+    return directive ? line.replace(/[^\r\n]/g, " ") : line;
+  });
 }
 
 /** Index of the `}` matching the `{` at `open`, or -1. Works on masked text. */
@@ -96,7 +90,7 @@ function matchBrace(m: string, open: number): number {
   return -1;
 }
 
-/** Splits [start, end) of masked text on commas at nesting depth 0; ranges are trimmed, empty ones dropped. */
+/** Splits at depth-zero commas; preserves empty entries except a single trailing one. */
 function splitTop(m: string, start: number, end: number): Span[] {
   const parts: Span[] = [];
   let depth = 0;
@@ -104,7 +98,7 @@ function splitTop(m: string, start: number, end: number): Span[] {
   const push = (a: number, b: number): void => {
     while (a < b && /\s/.test(m[a])) a++;
     while (b > a && /\s/.test(m[b - 1])) b--;
-    if (b > a) parts.push({ start: a, end: b });
+    parts.push({ start: a, end: b });
   };
   for (let i = start; i < end; i++) {
     const c = m[i];
@@ -116,6 +110,7 @@ function splitTop(m: string, start: number, end: number): Span[] {
     }
   }
   push(from, end);
+  if (parts[parts.length - 1].start === parts[parts.length - 1].end) parts.pop();
   return parts;
 }
 
@@ -161,7 +156,7 @@ export function readGbaOpponents(text: string): GbaOpponents {
     const lead = /^[ \t]*/.exec(rest)![0].length;
     const valueText = rest.trim();
     const valueStart = restStart + lead;
-    if (/^\d+$/.test(valueText)) {
+    if (/^(0|[1-9][0-9]*)$/.test(valueText)) {
       const span = { start: lineStart, end: lineEnd };
       const valueSpan = { start: valueStart, end: valueStart + valueText.length };
       const value = parseInt(valueText, 10);
@@ -245,7 +240,17 @@ function parseRowBody(text: string, m: string, open: number, close: number): Row
   if (!nameMatch) return { opaque: `.trainerName value "${name.value.slice(0, 40)}" is not _("...")` };
   const nameStart = name.valueStart + name.value.indexOf('"') + 1;
   const nameEnd = nameStart + nameMatch[1].length;
-  if (!/^\{[^{}]*\}$/.test(items.value)) return { opaque: `.items value "${items.value.slice(0, 40)}" is not a brace list` };
+  const rawName = text.slice(nameStart, nameEnd);
+  let decodedName = "";
+  for (let i = 0; i < rawName.length; i++) {
+    if (rawName[i] !== "\\") { decodedName += rawName[i]; continue; }
+    const escaped = rawName[++i];
+    if (escaped !== '"' && escaped !== "\\") return { opaque: ".trainerName contains an unsupported escape" };
+    decodedName += escaped;
+  }
+  if (!/^\{\s*(?:[A-Z][A-Z0-9_]*(?:\s*,\s*[A-Z][A-Z0-9_]*)*\s*,?\s*)?\}$/.test(items.value)) {
+    return { opaque: `.items value "${items.value.slice(0, 40)}" is not a list of identifiers` };
+  }
   if (!/^\w+(\s*\|\s*\w+)*$/.test(ai.value)) return { opaque: `.aiFlags value "${ai.value.slice(0, 60)}" is an expression` };
   const pm = /^(\w+)\(\s*(\w+)\s*\)$/.exec(party.value);
   if (!pm) return { opaque: `.party value "${party.value.slice(0, 40)}" is not MACRO(identifier)` };
@@ -257,7 +262,7 @@ function parseRowBody(text: string, m: string, open: number, close: number): Row
       trainerClass: cls.value,
       encounterMusicGender: music.value,
       trainerPic: pic.value,
-      trainerName: text.slice(nameStart, nameEnd),
+      trainerName: decodedName,
       trainerNameSpan: { start: nameStart, end: nameEnd },
       items: items.value,
       doubleBattle: dbl.value,
@@ -276,12 +281,18 @@ export function readGbaTrainerRows(text: string): GbaTrainerRows {
   if (!head) return { rows, arrayCloseOffset: null };
   let i = head.index + head[0].length;
   let arrayCloseOffset: number | null = null;
+  let arrayDepth = 1;
   const n = m.length;
   while (i < n) {
     const c = m[i];
-    if (c === "}") { arrayCloseOffset = i; break; }
-    if (c !== "[") { i++; continue; }
-    const des = /^\[\s*(TRAINER_\w+)\s*\]\s*=(\s*)/.exec(m.slice(i, i + 200));
+    if (c === "{") { arrayDepth++; i++; continue; }
+    if (c === "}") {
+      arrayDepth--;
+      if (arrayDepth === 0) { arrayCloseOffset = i; break; }
+      i++; continue;
+    }
+    if (c !== "[" || arrayDepth !== 1) { i++; continue; }
+    const des = /^\[\s*(TRAINER_\w+)\s*\]\s*=(\s*)/.exec(m.slice(i));
     if (!des) { i++; continue; }
     const start = i;
     const constant = des[1];
@@ -383,8 +394,8 @@ function parseMember(m: string, open: number, close: number, kind: GbaPartyKind)
   const iv = seen.get("iv")!;
   const lvl = seen.get("lvl")!;
   const species = seen.get("species")!;
-  if (!/^\d+$/.test(iv.value)) return { opaque: `.iv value "${iv.value}" is not a plain number` };
-  if (!/^\d+$/.test(lvl.value)) return { opaque: `.lvl value "${lvl.value}" is not a plain number` };
+  if (!/^(0|[1-9][0-9]*)$/.test(iv.value)) return { opaque: `.iv value "${iv.value}" is not a plain decimal` };
+  if (!/^(0|[1-9][0-9]*)$/.test(lvl.value)) return { opaque: `.lvl value "${lvl.value}" is not a plain decimal` };
   if (!/^\w+$/.test(species.value)) return { opaque: `.species value "${species.value}" is an expression` };
   const held = seen.get("heldItem");
   if (held && !/^\w+$/.test(held.value)) return { opaque: `.heldItem value "${held.value}" is an expression` };
@@ -410,14 +421,27 @@ function parseMember(m: string, open: number, close: number, kind: GbaPartyKind)
 export function readGbaParties(text: string): { parties: GbaParty[] } {
   const m = maskCode(text, false);
   const parties: GbaParty[] = [];
-  const re = /(?:\bstatic\s+)?\bconst\s+struct\s+(\w+)\s+(\w+)\s*\[[^\]]*\]\s*=\s*\{/g;
+  const re = /(?:\bstatic\s+)?\bconst\s+struct\s+(\w+)\s+(\w+)\s*\[[^\]]*\]\s*=\s*/g;
   let mt: RegExpExecArray | null;
   while ((mt = re.exec(m)) !== null) {
     const start = mt.index;
     const structName = mt[1];
     const name = mt[2];
-    const kind = STRUCT_KINDS[structName] ?? null;
-    const open = mt.index + mt[0].length - 1;
+    const kind = Object.prototype.hasOwnProperty.call(STRUCT_KINDS, structName) ? STRUCT_KINDS[structName] : null;
+    const open = mt.index + mt[0].length;
+    if (m[open] !== "{") {
+      let end = open;
+      let depth = 0;
+      for (; end < m.length; end++) {
+        const c = m[end];
+        if (c === ";" && depth === 0) { end++; break; }
+        if (c === "(" || c === "[" || c === "{") depth++;
+        else if (c === ")" || c === "]" || c === "}") depth--;
+      }
+      parties.push({ name, structName, kind, members: [], opaque: "declaration is not a brace initializer", span: { start, end } });
+      re.lastIndex = end;
+      continue;
+    }
     const close = matchBrace(m, open);
     if (close === -1) {
       let end = m.length;
@@ -439,17 +463,13 @@ export function readGbaParties(text: string): { parties: GbaParty[] } {
     } else if (!hasSemi) {
       opaque = "declaration is not closed by ';'";
     } else {
-      let p = open + 1;
-      while (p < close && opaque === null) {
-        const c = m[p];
-        if (/\s/.test(c) || c === ",") { p++; continue; }
-        if (c !== "{") { opaque = `unexpected content "${m.slice(p, p + 20)}" between members`; break; }
-        const mc = matchBrace(m, p);
-        if (mc === -1 || mc > close) { opaque = "unbalanced braces in a member"; break; }
-        const parsed = parseMember(m, p, mc, kind);
+      for (const range of splitTop(m, open + 1, close)) {
+        if (m[range.start] !== "{") { opaque = "expected a brace member separated by one comma"; break; }
+        const mc = matchBrace(m, range.start);
+        if (mc !== range.end - 1) { opaque = "member must end before the separating comma"; break; }
+        const parsed = parseMember(m, range.start, mc, kind);
         if ("member" in parsed) members.push(parsed.member);
-        else opaque = parsed.opaque;
-        p = mc + 1;
+        else { opaque = parsed.opaque; break; }
       }
     }
     parties.push({

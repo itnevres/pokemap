@@ -9,10 +9,15 @@ import type { Span } from "../../src/trainers/gbaTrainers.js";
 const slice = (text: string, s: Span) => text.slice(s.start, s.end);
 
 /** Rebuilds a file from its spans plus the gaps between them. Must equal the input. */
-function rebuild(text: string, spans: Span[]): string {
+function rebuild(text: string, spans: Span[], ending: RegExp): string {
   let out = "";
   let cursor = 0;
-  for (const s of spans) {
+  for (const [i, s] of spans.entries()) {
+    expect(s.start).toBeGreaterThanOrEqual(cursor);
+    if (i > 0) expect(s.start).toBeGreaterThan(spans[i - 1].start);
+    expect(s.end).toBeGreaterThan(s.start);
+    expect(s.end).toBeLessThanOrEqual(text.length);
+    expect(slice(text, s)).toMatch(ending);
     out += text.slice(cursor, s.start) + text.slice(s.start, s.end);
     cursor = s.end;
   }
@@ -350,7 +355,7 @@ describe("readGbaTrainerRows", () => {
     );
     const { rows } = readGbaTrainerRows(text);
     expect(rows).toHaveLength(2);
-    expect(rebuild(text, rows.map((r) => r.span))).toBe(text);
+    expect(rebuild(text, rows.map((r) => r.span), /},?$/)).toBe(text);
   });
 });
 
@@ -559,6 +564,135 @@ describe("lossless spans", () => {
     const text = "#include \"constants/trainers.h\"\n\n" + PARTY_1 + "\n" + GOOD_P1;
     const { parties } = readGbaParties(text);
     expect(parties).toHaveLength(2);
-    expect(rebuild(text, parties.map((p) => p.span))).toBe(text);
+    expect(rebuild(text, parties.map((p) => p.span), /;$/)).toBe(text);
+  });
+});
+
+describe("review regressions", () => {
+  it("skips balanced unrecognised elements and nested trainer designators", () => {
+    const text = wrap("[0] = { [TRAINER_NESTED] = {} }, [TRAINER_X] = {},\n");
+    const result = readGbaTrainerRows(text);
+    expect(result.rows.map((r) => r.constant)).toEqual(["TRAINER_X"]);
+    expect(result.arrayCloseOffset).toBe(text.lastIndexOf("}"));
+  });
+
+  it("masks block comments opened in directives and directives after comments", () => {
+    const text = wrap("#define NOTE /*\n[TRAINER_FAKE] = {},\n*/\n",
+      "/* note */ #define END }\n", GOOD1);
+    const result = readGbaTrainerRows(text);
+    expect(result.rows.map((r) => r.constant)).toEqual(["TRAINER_GOOD_1"]);
+    expect(result.rows[0].opaque).toBeNull();
+    expect(result.arrayCloseOffset).toBe(text.lastIndexOf("}"));
+  });
+
+  it("keeps skipping continued directives after masking their comments", () => {
+    const text = wrap("#define NOTE // continued " + "\\" + "\n[TRAINER_FAKE] = {},\n", GOOD1);
+    const result = readGbaTrainerRows(text);
+    expect(result.rows.map((r) => r.constant)).toEqual(["TRAINER_GOOD_1"]);
+    expect(result.arrayCloseOffset).toBe(text.lastIndexOf("}"));
+  });
+
+  it.each(["before", "after"])("accepts arbitrarily long comments %s the equals sign", (where) => {
+    const comment = "/*" + " ".repeat(210) + "*/";
+    const first = GOOD1.replace("[TRAINER_GOOD_1] =", where === "before"
+      ? `[TRAINER_GOOD_1] ${comment} =` : `[TRAINER_GOOD_1] = ${comment}`);
+    const result = readGbaTrainerRows(wrap(first, GOOD2));
+    expect(result.rows.map((r) => r.constant)).toEqual(["TRAINER_GOOD_1", "TRAINER_GOOD_2"]);
+    expect(result.rows.every((r) => r.opaque === null)).toBe(true);
+  });
+
+  it.each(["010", "0x10"])("rejects non-decimal opponent and count literal %s", (value) => {
+    const result = readGbaOpponents(`#define TRAINER_A ${value}\n#define TRAINERS_COUNT ${value}\n#define MAX_TRAINERS_COUNT ${value}\n`);
+    expect(result.trainers).toEqual([]);
+    expect(result.trainersCount).toBeNull();
+    expect(result.maxTrainersCount).toBeNull();
+    expect(result.opaque.map((o) => o.name)).toEqual(["TRAINER_A", "TRAINERS_COUNT", "MAX_TRAINERS_COUNT"]);
+    expect(result.opaque.every((o) => o.reason.length > 0)).toBe(true);
+  });
+
+  it.each(["iv", "lvl"])("rejects octal and hex .%s values", (field) => {
+    for (const value of ["010", "0x10"]) {
+      const text = GOOD_P1.replace(new RegExp(`\\.${field} = \\d+`), `.${field} = ${value}`);
+      const p = readGbaParties(text).parties[0];
+      expect(p.members).toEqual([]);
+      expect(p.opaque).toContain(`.${field}`);
+    }
+  });
+
+  it.each(["", ",,"])("rejects malformed member separator %j", (separator) => {
+    const member = "{.iv=0,.lvl=5,.species=SPECIES_A}";
+    const text = `static const struct TrainerMonNoItemDefaultMoves sParty_X[] = {${member}${separator}${member}};`;
+    const p = readGbaParties(text).parties[0];
+    expect(p.members).toEqual([]);
+    expect(p.opaque).toBeTruthy();
+  });
+
+  it("rejects empty entries in member fields and row fields", () => {
+    const p = readGbaParties(GOOD_P1.replace(".iv = 0,", ".iv = 0,,")).parties[0];
+    expect(p.members).toEqual([]);
+    expect(p.opaque).toBeTruthy();
+    expectOpaqueMiddle(FIELDS("NO_ITEM_DEFAULT_MOVES(sParty_X)").map((s, i) => i === 0 ? s + "," : s));
+  });
+
+  it("rejects missing commas between row fields", () => {
+    expectOpaqueMiddle(FIELDS("NO_ITEM_DEFAULT_MOVES(sParty_X)").map((s, i) => i === 0 ? s.replace(/,$/, "") : s));
+  });
+
+  it.each(["constructor", "toString", "__proto__"])("treats inherited struct name %s as unknown", (struct) => {
+    expectOpaqueParty(struct, [".iv=0,", ".lvl=5,", ".species=SPECIES_A,"], null);
+  });
+
+  it.each(["{ITEM_POTION + 1}", "{ITEM_POTION,,ITEM_NONE}", "{1}"])("rejects unsupported .items value %s", (items) => {
+    const fields = replaceAt(FIELDS("NO_ITEM_DEFAULT_MOVES(sParty_X)"), 4, `.items = ${items},`);
+    expectOpaqueMiddle(fields);
+    expect(readGbaTrainerRows(wrap(block(ROW("TRAINER_X", fields)))).rows[0].opaque).toContain(".items");
+  });
+
+  it.each(["{}", "{ITEM_POTION}", "{ITEM_POTION, ITEM_NONE,}"])("accepts .items identifier list %s", (items) => {
+    const fields = replaceAt(FIELDS("NO_ITEM_DEFAULT_MOVES(sParty_X)"), 4, `.items = ${items},`);
+    expect(readGbaTrainerRows(wrap(block(ROW("TRAINER_X", fields)))).rows[0].fields?.items).toBe(items);
+  });
+
+  it("retains non-brace party initializers without swallowing following arrays", () => {
+    const declaration = "static const struct TrainerMonNoItemDefaultMoves sParty_X[] = PARTY_DATA(X);";
+    const text = declaration + "\n" + GOOD_P1;
+    const { parties } = readGbaParties(text);
+    expect(parties.map((p) => p.name)).toEqual(["sParty_X", "sParty_G1"]);
+    expect(parties[0]).toMatchObject({ structName: "TrainerMonNoItemDefaultMoves", kind: "NO_ITEM_DEFAULT_MOVES", members: [] });
+    expect(parties[0].opaque).toBeTruthy();
+    expect(slice(text, parties[0].span)).toBe(declaration);
+    expect(parties[1].opaque).toBeNull();
+  });
+
+  it("decodes escaped quotes and backslashes while retaining raw name spans", () => {
+    const raw = String.raw`A\"B\\C`;
+    const text = wrap(block(ROW("TRAINER_X", FIELDS("NO_ITEM_DEFAULT_MOVES(sParty_X)", raw))));
+    const row = readGbaTrainerRows(text).rows[0];
+    expect(row.opaque).toBeNull();
+    expect(row.fields?.trainerName).toBe('A"B\\C');
+    expect(slice(text, row.fields!.trainerNameSpan)).toBe(raw);
+  });
+
+  it.each([String.raw`A\nB`, String.raw`A\x41B`, String.raw`A\101B`])("rejects unsupported name escape %s", (raw) => {
+    const text = wrap(block(ROW("TRAINER_X", FIELDS("NO_ITEM_DEFAULT_MOVES(sParty_X)", raw))));
+    const row = readGbaTrainerRows(text).rows[0];
+    expect(row.fields).toBeNull();
+    expect(row.opaque).toContain(".trainerName");
+  });
+
+  it("checks party span end boundaries as well as reconstruction", () => {
+    const text = PARTY_1 + GOOD_P1;
+    const spans = readGbaParties(text).parties.map((p) => p.span);
+    expect(spans).toHaveLength(2);
+    expect(rebuild(text, spans, /;$/)).toBe(text);
+    for (const span of spans) expect(slice(text, span).endsWith(";")).toBe(true);
+  });
+
+  it("checks row span end boundaries with and without trailing commas", () => {
+    const text = wrap(GOOD1, GOOD2.replace(/},\n$/, "}\n"));
+    const spans = readGbaTrainerRows(text).rows.map((r) => r.span);
+    expect(spans).toHaveLength(2);
+    expect(rebuild(text, spans, /},?$/)).toBe(text);
+    for (const span of spans) expect(/},?$/.test(slice(text, span))).toBe(true);
   });
 });
