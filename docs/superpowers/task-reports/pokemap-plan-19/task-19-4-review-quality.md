@@ -1,0 +1,9 @@
+- **MUST-FIX — `packages/core/src/trainers/addGbcTrainer.ts:106`**: Class/group identity is assumed from file order; `checkPositions` only validates counts and structural errors. Swap two equally sized groups, such as `FalknerGroup` and `SchoolboyGroup`, while leaving their pointer-table entries intact. A request from `FALKNER,FALKNER1` then appends the constant to FALKNER but the party to Schoolboy, returning success with mismatched game data. Validate pairing against the pointer table or refuse ambiguous ordering. Current round-trip tests reuse the same positional assumption.
+
+- **MUST-FIX — `packages/core/src/trainers/addGbcTrainer.ts:98`**: Duplicate class names are silently resolved to the first block. For example, two `trainerclass FALKNER` blocks containing different constants, with two matching one-trainer groups, pass the count checks; copying the first block’s trainer returns edits instead of `INCONSISTENT_CLASS`. Explicitly reject duplicate source-class names before selecting a block. No duplicate-class regression covers this.
+
+- **MUST-FIX — `packages/core/src/trainers/addGbcTrainer.ts:60`**: `Array.every` skips holes, so `moves: new Array<string>(4)` passes validation for a MOVES source. Serialization spreads those holes into undefined values and emits `db 5, RATTATA, , , , `, returning broken assembly as successful edits. Validate all four indexed values explicitly and add sparse-array refusal coverage.
+
+- **SHOULD-FIX — `packages/core/src/trainers/addGbcTrainer.ts:48`**: Party members are dereferenced before checking that they are objects. With otherwise valid input, `party: [null]` throws instead of returning `BAD_PARTY`; a sparse party array also throws when `entries()` yields undefined. Add a member-shape guard and regression cases. Similarly, `from: null` throws at line 94 instead of producing `SOURCE_UNSUPPORTED`.
+
+VERDICT: CHANGES NEEDED
