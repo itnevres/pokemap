@@ -109,7 +109,7 @@ export function addGbcTrainer(files: Readonly<Record<string, string>>, request: 
     return refuse("INCONSISTENT_CLASS", `Class ${block.className} cannot take a new trainer: ${check.reason ?? "no party group"}`);
   }
   const source = group.trainers[sourceIndex]!;
-  if (source.kind === null || source.unsupported !== undefined) {
+  if (source.kind === null) {
     return refuse("SOURCE_UNSUPPORTED", `Source trainer ${request.from} cannot be copied: ${source.unsupported ?? "unsupported party"}`);
   }
 
