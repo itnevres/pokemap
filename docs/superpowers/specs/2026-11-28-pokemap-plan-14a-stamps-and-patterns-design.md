@@ -1,6 +1,6 @@
 # Plan 14A: Shared stamps and saved patterns (design)
 
-Draft design spec for Plan 14A. Based on the accepted playback, the Plan 14A plan file (`docs/superpowers/plans/plan-14a-stamps-and-patterns.md`), user rulings, and orchestrator decisions. Tier: **High** (shared canvas core, keyboard navigation, edit session grid painting, project-level file storage).
+Draft design spec for Plan 14A. Based on the accepted playback, the Plan 14A plan file (`docs/superpowers/plans/archive/plan-14a-stamps-and-patterns.md`), user rulings, and orchestrator decisions. Tier: **High** (shared canvas core, keyboard navigation, edit session grid painting, project-level file storage).
 
 ---
 

@@ -4,7 +4,11 @@ Rectangular selection in both families: capture a map area, preview and place ex
 
 ## Status
 
-Open. Spec written (user rulings recorded): [2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md](../specs/2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md). Open questions 5-8 are settled there (S8, S17, S18, B1-B11). The user approved the spec. The step plan is below (Global Constraints through Task 14A-8); execution starts at Task 14A-1.
+Complete. Tasks 14A-1 to 14A-8 are merged to `master`; every step below is ticked. Spec: [2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md](../../specs/2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md) (S1-S18, B1-B11).
+
+Merged PRs: #85, #86, #87, #88, #89, #91, #92, #94, #95, #96 (14A-7 live acceptance on scratch clones, both families, 0 defects), #97 (14A-8 final review), #99 (14A-9 review fixes). Task reports and ledgers: `docs/superpowers/task-reports/pokemap-plan-14a/`; the final review is `14a-8-final-review.md`.
+
+14A-9 is merged as [#99](https://github.com/itnevres/pokemap/pull/99). It fixes review findings 1 (S2: Escape on the pattern delete confirmation left world in-context editing), 2 (S3: a late first list GET overwrote a just-created pattern) and 4 (S3: the library guard now rejects duplicate ids and names and untrimmed or out-of-range names), plus a library-prop-change race found by Astra. Five review findings stay unfixed and are listed in `RESUME.md`.
 
 ## Depends on
 
@@ -13,7 +17,7 @@ Open. Spec written (user rulings recorded): [2026-11-28-pokemap-plan-14a-stamps-
 
 ## Binding decisions
 
-- D17, D21, D22, D23, D24a, D35 (text in [decisions.md](decisions.md)).
+- D17, D21, D22, D23, D24a, D35 (text in [decisions.md](../decisions.md)).
 
 ## Requirements
 
@@ -60,7 +64,7 @@ Open. Spec written (user rulings recorded): [2026-11-28-pokemap-plan-14a-stamps-
 
 ## Global Constraints
 
-Every task includes these. Builders read [the spec](../specs/2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md) (S1-S18, B1-B11) as well.
+Every task includes these. Builders read [the spec](../../specs/2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md) (S1-S18, B1-B11) as well.
 
 - Pattern library path: `pokemap/patterns.json` at the project root, both families; never `.pokemap/` (S6). Written with `writeFilesAtomically`, read through a hand-written shape guard. PokeMap never runs git (D33).
 - Pattern file shape: `{ version: 1, patterns: SavedPattern[] }`; `SavedPattern` fields per the spec's Data model (`id`, `name`, `width`, `height`, `family`, `tilesetFiles`, `split?`, `cells[y][x]`, `createdAt`). Builder confirms `split` and the block field ranges (`collision`, `elevation`) against the real types before writing the guard (B4).
@@ -109,12 +113,12 @@ State each task's tier in the ledger (`docs/superpowers/task-reports/pokemap-pla
 - Consumes: the existing GBA `Block` (`metatileId`, `collision`, `elevation`) and GBC block types.
 - Produces: `paintCells` and `floodFill` in `core/src/edit/paint.ts`, generic over the cell type with the same call shapes and results as today; `core/src/gbc/edit/paint.ts` re-exports them, as it already does for `readBlock` and `shiftGrid`. Builder confirms the exact current signatures by reading both files first.
 
-- [ ] **Step 1:** Add failing tests: GBA `paintCells` with a 3-field stamp keeps `collision` and `elevation`; GBC `paintCells` with `{ metatileId }` stamp cells leaves no `collision` or `elevation` key on any result cell; a stamp overlapping each of the four edges and a stamp larger than the map clip without throwing and leave out-of-bounds nothing; `floodFill` on both families changes the same cells as the old per-family version (copy two existing fill cases per family as oracles).
-- [ ] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/core/test/edit packages/core/test/gbc"`. Expect the new cases to fail.
-- [ ] **Step 3:** Make `paintCells` and `floodFill` generic: copy only the keys the existing block already has. Replace the GBC bodies with re-exports.
-- [ ] **Step 4:** Re-run the command from step 2. Expect all pass, no existing paint test edited.
-- [ ] **Step 5:** Mutation checks (record in the report): drop `elevation` from the copy (GBA test fails); add `collision: 0` to GBC cells (GBC test fails); shift the clip bound by one (edge test fails).
-- [ ] **Step 6:** Run `gate`, then commit.
+- [x] **Step 1:** Add failing tests: GBA `paintCells` with a 3-field stamp keeps `collision` and `elevation`; GBC `paintCells` with `{ metatileId }` stamp cells leaves no `collision` or `elevation` key on any result cell; a stamp overlapping each of the four edges and a stamp larger than the map clip without throwing and leave out-of-bounds nothing; `floodFill` on both families changes the same cells as the old per-family version (copy two existing fill cases per family as oracles).
+- [x] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/core/test/edit packages/core/test/gbc"`. Expect the new cases to fail.
+- [x] **Step 3:** Make `paintCells` and `floodFill` generic: copy only the keys the existing block already has. Replace the GBC bodies with re-exports.
+- [x] **Step 4:** Re-run the command from step 2. Expect all pass, no existing paint test edited.
+- [x] **Step 5:** Mutation checks (record in the report): drop `elevation` from the copy (GBA test fails); add `collision: 0` to GBC cells (GBC test fails); shift the clip bound by one (edge test fails).
+- [x] **Step 6:** Run `gate`, then commit.
 
 ### Task 14A-2: Pattern model, compatibility check, shape guard
 
@@ -127,11 +131,11 @@ State each task's tier in the ledger (`docs/superpowers/task-reports/pokemap-pla
 - Consumes: the project's resolved tileset files and `project.splitFor` (builder confirms the real names by reading `core/src/world/sidecar.ts:33-93` for the guard style and `core/src/project.ts` for the split).
 - Produces: `PATTERN_LIBRARY_PATH = "pokemap/patterns.json"` (paths.ts); types `PatternCellGba`, `PatternCellGbc`, `PatternCell`, `SavedPattern`, `PatternLibraryFile` (spec Data model); `isPatternLibraryFile(data: unknown): data is PatternLibraryFile`; `isPatternCompatible(pattern: SavedPattern, openTilesetFiles: string[], openSplit: unknown): { compatible: true } | { compatible: false; reason: string }`; no read or write helpers: the routes in 14A-3 read the file and call `writeFilesAtomically` themselves.
 
-- [ ] **Step 1:** Failing tests: the guard accepts a valid GBA and a valid GBC library; rejects wrong `version`, a non-array `patterns`, a non-string `name`, cells whose rows do not match `width` and `height`, out-of-range `collision` or `elevation`, and a GBC cell that has `collision`; `isPatternCompatible` is true for equal file sets (also when separators differ), false with a reason naming the mismatch for a different primary, a different secondary, and (GBA) a different split; GBC ignores `split`.
-- [ ] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/core/test/world"`. Expect fail.
-- [ ] **Step 3:** Implement the constant, the types, the guard and the compatibility function in the two files above.
-- [ ] **Step 4:** Re-run the step 2 command. Expect pass.
-- [ ] **Step 5:** Run `gate`, then commit.
+- [x] **Step 1:** Failing tests: the guard accepts a valid GBA and a valid GBC library; rejects wrong `version`, a non-array `patterns`, a non-string `name`, cells whose rows do not match `width` and `height`, out-of-range `collision` or `elevation`, and a GBC cell that has `collision`; `isPatternCompatible` is true for equal file sets (also when separators differ), false with a reason naming the mismatch for a different primary, a different secondary, and (GBA) a different split; GBC ignores `split`.
+- [x] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/core/test/world"`. Expect fail.
+- [x] **Step 3:** Implement the constant, the types, the guard and the compatibility function in the two files above.
+- [x] **Step 4:** Re-run the step 2 command. Expect pass.
+- [x] **Step 5:** Run `gate`, then commit.
 
 ### Task 14A-3: Pattern library routes
 
@@ -143,11 +147,11 @@ State each task's tier in the ledger (`docs/superpowers/task-reports/pokemap-pla
 - Consumes: `PATTERN_LIBRARY_PATH`, `isPatternLibraryFile` (14A-2), `writeFilesAtomically`. Builder reads the route modules Plan H added (`server/src/*Routes.ts`) and follows their registration style and request-boundary checks (D23a).
 - Produces: one routes module mounted by both handlers with list, create, rename and delete for the library. Placement never uses these routes (B10). Builder confirms which handler files serve each family (`index.ts` and `gbcRoutes.ts`; the paint routes sit in `gbcEditRoutes.ts`) and fixes the URL shapes and documents them in the module header; 14A-6 consumes them.
 
-- [ ] **Step 1:** Failing route tests (both families through the same module): list on a project with no file returns an empty library; create writes `pokemap/patterns.json` and the file passes `isPatternLibraryFile`; create with an empty, 65-character or duplicate name is refused and leaves the file unchanged; rename follows the same rules; delete removes one pattern; a corrupt or wrong-`version` file makes every route refuse and the file bytes are unchanged afterwards.
-- [ ] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/server/test/patternRoutes.test.ts"`. Expect fail.
-- [ ] **Step 3:** Implement the module and mount it in `index.ts` and `gbcRoutes.ts`. All tests write only to temp project roots, never a subject repo.
-- [ ] **Step 4:** Re-run step 2 and `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/server"`. Expect pass.
-- [ ] **Step 5:** Run `gate`, then commit.
+- [x] **Step 1:** Failing route tests (both families through the same module): list on a project with no file returns an empty library; create writes `pokemap/patterns.json` and the file passes `isPatternLibraryFile`; create with an empty, 65-character or duplicate name is refused and leaves the file unchanged; rename follows the same rules; delete removes one pattern; a corrupt or wrong-`version` file makes every route refuse and the file bytes are unchanged afterwards.
+- [x] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/server/test/patternRoutes.test.ts"`. Expect fail.
+- [x] **Step 3:** Implement the module and mount it in `index.ts` and `gbcRoutes.ts`. All tests write only to temp project roots, never a subject repo.
+- [x] **Step 4:** Re-run step 2 and `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/server"`. Expect pass.
+- [x] **Step 5:** Run `gate`, then commit.
 
 ### Task 14A-4: Capture gesture and ghost on the map surface
 
@@ -159,13 +163,13 @@ State each task's tier in the ledger (`docs/superpowers/task-reports/pokemap-pla
 - Consumes: the active tool and brush from the shell, and `core` cell types. Builder reads `canvas/useWorldDrag.ts:42,129-164` (marquee to model on) and `canvas/MapSurface.tsx:212-217` (dropper today).
 - Produces: a Dropper drag that draws a marquee held in `MapSurface` state and, on release, sets the brush to the captured rectangle (GBA cells with collision and elevation, GBC cells `{ metatileId }`); a single-cell drag keeps today's one-cell pick; a ghost overlay of the current brush at the pointer, clipped at the map edge (S14); 14A-4b anchors the same ghost at the keyboard cursor cell. The gesture follows the measured release order outside the canvas (LESSONS, Live Browser Verification, "A release outside a captured canvas"). Adapter additions are the builder's, named in the report.
 
-- [ ] **Step 1 (S12):** Before any code, reproduce "Dropper-then-Pencil gave no stamp" on GBA in the live app (headless Playwright, scratch copy). If it reproduces, capture sets the brush through a fresh path (B11); record the result.
-- [ ] **Step 2:** Failing tests: a drag from (2,2) to (4,3) sets a 3x2 brush; the reverse drag (4,3) to (2,2) sets the same brush; a one-cell drag sets a 1x1 brush; a release outside the canvas still commits once; a GBC capture has no `collision` or `elevation` key; the ghost clips at the right and bottom edge; the marquee state change does not re-render a spy component placed in the shell.
-- [ ] **Step 3:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/ui/test/canvas"`. Expect fail.
-- [ ] **Step 4:** Implement the marquee, release capture and ghost in `MapSurface.tsx` and the two family `mapSurface.tsx` files.
-- [ ] **Step 5:** Re-run step 3. Expect pass.
-- [ ] **Step 6:** Mutation checks: store the marquee in shell state (isolation test fails); use unsorted corners (reverse-drag test fails); skip clipping (ghost test fails).
-- [ ] **Step 7:** Live check in the real app on both families; run `gate`; commit.
+- [x] **Step 1 (S12):** Before any code, reproduce "Dropper-then-Pencil gave no stamp" on GBA in the live app (headless Playwright, scratch copy). If it reproduces, capture sets the brush through a fresh path (B11); record the result.
+- [x] **Step 2:** Failing tests: a drag from (2,2) to (4,3) sets a 3x2 brush; the reverse drag (4,3) to (2,2) sets the same brush; a one-cell drag sets a 1x1 brush; a release outside the canvas still commits once; a GBC capture has no `collision` or `elevation` key; the ghost clips at the right and bottom edge; the marquee state change does not re-render a spy component placed in the shell.
+- [x] **Step 3:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/ui/test/canvas"`. Expect fail.
+- [x] **Step 4:** Implement the marquee, release capture and ghost in `MapSurface.tsx` and the two family `mapSurface.tsx` files.
+- [x] **Step 5:** Re-run step 3. Expect pass.
+- [x] **Step 6:** Mutation checks: store the marquee in shell state (isolation test fails); use unsorted corners (reverse-drag test fails); skip clipping (ghost test fails).
+- [x] **Step 7:** Live check in the real app on both families; run `gate`; commit.
 
 ### Task 14A-4b: Map-canvas keyboard model and focus restore
 
@@ -177,12 +181,12 @@ State each task's tier in the ledger (`docs/superpowers/task-reports/pokemap-pla
 - Consumes: 14A-4's capture state; the tool set in `components/Toolbar.tsx`; the dialog and context-menu close paths (builder finds them from `MapSurface.tsx` and `shared/AddEventBar.tsx`).
 - Produces: the keyboard model of spec S8 and its "Keyboard model" section: `tabIndex={0}`, `aria-label="Map canvas, cell X,Y"` following the cursor, Arrow moves a clamped cell cursor and scrolls it into view, `Ctrl+Arrow` pans without moving the cursor (map and world canvas), `Enter` per tool (Pencil, Bucket, Collision, Sign act at the cursor; Rect and Shift anchor then commit; Dropper picks one cell, or captures the marquee grown by `Shift+Arrow`; Add Event and Edit block open at the cursor cell), `Escape` cancels an anchor or selection only, focus returns to the canvas after the context menu or a dialog closes. B1: switching tool clears any anchor or selection; B2: `Shift+Arrow` does nothing outside the Dropper.
 
-- [ ] **Step 1:** Failing tests: tab focuses the canvas; the label equals exactly `Map canvas, cell X,Y` for the cursor cell and updates after each Arrow press; `Space` does nothing on every tool; Arrow clamps at all four edges; `Ctrl+Arrow` changes the viewport and leaves the cursor; Pencil `Enter` paints the cursor cell; Rect `Enter`, move, `Enter` fills the rectangle; Dropper `Shift+Arrow` x2 then `Enter` sets a 3-cell-wide brush; `Escape` with an anchor clears it and does not reach a spy listener on the Add Event bar, and with no anchor `Escape` still reaches it; switching tool clears the anchor; closing the context menu and closing Edit block each return focus to the canvas; after a map switch, focus goes to the new canvas element (B6).
-- [ ] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/ui/test/canvas"`. Expect fail.
-- [ ] **Step 3:** Implement the handlers and focus restore in the three files above.
-- [ ] **Step 4:** Re-run step 2. Expect pass.
-- [ ] **Step 5:** Mutation checks: let `Escape` always propagate (containment test fails); remove cursor clamping (edge test fails); drop the focus-restore call (dialog test fails).
-- [ ] **Step 6:** Live check in the real app, both families (Tab, arrows, `Ctrl+Arrow`, capture, Edit block round trip); run `gate`; commit.
+- [x] **Step 1:** Failing tests: tab focuses the canvas; the label equals exactly `Map canvas, cell X,Y` for the cursor cell and updates after each Arrow press; `Space` does nothing on every tool; Arrow clamps at all four edges; `Ctrl+Arrow` changes the viewport and leaves the cursor; Pencil `Enter` paints the cursor cell; Rect `Enter`, move, `Enter` fills the rectangle; Dropper `Shift+Arrow` x2 then `Enter` sets a 3-cell-wide brush; `Escape` with an anchor clears it and does not reach a spy listener on the Add Event bar, and with no anchor `Escape` still reaches it; switching tool clears the anchor; closing the context menu and closing Edit block each return focus to the canvas; after a map switch, focus goes to the new canvas element (B6).
+- [x] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/ui/test/canvas"`. Expect fail.
+- [x] **Step 3:** Implement the handlers and focus restore in the three files above.
+- [x] **Step 4:** Re-run step 2. Expect pass.
+- [x] **Step 5:** Mutation checks: let `Escape` always propagate (containment test fails); remove cursor clamping (edge test fails); drop the focus-restore call (dialog test fails).
+- [x] **Step 6:** Live check in the real app, both families (Tab, arrows, `Ctrl+Arrow`, capture, Edit block round trip); run `gate`; commit.
 
 ### Task 14A-5: GBC palette multi-block selection
 
@@ -194,11 +198,11 @@ State each task's tier in the ledger (`docs/superpowers/task-reports/pokemap-pla
 - Consumes: the GBA rectangle selection in `components/MetatilePalette.tsx:145-163` as the model.
 - Produces: a drag in the GBC palette selects a rectangle and hands the shell a `{ metatileId }` stamp grid, the same brush contract the GBA palette uses; a click still selects one cell.
 
-- [ ] **Step 1:** Failing tests: drag from tile A to tile B yields a grid of the rectangle's metatile ids in row-major order; a reverse drag yields the same grid; a click yields a 1x1 stamp; the painted result on a GBC map equals the stamp.
-- [ ] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/ui/test/gbc"`. Expect fail.
-- [ ] **Step 3:** Implement the drag selection in `GbcMetatilePalette.tsx`.
-- [ ] **Step 4:** Re-run step 2. Expect pass.
-- [ ] **Step 5:** Run `gate`, live-check the palette in the GBC app, then commit.
+- [x] **Step 1:** Failing tests: drag from tile A to tile B yields a grid of the rectangle's metatile ids in row-major order; a reverse drag yields the same grid; a click yields a 1x1 stamp; the painted result on a GBC map equals the stamp.
+- [x] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/ui/test/gbc"`. Expect fail.
+- [x] **Step 3:** Implement the drag selection in `GbcMetatilePalette.tsx`.
+- [x] **Step 4:** Re-run step 2. Expect pass.
+- [x] **Step 5:** Run `gate`, live-check the palette in the GBC app, then commit.
 
 ### Task 14A-6: Pattern panel and adapter data
 
@@ -211,25 +215,25 @@ State each task's tier in the ledger (`docs/superpowers/task-reports/pokemap-pla
 - Consumes: 14A-3's routes; `isPatternCompatible` (14A-2); the current brush from 14A-4 and the open layout's tileset files and split (builder finds both in the adapters).
 - Produces: adapter methods for the library (list, create, rename, delete; B9), and `PatternPanel` in the rail: a list (arrows move between rows, `Enter` loads the pattern into the brush, `Delete` asks for confirmation; B8), incompatible rows shown disabled with their reason (S2), the name field in the pattern rail itself, a "Save as pattern" action with an inline name field (S18) that builds a `SavedPattern` from the current brush plus the open tileset files (and split on GBA), inline rename, and delete with confirmation.
 
-- [ ] **Step 1:** Failing tests: compatible and incompatible rows render, the latter disabled with the reason text; `Enter` on a compatible row sets the brush; `ArrowDown` and `ArrowUp` move between rows and `Enter` on a disabled row does nothing; `Delete` on a row opens the confirmation and cancelling makes no request; a duplicate or 65-character name shows an inline error and makes no request; delete calls the adapter only after confirming; "Save as pattern" sends the brush cells, tileset files and (GBA) split.
-- [ ] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/ui/test/shared packages/ui/test/shell"`. Expect fail.
-- [ ] **Step 3:** Implement the panel and the adapter methods in both families; mount the panel in the rail.
-- [ ] **Step 4:** Re-run step 2. Expect pass.
-- [ ] **Step 5:** Live check: save, place (undo in one step), rename, delete, on both families. Run `gate`, commit.
+- [x] **Step 1:** Failing tests: compatible and incompatible rows render, the latter disabled with the reason text; `Enter` on a compatible row sets the brush; `ArrowDown` and `ArrowUp` move between rows and `Enter` on a disabled row does nothing; `Delete` on a row opens the confirmation and cancelling makes no request; a duplicate or 65-character name shows an inline error and makes no request; delete calls the adapter only after confirming; "Save as pattern" sends the brush cells, tileset files and (GBA) split.
+- [x] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/ui/test/shared packages/ui/test/shell"`. Expect fail.
+- [x] **Step 3:** Implement the panel and the adapter methods in both families; mount the panel in the rail.
+- [x] **Step 4:** Re-run step 2. Expect pass.
+- [x] **Step 5:** Live check: save, place (undo in one step), rename, delete, on both families. Run `gate`, commit.
 
 ### Task 14A-7: Live acceptance on scratch clones
 
 Scratch copies of both subjects, never the subject repos (D29); use the `build-check` skill afterwards.
 
-- [ ] **Step 1:** Run `gate` on the merged result.
-- [ ] **Step 2:** On a scratch copy of each family, with headless Playwright: capture with the Dropper, save as a pattern, reload and see it listed, open an incompatible map and see it disabled with the reason, place near each edge (clipped), undo in one step, rename, delete. On GBC, multi-block palette selection paints the stamp.
-- [ ] **Step 3:** Keyboard pass on both families: Tab to the canvas, arrows, `Ctrl+Arrow`, `Shift+Arrow` capture, `Enter` tools, Edit block round trip with focus restored.
-- [ ] **Step 4:** Run `build-check` on both scratch copies. Write the report to `docs/superpowers/task-reports/pokemap-plan-14a/`.
+- [x] **Step 1:** Run `gate` on the merged result.
+- [x] **Step 2:** On a scratch copy of each family, with headless Playwright: capture with the Dropper, save as a pattern, reload and see it listed, open an incompatible map and see it disabled with the reason, place near each edge (clipped), undo in one step, rename, delete. On GBC, multi-block palette selection paints the stamp.
+- [x] **Step 3:** Keyboard pass on both families: Tab to the canvas, arrows, `Ctrl+Arrow`, `Shift+Arrow` capture, `Enter` tools, Edit block round trip with focus restored.
+- [x] **Step 4:** Run `build-check` on both scratch copies. Write the report to `docs/superpowers/task-reports/pokemap-plan-14a/`.
 
 ### Task 14A-8: Final review
 
-- [ ] **Step 1:** Ask the user which reviewer (`delegate` skill section 5: GPT Astra with Claude Opus as fallback, or Claude Opus); non-interactive: Claude Opus.
-- [ ] **Step 2:** Review the whole branch against the spec (S1-S18, B1-B11) and the Acceptance list below; fix findings; re-gate; merge.
+- [x] **Step 1:** Ask the user which reviewer (`delegate` skill section 5: GPT Astra with Claude Opus as fallback, or Claude Opus); non-interactive: Claude Opus.
+- [x] **Step 2:** Review the whole branch against the spec (S1-S18, B1-B11) and the Acceptance list below; fix findings; re-gate; merge.
 
 ## Acceptance
 

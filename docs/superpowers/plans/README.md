@@ -31,7 +31,7 @@ Every plan in execution order. Open plans are in this folder; finished plans are
 | [14.2: Block editor](archive/plan-14-2-block-editor.md) | Polished-Map-style block editor: tiles, collision or behaviour, usage warning, Save as new block. | complete |
 | [H: Hardening and structure pass](plan-h-hardening.md) | Request boundary, path containment, save and session correctness, route modules, small UI fixes, tooling. All of it before 14A. Merged: every batch, M3 fonts and P1-P3b (lint #76, CI #77, `exports` map #78, imports rewritten #79-#81). P3c skipped: no whole folder is GBA-only ([finding](../task-reports/pokemap-plan-h-review-backlog/p3c-finding.md)). K5 is not in the merge list. | done |
 | [18: HexManiacAdvance triage (#7)](plan-18-hma-triage.md) | Rate the 21 HMA features in issue #7 and turn the keepers into issues (#50-#54). Docs only. | complete |
-| [14A: Shared stamps and saved patterns](plan-14a-stamps-and-patterns.md) | Capture a map area, save it as a named pattern tied to its tilesets, and place it, both families; keyboard access to the map canvas. | open |
+| [14A: Shared stamps and saved patterns](archive/plan-14a-stamps-and-patterns.md) | Capture a map area, save it as a named pattern tied to its tilesets, and place it, both families; keyboard access to the map canvas. Merged, with the 14A-9 review fixes (#99). | complete |
 | [19: Create new trainers](plan-19-new-trainers.md) | Create a trainer and its party by copying an existing one, from the Add Object popup, both families. | open |
 | [14B: Terrain painting](plan-14b-terrain-painting.md) | Water and path brushes that repair neighbouring edges; forests and cliffs in a later phase. | open |
 | [14C: Create and connect adjacent maps](plan-14c-adjacent-maps.md) | Create a map off an existing edge with reciprocal game connections, all-or-nothing, both families. | open |
@@ -45,6 +45,8 @@ Every plan in execution order. Open plans are in this folder; finished plans are
 | [5: Future work](plan-05-future-work.md) | Backlog: script link-out, day/night preview, `.pla` lights and smaller items. Nothing scheduled. | open |
 
 **Execution order (D24, D35):** 10 → 11 → 12 → 13 → 14 (14.1, 14.2) → H (every batch) → 14A (with the map-canvas keyboard model) → 19 → 14B → 14C → Plan 3 Tasks 2-3 → 15a → 16 → 15b → 17 → 17A. Plan 18 runs early, before Plan 19 is specced; Plan 17A may move up to any point after 14C; Plans 4 and 5 are independent. Plan 19 is the trainers plan named in D24.
+
+**Next plan: [19: Create new trainers](plan-19-new-trainers.md).** 14A is complete, so Plan 19 is the first open row in the table.
 
 ## Where things live
 
