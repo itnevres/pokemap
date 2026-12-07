@@ -110,10 +110,10 @@ function takenNames(files: Readonly<Record<string, string>>, classNames: string[
 export function addGbcTrainer(files: Readonly<Record<string, string>>, request: AddGbcTrainerRequest): AddGbcTrainerResult {
   const constantsText = files[CONSTANTS_PATH];
   const partiesText = files[PARTIES_PATH];
-  if (constantsText === undefined) return refuse("SOURCE_UNSUPPORTED", `${CONSTANTS_PATH} is not part of this project`);
-  if (partiesText === undefined) return refuse("SOURCE_UNSUPPORTED", `${PARTIES_PATH} is not part of this project`);
+  if (constantsText === undefined) return refuse("SOURCE_UNSUPPORTED", `Missing file ${CONSTANTS_PATH}: it lists the trainer classes and their constants, so no trainer can be added without it`);
+  if (partiesText === undefined) return refuse("SOURCE_UNSUPPORTED", `Missing file ${PARTIES_PATH}: it holds the trainer parties, so no trainer can be added without it`);
   const pointersText = files[POINTERS_PATH];
-  if (pointersText === undefined) return refuse("SOURCE_UNSUPPORTED", `${POINTERS_PATH} is not part of this project (it confirms the class order)`);
+  if (pointersText === undefined) return refuse("SOURCE_UNSUPPORTED", `Missing file ${POINTERS_PATH}: it is the only proof that trainer classes and party groups are in the same order, so no trainer can be added without it`);
 
   const parts = typeof request.from === "string" ? request.from.split(",") : [];
   const [className, sourceConst] = parts;
