@@ -9,7 +9,7 @@ export interface AddGbcTrainerMember {
   level: number;
   species: string;
   item?: string;
-  moves?: string[];
+  moves?: readonly string[];
 }
 
 export interface AddGbcTrainerRequest {
