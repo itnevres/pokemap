@@ -3,6 +3,7 @@ import { checkPositions, readGbcClassBlocks, readGbcGroups, type GbcPartyKind } 
 
 const CONSTANTS_PATH = "constants/trainer_constants.asm";
 const PARTIES_PATH = "data/trainers/parties.asm";
+const POINTERS_PATH = "data/trainers/party_pointers.asm";
 
 export interface AddGbcTrainerMember {
   level: number;
@@ -43,8 +44,9 @@ const refuse = (code: AddGbcTrainerCode, message: string): AddGbcTrainerResult =
 const eolOf = (text: string): string => (text.includes("\r\n") ? "\r\n" : "\n");
 
 /** The party-member problem for this kind, or undefined when the member fits. */
-function memberProblem(member: AddGbcTrainerMember, kind: GbcPartyKind, index: number): string | undefined {
+function memberProblem(member: AddGbcTrainerMember | undefined, kind: GbcPartyKind, index: number): string | undefined {
   const where = `Party member ${index + 1}`;
+  if (typeof member !== "object" || member === null) return `${where}: missing`;
   if (typeof member.level !== "number" || !Number.isInteger(member.level) || member.level < 1 || member.level > 100) {
     return `${where}: level must be a whole number from 1 to 100`;
   }
@@ -57,13 +59,23 @@ function memberProblem(member: AddGbcTrainerMember, kind: GbcPartyKind, index: n
     return `${where}: a ${kind} trainer has no item field`;
   }
   if (wantsMoves) {
-    if (!Array.isArray(member.moves) || member.moves.length !== 4 || !member.moves.every((m) => typeof m === "string" && IDENT.test(m))) {
+    // Index the four slots: `every` would skip the holes of a sparse array.
+    const moves = member.moves;
+    if (!Array.isArray(moves) || moves.length !== 4 || ![0, 1, 2, 3].every((i) => typeof moves[i] === "string" && IDENT.test(moves[i]!))) {
       return `${where}: a ${kind} trainer needs exactly 4 move constants (NO_MOVE allowed)`;
     }
   } else if (member.moves !== undefined) {
     return `${where}: a ${kind} trainer has no moves field`;
   }
   return undefined;
+}
+
+/** The group labels of the pointer table in order (PerfPlus `dba XGroup`, pret `dw XGroup`). */
+function groupPointers(text: string): string[] {
+  return codeLines(text).flatMap((line) => {
+    const match = /^\s*(?:dba|dw)\s+(\w+Group)\s*$/.exec(stripComment(line.text));
+    return match ? [match[1]!] : [];
+  });
 }
 
 /** Every name a new trainer const must not reuse: `const X` / `DEF X` in `constants/*.asm` (as `gbcOptions.ts` reads them) and class names. */
@@ -91,7 +103,7 @@ export function addGbcTrainer(files: Readonly<Record<string, string>>, request: 
   if (constantsText === undefined) return refuse("SOURCE_UNSUPPORTED", `${CONSTANTS_PATH} is not part of this project`);
   if (partiesText === undefined) return refuse("SOURCE_UNSUPPORTED", `${PARTIES_PATH} is not part of this project`);
 
-  const parts = request.from.split(",");
+  const parts = typeof request.from === "string" ? request.from.split(",") : [];
   const [className, sourceConst] = parts;
   const blocks = readGbcClassBlocks(constantsText);
   const classes = blocks.filter((block) => block.className !== "TRAINER_NONE");
@@ -102,11 +114,20 @@ export function addGbcTrainer(files: Readonly<Record<string, string>>, request: 
     return refuse("SOURCE_UNSUPPORTED", `Source trainer ${request.from} is not a trainer constant of a class`);
   }
 
+  if (classes.filter((b) => b.className === className).length > 1) {
+    return refuse("INCONSISTENT_CLASS", `Class ${className} is defined more than once`);
+  }
+
   const groups = readGbcGroups(partiesText);
   const check = checkPositions(blocks, groups)[classIndex]!;
   const group = groups[classIndex];
   if (!check.ok || group === undefined) {
     return refuse("INCONSISTENT_CLASS", `Class ${block.className} cannot take a new trainer: ${check.reason ?? "no party group"}`);
+  }
+  // Pairing is by order; when the pointer table is in the project it must agree (a reordered group would pass the counts).
+  const pointers = files[POINTERS_PATH];
+  if (pointers !== undefined && groupPointers(pointers)[classIndex] !== group.label) {
+    return refuse("INCONSISTENT_CLASS", `Class ${block.className} expects ${group.label} at its place in ${POINTERS_PATH}`);
   }
   const source = group.trainers[sourceIndex]!;
   if (source.kind === null) {

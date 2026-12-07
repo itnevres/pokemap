@@ -27,6 +27,7 @@ describe.skipIf(roots.length === 0)("addGbcTrainer over the corpus (read-only)",
       files[`constants/${name}`] = readFileSync(join(root, "constants", name), "utf8");
     }
     files["data/trainers/parties.asm"] = readFileSync(join(root, "data/trainers/parties.asm"), "utf8");
+    files["data/trainers/party_pointers.asm"] = readFileSync(join(root, "data/trainers/party_pointers.asm"), "utf8");
     const blocks = readGbcClassBlocks(files["constants/trainer_constants.asm"]!).filter((b) => b.className !== "TRAINER_NONE");
     const groups = readGbcGroups(files["data/trainers/parties.asm"]!);
 

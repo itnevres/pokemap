@@ -77,6 +77,20 @@ const PARTY_LINES: string[] = [
   "\tdb -1 ; end",
 ];
 
+// The pointer table lists the groups in class order (PerfPlus `dba`, pret `dw`).
+const POINTER_LINES: string[] = [
+  "; Groups are defined in data/trainers/parties.asm.",
+  "",
+  "TrainerGroups:",
+  "; entries correspond to trainer classes (see constants/trainer_constants.asm)",
+  "	table_width 3, TrainerGroups",
+  "	dba FalknerGroup",
+  "	dba YoungsterGroup",
+  "	dba SchoolboyGroup",
+  "	dba MysticalmanGroup",
+  "	assert_table_length NUM_TRAINER_CLASSES",
+];
+
 const POKEMON_LINES: string[] = [
   "const_def 1",
   "\tconst BULBASAUR ; 001",
@@ -100,7 +114,8 @@ const replaceLines = (lines: string[], from: string, count: number, to: string[]
 };
 
 interface Variant { constEol?: string; partyEol?: string; final?: boolean }
-const build = (v: Variant = {}, c = CONST_LINES, p = PARTY_LINES): Record<string, string> => ({
+const build = (v: Variant = {}, c = CONST_LINES, p = PARTY_LINES, ptr = POINTER_LINES): Record<string, string> => ({
+  "data/trainers/party_pointers.asm": join(ptr, v.partyEol ?? "\n", v.final ?? true),
   [PATHS.constants]: join(c, v.constEol ?? "\n", v.final ?? true),
   [PATHS.parties]: join(p, v.partyEol ?? "\n", v.final ?? true),
   [PATHS.pokemon]: join(POKEMON_LINES),
@@ -459,6 +474,52 @@ describe("addGbcTrainer: refusals", () => {
     ] as const) {
       it(`ITEM_MOVES source: ${why}`, () => refuse(build(), req({ ...bothSource, party: [member] }), "BAD_PARTY"));
     }
+  });
+
+  describe("hardening (review round)", () => {
+    it("two classes with the same name are refused, even when counts and groups match", () => {
+      const c = replaceLines(CONST_LINES, "	trainerclass SCHOOLBOY ; 3", 1, ["	trainerclass FALKNER ; 3"]);
+      refuse(build({}, c), REQUEST, "INCONSISTENT_CLASS", /more than once/);
+    });
+    it("a group order that differs from the pointer table is refused (swapped pointer entries)", () => {
+      const ptr = POINTER_LINES.map((l) => (l === "	dba FalknerGroup" ? "	dba SchoolboyGroup" : l === "	dba SchoolboyGroup" ? "	dba FalknerGroup" : l));
+      refuse(build({}, CONST_LINES, PARTY_LINES, ptr), REQUEST, "INCONSISTENT_CLASS", /party_pointers/);
+    });
+    it("a pointer table shorter than the class list is refused for the missing class", () => {
+      const ptr = POINTER_LINES.filter((l) => l !== "	dba MysticalmanGroup");
+      refuse(build({}, CONST_LINES, PARTY_LINES, ptr), req({ from: "MYSTICALMAN,EUSINE", constant: "EUSINE2", name: "EUSINE", party: [{ level: 5, species: "XATU", item: "NO_ITEM", moves: ["REST", "NO_MOVE", "NO_MOVE", "NO_MOVE"] }] }), "INCONSISTENT_CLASS", /party_pointers/);
+    });
+    it("pret's `dw` pointer form is read too, and a project without the pointer file is not refused", () => {
+      const dw = POINTER_LINES.map((l) => l.replace("	dba ", "	dw "));
+      expect(addGbcTrainer(build({}, CONST_LINES, PARTY_LINES, dw), REQUEST).ok).toBe(true);
+      const files = build();
+      delete files["data/trainers/party_pointers.asm"];
+      expect(addGbcTrainer(files, REQUEST).ok).toBe(true);
+      const swappedDw = dw.map((l) => (l === "	dw FalknerGroup" ? "	dw YoungsterGroup" : l));
+      refuse(build({}, CONST_LINES, PARTY_LINES, swappedDw), REQUEST, "INCONSISTENT_CLASS");
+    });
+    it("sparse moves are refused, not written as `db 5, RATTATA, , , , `", () => {
+      refuse(build(), req({ from: "YOUNGSTER,MIKEY", constant: "TIM", name: "TIM", party: [{ level: 5, species: "RATTATA", moves: new Array<string>(4) }] }), "BAD_PARTY");
+    });
+    it("null and missing party members are refused, not thrown", () => {
+      refuse(build(), req({ party: [null as unknown as AddGbcTrainerRequest["party"][number]] }), "BAD_PARTY");
+      refuse(build(), req({ party: new Array(2) as AddGbcTrainerRequest["party"] }), "BAD_PARTY");
+    });
+    it("a non-string `from` is refused, not thrown", () => {
+      refuse(build(), req({ from: null as unknown as string }), "SOURCE_UNSUPPORTED");
+    });
+  });
+
+  it("an inconsistent class wins over an unsupported source, and an unsupported source wins over a bad name", () => {
+    const variable = replaceLines(PARTY_LINES, "	db \"FALKNER@\", TRAINERTYPE_NORMAL", 2, [
+      "	db \"FALKNER@\", TRAINERTYPE_VARIABLE",
+      "	db TRAINERTYPE_NORMAL",
+      "	db 9, HOOTHOOT",
+      "	db $fe ; delimiter",
+    ]);
+    const skip = insertAfter(CONST_LINES, at(CONST_LINES, "	const FALKNER1"), ["	const_skip"]);
+    expect((addGbcTrainer(build({}, skip, variable), req({ name: "" })) as { code: string }).code).toBe("INCONSISTENT_CLASS");
+    expect((addGbcTrainer(build({}, CONST_LINES, variable), req({ name: "" })) as { code: string }).code).toBe("SOURCE_UNSUPPORTED");
   });
 
   it("check order: an unknown source wins over a bad name, a bad name over a bad party, a bad party over a taken name", () => {

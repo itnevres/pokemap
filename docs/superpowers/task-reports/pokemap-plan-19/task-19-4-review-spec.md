@@ -1,0 +1,7 @@
+- **MUST-FIX — `packages/core/src/trainers/addGbcTrainer.ts:108`: Duplicate class names are not refused.** The ledger explicitly requires `INCONSISTENT_CLASS`, but `checkPositions` checks counts and malformed content, not class-name uniqueness. Concrete input: rename the fixture’s `SCHOOLBOY` class to `FALKNER`, retaining its const and group, then submit the normal `FALKNER,FALKNER1` request. Counts still match and the patcher returns edits into the first matching class. Add an explicit duplicate-class check and regression test.
+
+- **MUST-FIX — `packages/core/src/trainers/addGbcTrainer.ts:60`: Sparse move arrays bypass the four-move requirement.** For source `YOUNGSTER,MIKEY`, supply `{ level: 5, species: "RATTATA", moves: new Array<string>(4) }`. `every()` skips holes, so validation succeeds and serialization emits `db 5, RATTATA, , , , ` instead of returning `BAD_PARTY`. Validate every indexed slot and cover this case in tests.
+
+- **SHOULD-FIX — `packages/core/test/trainers/addGbcTrainer.test.ts:464`: Refusal-order coverage omits class consistency and unsupported source kind.** Concrete cases: an inconsistent class combined with a VARIABLE source must return `INCONSISTENT_CLASS`; a consistent VARIABLE source combined with `name: ""` must return `SOURCE_UNSUPPORTED`. Neither precedence is tested, so moving either check after name validation would escape the current order assertions.
+
+VERDICT: CHANGES NEEDED
