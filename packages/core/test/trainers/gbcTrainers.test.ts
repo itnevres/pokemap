@@ -348,3 +348,93 @@ describe("checkPositions", () => {
     expect(checkPositions(only, groupsOf(1)).map((c) => c.ok)).toEqual([true]);
   });
 });
+
+describe("review round: lines that change what the game reads are never silently accepted", () => {
+  const one = (text: string) => readGbcGroups(text)[0]!;
+
+  it("`db $fe` inside a supported trainer is a one-field line: the trainer is unsupported, not clean", () => {
+    const g = one(L("XGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", "\tdb 5, RATTATA", "\tdb $fe", "\tdb -1 ; end"));
+    expect(g.trainers[0]!.kind).toBeNull();
+    expect(g.trainers[0]!.unsupported).toMatch(/member/i);
+    expect(g.trainers[0]!.members).toEqual([]);
+  });
+
+  it("an orphan member line or a second `db -1` after a trainer makes the group malformed", () => {
+    const orphan = one(L("XGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", "\tdb 5, RATTATA", "\tdb -1 ; end", "\tdb 6, PIDGEY", "\tdb -1 ; end"));
+    expect(orphan.trainers).toHaveLength(1);
+    expect(orphan.malformed).toMatch(/outside a trainer/);
+    const twice = one(L("XGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", "\tdb 5, RATTATA", "\tdb -1 ; end", "\tdb -1 ; end"));
+    expect(twice.malformed).toMatch(/outside a trainer/);
+    expect(one(L("XGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", "\tdb 5, RATTATA", "\tdb -1 ; end", "", "\t; note")).malformed).toBeUndefined();
+  });
+
+  it("a supported trainer with no members, or with seven, is unsupported", () => {
+    const none = one(L("XGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", "\tdb -1 ; end"));
+    expect(none.trainers[0]!.kind).toBeNull();
+    expect(none.trainers[0]!.unsupported).toMatch(/0 members/);
+    const seven = one(L("XGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", ...Array.from({ length: 7 }, () => "\tdb 5, RATTATA"), "\tdb -1 ; end"));
+    expect(seven.trainers[0]!.unsupported).toMatch(/7 members/);
+    const six = one(L("XGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", ...Array.from({ length: 6 }, () => "\tdb 5, RATTATA"), "\tdb -1 ; end"));
+    expect(six.trainers[0]!.kind).toBe("NORMAL");
+  });
+
+  it("an unterminated trainer ends at its last code line, not over the blank and comment lines after it, and not at end of text", () => {
+    const text = L("AGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", "\tdb 5, RATTATA", "", "\t; B (1)", "\tdb \"B@\", TRAINERTYPE_NORMAL", "\tdb 6, PIDGEY", "\tdb -1 ; end");
+    const [a, b] = one(text).trainers;
+    expect(text.slice(a!.start, a!.end)).toBe("\tdb \"A@\", TRAINERTYPE_NORMAL\n\tdb 5, RATTATA");
+    expect(b!.leadComment).toBe("; B (1)");
+    expect(a!.end).toBeLessThan(b!.start);
+    const eof = one(L("AGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", "\tdb 5, RATTATA", "", ""));
+    expect(eof.trainers[0]!.end).toBe("AGroup:\n\tdb \"A@\", TRAINERTYPE_NORMAL\n\tdb 5, RATTATA".length);
+  });
+
+  it("a SECTION ends the group on its own: a header after it, with no label, is not read", () => {
+    const g = one(L("AGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", "\tdb 5, RATTATA", "\tdb -1 ; end", "SECTION \"x\", ROMX", "\tdb \"B@\", TRAINERTYPE_NORMAL", "\tdb 6, PIDGEY", "\tdb -1 ; end"));
+    expect(g.trainers.map((t) => t.name)).toEqual(["A"]);
+    expect(g.malformed).toBeUndefined();
+  });
+
+  it("leadComment is only the comment line directly above the header: a blank line or a code line between gives none", () => {
+    const g = one(L("AGroup:", "\t; A (1)", "", "\tdb \"A@\", TRAINERTYPE_NORMAL", "\tdb 5, RATTATA", "\tdb -1 ; end", "\tdb \"B@\", TRAINERTYPE_NORMAL", "\tdb 6, PIDGEY", "\tdb -1 ; end"));
+    expect(g.trainers[0]!.leadComment).toBeUndefined();
+    expect(g.trainers[1]!.leadComment).toBeUndefined();
+  });
+
+  it("the RANDOM header keeps only its first argument as typeText", () => {
+    const g = one(L("XGroup:", "\tdb \"R@\", TRAINERTYPE_RANDOM | TRAINERTYPE_ITEM, 3, RANDOM_LIST_A", "\tdb -1 ; end"));
+    expect(g.trainers[0]!.typeText).toBe("TRAINERTYPE_RANDOM | TRAINERTYPE_ITEM");
+  });
+
+  it("which reason wins when several unsupported flags are ORed: VARIABLE, then RANDOM, then the flag list order", () => {
+    const reasonOf = (type: string) => one(L("XGroup:", `\tdb "A@", ${type}`, "\tdb -1 ; end")).trainers[0]!.unsupported!;
+    expect(reasonOf("TRAINERTYPE_NICKNAME | TRAINERTYPE_VARIABLE")).toMatch(/variable/i);
+    expect(reasonOf("TRAINERTYPE_NICKNAME | TRAINERTYPE_RANDOM")).toMatch(/random/i);
+    expect(reasonOf("TRAINERTYPE_HAPPINESS | TRAINERTYPE_DVS")).toMatch(/DVS/);
+  });
+
+  it("a header with a trailing comma, or with no type at all, is unsupported with its own reason", () => {
+    expect(one(L("XGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL,", "\tdb 5, RATTATA", "\tdb -1 ; end")).trainers[0]!.unsupported).toMatch(/argument/i);
+    const bare = one(L("XGroup:", "\tdb \"A@\",   ", "\tdb 5, RATTATA", "\tdb -1 ; end"));
+    expect(bare.trainers).toHaveLength(1);
+    expect(bare.trainers[0]!.unsupported).toMatch(/missing trainer type/i);
+  });
+
+  it.each(["const_def", "const_next", "shift_const"])("%s inside a class block makes it irregular", (directive) => {
+    const [b] = readGbcClassBlocks(L("\ttrainerclass FOO ; 1", "\tconst A", `\t${directive} 2`, "\tconst B"));
+    expect(b!.irregular).toContain(directive);
+  });
+
+  it("more groups than classes makes every class inconsistent, like fewer", () => {
+    const blocks = readGbcClassBlocks(L("\ttrainerclass TRAINER_NONE ; 0", "\ttrainerclass FALKNER ; 1", "\tconst A"));
+    const groups = readGbcGroups(L("AGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", "\tdb 5, RATTATA", "\tdb -1 ; end", "BGroup:", "\tdb \"B@\", TRAINERTYPE_NORMAL", "\tdb 6, PIDGEY", "\tdb -1 ; end"));
+    const checks = checkPositions(blocks, groups);
+    expect(checks.map((c) => c.ok)).toEqual([false]);
+    expect(checks[0]!.reason).toMatch(/1 classes but 2 groups/);
+  });
+
+  it("the reason for a count mismatch names both counts in full", () => {
+    const blocks = readGbcClassBlocks(L("\ttrainerclass TRAINER_NONE ; 0", "\ttrainerclass FALKNER ; 1", "\tconst A", "\tconst B"));
+    const groups = readGbcGroups(L("AGroup:", "\tdb \"A@\", TRAINERTYPE_NORMAL", "\tdb 5, RATTATA", "\tdb -1 ; end"));
+    expect(checkPositions(blocks, groups)[0]!.reason).toBe("2 consts but 1 trainers");
+  });
+});

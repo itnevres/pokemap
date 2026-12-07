@@ -23,7 +23,8 @@ export interface GbcMember {
   end: number;
 }
 
-type PartyKind = "NORMAL" | "MOVES" | "ITEM" | "ITEM_MOVES";
+/** Spans in this module are JS string indices (UTF-16 units), not byte offsets: splice strings, not Buffers. */
+export type GbcPartyKind = "NORMAL" | "MOVES" | "ITEM" | "ITEM_MOVES";
 
 export interface GbcTrainer {
   name: string;
@@ -32,7 +33,7 @@ export interface GbcTrainer {
   end: number;
   terminated: boolean;
   leadComment?: string;
-  kind: PartyKind | null;
+  kind: GbcPartyKind | null;
   members: GbcMember[];
   unsupported?: string;
 }
@@ -79,7 +80,8 @@ export function readGbcClassBlocks(constantsText: string): GbcClassBlock[] {
   return blocks;
 }
 
-function classify(typeText: string): { kind: PartyKind | null; unsupported?: string } {
+function classify(typeText: string): { kind: GbcPartyKind | null; unsupported?: string } {
+  if (typeText === "") return { kind: null, unsupported: "Missing trainer type" };
   const flags = typeText.split("|").map((part) => part.trim().replace(/^TRAINERTYPE_/, ""));
   // Preserve this priority when several unsupported flags are ORed together.
   if (flags.includes("VARIABLE")) return { kind: null, unsupported: "variable-by-badge party" };
@@ -103,6 +105,11 @@ export function readGbcGroups(partiesText: string): GbcGroup[] {
   const finishTrainer = (): void => {
     if (!trainer || !group) return;
     if (!trainer.terminated) group.malformed ??= `Trainer ${trainer.name} missing db -1`;
+    if (trainer.kind !== null && (trainer.members.length < 1 || trainer.members.length > 6)) {
+      trainer.unsupported = `Party has ${trainer.members.length} members, expected 1 to 6`;
+      trainer.kind = null;
+      trainer.members = [];
+    }
     group.trainers.push(trainer);
     group.lastEnd = trainer.end;
     trainer = undefined;
@@ -124,11 +131,11 @@ export function readGbcGroups(partiesText: string): GbcGroup[] {
     } else if (group && header) {
       // A new header closes an unterminated trainer without consuming the new line.
       finishTrainer();
-      const rest = header[2]!;
-      let typeText = rest.slice(0, rest.indexOf(",") < 0 ? rest.length : rest.indexOf(",")).trim();
+      // The first argument is the type; later ones (RANDOM's count and list) are not read.
+      let typeText = "";
       let badArguments = false;
       try {
-        typeText = splitArgs(rest)[0] ?? "";
+        typeText = splitArgs(header[2]!)[0] ?? "";
       } catch {
         badArguments = true;
       }
@@ -138,41 +145,45 @@ export function readGbcGroups(partiesText: string): GbcGroup[] {
       };
       if (badArguments) {
         trainer.kind = null;
-        trainer.unsupported ??= "Invalid header arguments";
+        trainer.unsupported = "Invalid header arguments";
       }
       // Adjacency is physical: skipped MACRO lines cannot supply a lead comment.
       if (previous?.lineIndex === line.lineIndex - 1 && /^\s*;/.test(previous.text)) {
         trainer.leadComment = previous.text.trim();
       }
     } else if (trainer) {
-      trainer.end = line.end;
+      // Only code lines extend the span: blank and comment lines after an unterminated trainer belong to what follows.
+      if (code.trim() !== "") trainer.end = line.end;
       if (/^\s*db\s+-1\s*$/.test(code)) {
         trainer.terminated = true;
         finishTrainer();
       } else if (code.trim() !== "" && trainer.kind !== null) {
-        // Unsupported layouts (including VARIABLE sub-parties) are span-only reads.
+        // Unsupported layouts (including VARIABLE sub-parties and their `db $fe`) are span-only reads. In a supported
+        // trainer `db $fe` is a one-field line, so it fails the member check below and makes the trainer unsupported.
         const member = /^\s*db(?:\s+(.*))?$/.exec(code);
-        if (!/^\s*db\s+\$fe\s*$/i.test(code)) {
-          let args: string[] = [];
-          try {
-            if (member) args = splitArgs(member[1] ?? "");
-          } catch {
-            // A missing field is unsupported, never silently shifted left.
-          }
-          const kind = trainer.kind;
-          const expected = { NORMAL: 2, ITEM: 3, MOVES: 6, ITEM_MOVES: 7 }[kind];
-          if (!member || args.length !== expected) {
-            trainer.kind = null;
-            trainer.unsupported = `Invalid member: expected ${expected} fields`;
-          } else {
-            const parsed: GbcMember = { level: args[0]!, species: args[1]!, start: line.start, end: line.end };
-            if (kind === "ITEM" || kind === "ITEM_MOVES") parsed.item = args[2]!;
-            // ITEM_MOVES stores the item before the four moves.
-            if (kind === "MOVES" || kind === "ITEM_MOVES") parsed.moves = args.slice(kind === "MOVES" ? 2 : 3);
-            trainer.members.push(parsed);
-          }
+        let args: string[] = [];
+        try {
+          if (member) args = splitArgs(member[1] ?? "");
+        } catch {
+          // A missing field is unsupported, never silently shifted left.
+        }
+        const kind = trainer.kind;
+        const expected = { NORMAL: 2, ITEM: 3, MOVES: 6, ITEM_MOVES: 7 }[kind];
+        if (!member || args.length !== expected) {
+          trainer.kind = null;
+          trainer.members = [];
+          trainer.unsupported = `Invalid member: expected ${expected} fields`;
+        } else {
+          const parsed: GbcMember = { level: args[0]!, species: args[1]!, start: line.start, end: line.end };
+          if (kind === "ITEM" || kind === "ITEM_MOVES") parsed.item = args[2]!;
+          // ITEM_MOVES stores the item before the four moves.
+          if (kind === "MOVES" || kind === "ITEM_MOVES") parsed.moves = args.slice(kind === "MOVES" ? 2 : 3);
+          trainer.members.push(parsed);
         }
       }
+    } else if (group && code.trim() !== "") {
+      // Code between trainers (an orphan member line, a second `db -1`) changes what the game reads: refuse the group.
+      group.malformed ??= `Unexpected line outside a trainer: ${code.trim()}`;
     }
     previous = line;
   }

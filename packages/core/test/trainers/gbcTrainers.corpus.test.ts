@@ -79,7 +79,10 @@ describe.skipIf(roots.length === 0)(`GBC trainer readers over the corpus${skipRe
           for (const t of g.trainers) {
             expect(t.start).toBeGreaterThanOrEqual(end);
             const text = parties.slice(t.start, t.end);
-            expect(text.startsWith(`\tdb "${t.name}@", ${t.typeText}`) || text.replace(/^\s+/, "").startsWith(`db "${t.name}@"`)).toBe(true);
+            const first = text.split("\n")[0]!;
+            expect(first).toMatch(/^\s*db\s+"/);
+            expect(first).toContain(`"${t.name}@"`);
+            expect(first).toContain(t.typeText);
             expect(text).toMatch(/\bdb\s+-1\b[^\n]*$/);
             for (const m of t.members) expect(parties.slice(m.start, m.end)).toMatch(/^\s*db\s/);
             end = t.end;
