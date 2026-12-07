@@ -9,7 +9,7 @@ import { gbcCorpusRoots, gbcRootLabel } from "../gbc/helpers/corpus.js";
 // Pins measured 2026-12-06 with an independent script: both have 67 classes after TRAINER_NONE; a class can be a
 // source when at least one of its trainers has a plain NORMAL/MOVES/ITEM/ITEM_MOVES header. PerfPlus: 21 gym/elite
 // classes are all TRAINERTYPE_VARIABLE (no source) and POKEMON_PROF is empty, so 45; pret: only POKEMON_PROF is empty, so 66.
-const PINS = { subject: { patchable: 45, skipped: 22 }, pret: { patchable: 66, skipped: 1 } } as const;
+const PINS = { subject: { patched: 45, skipped: 22 }, pret: { patched: 66, skipped: 1 } } as const;
 
 const roots = gbcCorpusRoots();
 const lines = (text: string): string[] => text.split(/\r?\n/);
