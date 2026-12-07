@@ -69,7 +69,7 @@ describe.skipIf(roots.length === 0)(`GBC trainer readers over the corpus${skipRe
         for (const b of blocks) {
           for (const c of b.consts) {
             expect(c.start).toBeGreaterThanOrEqual(end);
-            expect(constants.slice(c.start, c.end)).toMatch(new RegExp(`^\s*const\s+${c.name}\b`));
+            expect(constants.slice(c.start, c.end)).toMatch(new RegExp(String.raw`^\s*const\s+${c.name}\b`));
             end = c.end;
           }
         }
