@@ -51,11 +51,12 @@ function maskCode(text: string, keepPreprocessor: boolean): string {
     if (c === '"' || c === "'") {
       let j = i + 1;
       while (j < n && text[j] !== c && text[j] !== "\n" && text[j] !== "\r") {
-        if (text[j] === "\\" && j + 1 < n && text[j + 1] !== "\n" && text[j + 1] !== "\r") j += 2;
+        if (text[j] === "\\" && text[j + 1] === "\r" && text[j + 2] === "\n") j += 3;
+        else if (text[j] === "\\" && j + 1 < n && text[j + 1] !== "\r") j += 2;
         else j++;
       }
       if (j < n && text[j] === c) {
-        replace(i + 1, j, FILL, false);
+        replace(i + 1, j, FILL, true);
         i = j + 1;
         continue;
       }
@@ -431,12 +432,10 @@ export function readGbaParties(text: string): { parties: GbaParty[] } {
     const open = mt.index + mt[0].length;
     if (m[open] !== "{") {
       let end = open;
-      let depth = 0;
       for (; end < m.length; end++) {
-        const c = m[end];
-        if (c === ";" && depth === 0) { end++; break; }
-        if (c === "(" || c === "[" || c === "{") depth++;
-        else if (c === ")" || c === "]" || c === "}") depth--;
+        // Masked strings/comments cannot contribute semicolons. Recover even if
+        // an unsupported initializer has unmatched parentheses or brackets.
+        if (m[end] === ";") { end++; break; }
       }
       parties.push({ name, structName, kind, members: [], opaque: "declaration is not a brace initializer", span: { start, end } });
       re.lastIndex = end;

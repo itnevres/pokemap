@@ -569,6 +569,45 @@ describe("lossless spans", () => {
 });
 
 describe("review regressions", () => {
+  it("returns the exact whole opponent define span without its line terminator", () => {
+    const text = "// opponents\n#define TRAINER_A 1\n#define TRAINERS_COUNT 2\n#define MAX_TRAINERS_COUNT 3\n";
+    const result = readGbaOpponents(text);
+    expect(result.trainers).toHaveLength(1);
+    expect(slice(text, result.trainers[0].span)).toBe("#define TRAINER_A 1");
+    expect(slice(text, result.trainersCount!.span)).toBe("#define TRAINERS_COUNT 2");
+    expect(slice(text, result.maxTrainersCount!.span)).toBe("#define MAX_TRAINERS_COUNT 3");
+  });
+
+  it("returns the exact trainer row span including its trailing comma", () => {
+    const text = "const struct Trainer gTrainers[] = {\n    [TRAINER_A] = {},\n};\n";
+    const result = readGbaTrainerRows(text);
+    expect(result.rows).toHaveLength(1);
+    expect(slice(text, result.rows[0].span)).toBe("[TRAINER_A] = {},");
+  });
+
+  it("returns the exact party declaration span including its semicolon", () => {
+    const text = "// parties\nstatic const struct TrainerMonNoItemDefaultMoves sParty_A[] = {{.iv=0,.lvl=5,.species=SPECIES_A}};\n";
+    const result = readGbaParties(text);
+    expect(result.parties).toHaveLength(1);
+    expect(result.parties[0].opaque).toBeNull();
+    expect(slice(text, result.parties[0].span)).toBe("static const struct TrainerMonNoItemDefaultMoves sParty_A[] = {{.iv=0,.lvl=5,.species=SPECIES_A}};");
+  });
+
+  it.each(["\n", "\r\n"])("keeps comment markers inside continued directive literals with %j line endings", (eol) => {
+    for (const quote of ['"', "'"]) {
+      const text = [
+        `#define LABEL ${quote}a\\`,
+        `/*${quote}`,
+        "const struct Trainer gTrainers[] = {",
+        "    [TRAINER_X] = {},",
+        "};",
+      ].join(eol);
+      const result = readGbaTrainerRows(text);
+      expect(result.rows.map((r) => r.constant)).toEqual(["TRAINER_X"]);
+      expect(result.arrayCloseOffset).toBe(text.lastIndexOf("}"));
+    }
+  });
+
   it("skips balanced unrecognised elements and nested trainer designators", () => {
     const text = wrap("[0] = { [TRAINER_NESTED] = {} }, [TRAINER_X] = {},\n");
     const result = readGbaTrainerRows(text);
@@ -662,6 +701,24 @@ describe("review regressions", () => {
     expect(parties[0].opaque).toBeTruthy();
     expect(slice(text, parties[0].span)).toBe(declaration);
     expect(parties[1].opaque).toBeNull();
+  });
+
+  it.each(["\n", "\r\n"])("recovers an unbalanced non-brace initializer at its own semicolon with %j line endings", (eol) => {
+    const declaration = "static const struct TrainerMonNoItemDefaultMoves sParty_Bad[] = PARTY_DATA(X;";
+    const good = [
+      "static const struct TrainerMonNoItemDefaultMoves sParty_Good[] = {",
+      "    {.iv=0,.lvl=5,.species=SPECIES_A}",
+      "};",
+    ].join(eol);
+    const text = declaration + eol + good;
+    const { parties } = readGbaParties(text);
+    expect(parties.map((p) => p.name)).toEqual(["sParty_Bad", "sParty_Good"]);
+    expect(parties[0].opaque).toBeTruthy();
+    expect(parties[0].members).toEqual([]);
+    expect(slice(text, parties[0].span)).toBe(declaration);
+    expect(parties[1].opaque).toBeNull();
+    expect(parties[1].members).toMatchObject([{ iv: 0, lvl: 5, species: "SPECIES_A" }]);
+    expect(slice(text, parties[1].span)).toBe(good);
   });
 
   it("decodes escaped quotes and backslashes while retaining raw name spans", () => {

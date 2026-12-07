@@ -68,6 +68,10 @@ for (const c of CANDIDATES) {
       const defines = [...opp.trainers, ...[opp.trainersCount, opp.maxTrainersCount].filter((d) => d !== null)];
       for (const define of defines) {
         expect(text.slice(define.span.start, define.span.end).startsWith("#define")).toBe(true);
+        // The span is the whole line (a trailing comment is allowed) and must reach past the value token.
+        expect(text.slice(define.span.start, define.span.end)).toMatch(/^#define[ \t]+\S+[ \t]+\d+/);
+        expect(define.span.end).toBeGreaterThanOrEqual(define.valueSpan.end);
+        expect(text.slice(define.valueSpan.start, define.valueSpan.end)).toMatch(/^\d+$/);
       }
       if (c.subject) {
         // File order is NOT id order (TRAINER_KANTO_ARTHUR 908 appears after id 1208), but the ids are unique and
@@ -117,6 +121,7 @@ for (const c of CANDIDATES) {
       expect(rebuild(text, rows.map((r) => r.span), /},?$/)).toBe(text);
       for (const r of rows) {
         expect(text.slice(r.span.start, r.span.end).startsWith("[TRAINER_")).toBe(true);
+        expect(text.slice(r.span.start, r.span.end)).toMatch(c.subject ? /\},$/ : /\},?$/);
       }
     });
 
