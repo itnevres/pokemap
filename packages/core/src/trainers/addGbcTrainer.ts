@@ -70,10 +70,10 @@ function memberProblem(member: AddGbcTrainerMember | undefined, kind: GbcPartyKi
   return undefined;
 }
 
-/** The group labels of the pointer table in order (PerfPlus `dba XGroup`, pret `dw XGroup`). */
+/** The entries of the pointer table in order (PerfPlus `dba X`, pret `dw X`). An entry that is not a plain label still counts, so it cannot shift the later ones. */
 function groupPointers(text: string): string[] {
   return codeLines(text).flatMap((line) => {
-    const match = /^\s*(?:dba|dw)\s+(\w+Group)\s*$/.exec(stripComment(line.text));
+    const match = /^\s*(?:dba|dw)\s+(.+?)\s*$/.exec(stripComment(line.text));
     return match ? [match[1]!] : [];
   });
 }
@@ -102,20 +102,21 @@ export function addGbcTrainer(files: Readonly<Record<string, string>>, request: 
   const partiesText = files[PARTIES_PATH];
   if (constantsText === undefined) return refuse("SOURCE_UNSUPPORTED", `${CONSTANTS_PATH} is not part of this project`);
   if (partiesText === undefined) return refuse("SOURCE_UNSUPPORTED", `${PARTIES_PATH} is not part of this project`);
+  const pointersText = files[POINTERS_PATH];
+  if (pointersText === undefined) return refuse("SOURCE_UNSUPPORTED", `${POINTERS_PATH} is not part of this project (it confirms the class order)`);
 
   const parts = typeof request.from === "string" ? request.from.split(",") : [];
   const [className, sourceConst] = parts;
   const blocks = readGbcClassBlocks(constantsText);
   const classes = blocks.filter((block) => block.className !== "TRAINER_NONE");
+  if (classes.filter((b) => b.className === className).length > 1) {
+    return refuse("INCONSISTENT_CLASS", `Class ${className} is defined more than once`);
+  }
   const classIndex = classes.findIndex((block) => block.className === className);
   const block = classes[classIndex];
   const sourceIndex = block?.consts.findIndex((c) => c.name === sourceConst) ?? -1;
   if (parts.length !== 2 || block === undefined || sourceIndex < 0) {
     return refuse("SOURCE_UNSUPPORTED", `Source trainer ${request.from} is not a trainer constant of a class`);
-  }
-
-  if (classes.filter((b) => b.className === className).length > 1) {
-    return refuse("INCONSISTENT_CLASS", `Class ${className} is defined more than once`);
   }
 
   const groups = readGbcGroups(partiesText);
@@ -124,10 +125,10 @@ export function addGbcTrainer(files: Readonly<Record<string, string>>, request: 
   if (!check.ok || group === undefined) {
     return refuse("INCONSISTENT_CLASS", `Class ${block.className} cannot take a new trainer: ${check.reason ?? "no party group"}`);
   }
-  // Pairing is by order; when the pointer table is in the project it must agree (a reordered group would pass the counts).
-  const pointers = files[POINTERS_PATH];
-  if (pointers !== undefined && groupPointers(pointers)[classIndex] !== group.label) {
-    return refuse("INCONSISTENT_CLASS", `Class ${block.className} expects ${group.label} at its place in ${POINTERS_PATH}`);
+  // Pairing is by order, so the pointer table must confirm it (a reordered group would pass the counts).
+  const entries = groupPointers(pointersText);
+  if (entries.length !== groups.length || entries[classIndex] !== group.label) {
+    return refuse("INCONSISTENT_CLASS", `Class ${block.className} expects ${group.label} at its place in ${POINTERS_PATH} (${entries.length} entries, ${groups.length} groups)`);
   }
   const source = group.trainers[sourceIndex]!;
   if (source.kind === null) {

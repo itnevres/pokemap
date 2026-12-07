@@ -489,14 +489,23 @@ describe("addGbcTrainer: refusals", () => {
       const ptr = POINTER_LINES.filter((l) => l !== "	dba MysticalmanGroup");
       refuse(build({}, CONST_LINES, PARTY_LINES, ptr), req({ from: "MYSTICALMAN,EUSINE", constant: "EUSINE2", name: "EUSINE", party: [{ level: 5, species: "XATU", item: "NO_ITEM", moves: ["REST", "NO_MOVE", "NO_MOVE", "NO_MOVE"] }] }), "INCONSISTENT_CLASS", /party_pointers/);
     });
-    it("pret's `dw` pointer form is read too, and a project without the pointer file is not refused", () => {
+    it("pret's `dw` pointer form is read too; a project without the pointer file is refused (it is the order evidence)", () => {
       const dw = POINTER_LINES.map((l) => l.replace("	dba ", "	dw "));
       expect(addGbcTrainer(build({}, CONST_LINES, PARTY_LINES, dw), REQUEST).ok).toBe(true);
       const files = build();
       delete files["data/trainers/party_pointers.asm"];
-      expect(addGbcTrainer(files, REQUEST).ok).toBe(true);
+      refuse(files, REQUEST, "SOURCE_UNSUPPORTED", /party_pointers/);
       const swappedDw = dw.map((l) => (l === "	dw FalknerGroup" ? "	dw YoungsterGroup" : l));
       refuse(build({}, CONST_LINES, PARTY_LINES, swappedDw), REQUEST, "INCONSISTENT_CLASS");
+    });
+    it("an unrecognised pointer entry cannot shift the later ones", () => {
+      const parties = insertAfter(PARTY_LINES, at(PARTY_LINES, "	db -1 ; end", 3), ["", "SchoolboyAlias:"]);
+      const ptr = ["TrainerGroups:", "\tdba SchoolboyAlias", "\tdba FalknerGroup", "\tdba YoungsterGroup", "\tdba MysticalmanGroup"];
+      refuse(build({}, CONST_LINES, parties, ptr), REQUEST, "INCONSISTENT_CLASS", /party_pointers/);
+    });
+    it("a duplicate class is refused whichever block holds the source", () => {
+      const c = replaceLines(CONST_LINES, "\ttrainerclass SCHOOLBOY ; 3", 1, ["\ttrainerclass FALKNER ; 3"]);
+      refuse(build({}, c), req({ from: "FALKNER,CAL1" }), "INCONSISTENT_CLASS", /more than once/);
     });
     it("sparse moves are refused, not written as `db 5, RATTATA, , , , `", () => {
       refuse(build(), req({ from: "YOUNGSTER,MIKEY", constant: "TIM", name: "TIM", party: [{ level: 5, species: "RATTATA", moves: new Array<string>(4) }] }), "BAD_PARTY");
