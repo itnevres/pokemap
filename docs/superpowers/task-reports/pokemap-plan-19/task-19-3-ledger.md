@@ -15,3 +15,26 @@ Pure functions of file text in `packages/core/src/trainers/gbcTrainers.ts`; they
 
 - Both PerfPlus and pret/pokecrystal: 68 `trainerclass` lines (67 after TRAINER_NONE), 67 `…Group` labels, 541 header lines (spec said 537 for PerfPlus; it is 541), 541 consts after TRAINER_NONE (5 phone contacts in TRAINER_NONE), 0 inconsistent classes. POKEMON_PROF has no consts and an empty group in both.
 - PerfPlus kinds: NORMAL 394, MOVES 100, ITEM 23, ITEM_MOVES 3, VARIABLE 21 (no RANDOM, NICKNAME, DVS, STAT_EXP or HAPPINESS header exists). pret: NORMAL 397, MOVES 121, ITEM 20, ITEM_MOVES 3.
+
+## Implementation route
+
+- Tests (hand-derived oracles, corpus pins) written first and committed red. Implementation through `chain.py --tier opus` (Codex only): run 1 failed on a too-narrow `--allow` glob (the new directory is untracked), run 2 `gpt-6.1-sol` produced `gbcTrainers.ts` but the chain's verify failed because of a regex-escape bug in MY corpus test (`\s` lost inside a template literal), and the next hop hit Codex's usage limit (parked). The conductor took the `gpt-6.1-sol` file from the chain's stash, found the bug in the test with the first run (39/41), fixed the test, and verified 41/41. The code is the Codex file plus the review fixes below.
+
+## Reviews (Codex was at its usage limit until 7:18 PM, so the Claude Opus fallback ran both passes)
+
+Separate spec and quality passes by the `high-risk-reviewer` agent (Opus), read-only: [task-19-3-review-spec.md](task-19-3-review-spec.md), [task-19-3-review-quality.md](task-19-3-review-quality.md). Verdicts: approve with should-fix items, nothing blocking. Fixed in one round (every item below has a test that fails when it is reverted, see `task-19-3-mutations.txt`):
+
+1. Quality 1 + spec 3: `db $fe` was skipped inside supported trainers (where it is a level byte). Now it is a one-field member line, so the trainer is unsupported.
+2. Quality 2: code between trainers (orphan member line, second `db -1`) was dropped silently while the game counts it. Now the group is `malformed`, so the class is inconsistent and the writer refuses it.
+3. Spec 7: a supported trainer with 0 or more than 6 members is unsupported.
+4. Quality 4/spec 6: an unterminated trainer's span no longer runs over trailing blank and comment lines or to end of text.
+5. Quality 5/6/7, spec 9: header parse simplified (one `typeText` computation), a missing type has its own reason, an unsupported trainer has `members: []`, `GbcPartyKind` exported, a comment says spans are string indices (not byte offsets).
+6. Quality 3, spec 1/2/4/5 (test gaps): tests added for the leadComment adjacency (including across a skipped MACRO body), `const_def`/`const_next`/`shift_const`, more groups than classes, SECTION ending a group, flag priority, a bad header argument, the trailing newline, `typeText` pinned for RANDOM, the corpus first-line assertion without its tautological fallback, and the exact count-mismatch reason.
+
+Not changed (fail safe, none occur in either corpus; recorded as known limits): RGBDS shapes the reader does not model: a `;` inside a quoted name (the trainer is dropped, so the class count mismatches and the class is refused), upper-case `DB`, indented or `.local` labels or a BOM before the first label, `IF/ENDC` branches counted both, a bare `NORMAL` without the `TRAINERTYPE_` prefix, a class block that never ends (a later enum folds into the last class and marks it irregular).
+
+## Notes for Task 19-4 (from the reviews)
+
+- `block.lastEnd` and `group.lastEnd` exclude the line terminator: insert the file's line ending plus the new text at them; the readers do not report the line ending, so 19-4 detects CRLF itself.
+- Pairing is by position only; a fork that reordered groups with equal counts would pass. 19-4 may also check the order against `party_pointers.asm` (PerfPlus `dba`, pret `dw`).
+- Spans are string indices: splice strings, never Buffers.

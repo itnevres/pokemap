@@ -400,6 +400,12 @@ describe("review round: lines that change what the game reads are never silently
     expect(g.trainers[1]!.leadComment).toBeUndefined();
   });
 
+  it("a skipped MACRO body between a comment and a header means the comment is not adjacent: no leadComment", () => {
+    const g = one(L("AGroup:", "	; A (1)", "MACRO m", "	db 1", "ENDM", "	db \"A@\", TRAINERTYPE_NORMAL", "	db 5, RATTATA", "	db -1 ; end"));
+    expect(g.trainers).toHaveLength(1);
+    expect(g.trainers[0]!.leadComment).toBeUndefined();
+  });
+
   it("the RANDOM header keeps only its first argument as typeText", () => {
     const g = one(L("XGroup:", "\tdb \"R@\", TRAINERTYPE_RANDOM | TRAINERTYPE_ITEM, 3, RANDOM_LIST_A", "\tdb -1 ; end"));
     expect(g.trainers[0]!.typeText).toBe("TRAINERTYPE_RANDOM | TRAINERTYPE_ITEM");
