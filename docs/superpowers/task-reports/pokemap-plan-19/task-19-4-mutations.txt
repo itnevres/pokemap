@@ -24,3 +24,15 @@
 19 fractional level allowed: KILLED | 2 failed | 100 passed (102)
 20 source index off by one: KILLED | 7 failed | 95 passed (102)
 21 blank line before comment dropped: KILLED | 30 failed | 72 passed (102)
+
+## Round 2 (after the review fixes: pointer table, duplicate class, sparse moves; #11 no longer exists and #18 was re-pointed at the new code)
+
+
+## Round 2 (after the review fixes: pointer table, duplicate class, sparse moves; #11 no longer exists in the code and #18 was re-pointed)
+
+18 moves count not enforced: KILLED | 1 failed | 111 passed (112)
+22 pointer-table check skipped: KILLED | 4 failed | 108 passed (112)
+23 pointer entry-count check dropped: first run SURVIVED (112 passed), a test was added (pointer table with an extra trailing entry), rerun: KILLED | 1 failed | 112 passed (113)
+24 duplicate-class check removed: KILLED | 2 failed | 110 passed (112)
+25 pointer file not required: KILLED | 1 failed | 111 passed (112)
+26 sparse moves via every(): KILLED | 1 failed | 111 passed (112)

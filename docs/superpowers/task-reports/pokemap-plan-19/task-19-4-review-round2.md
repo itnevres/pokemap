@@ -1,0 +1,9 @@
+- **MUST-FIX — `packages/core/src/trainers/addGbcTrainer.ts:129`: Missing pointer files bypass the pairing fix.** Omit `party_pointers.asm` and swap the fixture’s equally sized Falkner and Schoolboy groups. `FALKNER,FALKNER1` still succeeds, appending its constant to FALKNER and its party to Schoolboy. The test at `packages/core/test/trainers/addGbcTrainer.test.ts:492` explicitly preserves this bypass. Require pairing evidence or refuse ambiguous input; add the missing-file/swapped-groups regression.
+
+- **MUST-FIX — `packages/core/src/trainers/addGbcTrainer.ts:76`: Unrecognized pointer entries silently shift indices.** In the fixture, add `SchoolboyAlias:` immediately before `SchoolboyGroup:`, then replace the first two pointers with `dba SchoolboyAlias` and `dba FalknerGroup`. The parser drops the alias pointer and reports FalknerGroup at index zero. Consequently, `FALKNER,FALKNER1` succeeds although the actual first pointer selects Schoolboy. Unsupported entries must cause refusal rather than disappear. Add an alias or macro-entry regression; existing pointer tests cover only recognized entries.
+
+- **SHOULD-FIX — `packages/core/src/trainers/addGbcTrainer.ts:112`: Duplicate-class detection depends on which duplicate contains the source.** Rename SCHOOLBOY to FALKNER and request `FALKNER,CAL1`. Lookup searches only the first FALKNER block and returns `SOURCE_UNSUPPORTED` before reaching the duplicate check. The required result is `INCONSISTENT_CLASS`. Extend the duplicate regression to cover a source in the second block.
+
+The sparse-move, null/sparse-member, null-source, and refusal-order fixes have effective regression assertions by inspection. Both real pointer tables use recognized syntax. Tests and builds were not run, as instructed.
+
+VERDICT: CHANGES NEEDED

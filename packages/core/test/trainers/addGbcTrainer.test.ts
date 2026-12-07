@@ -503,6 +503,10 @@ describe("addGbcTrainer: refusals", () => {
       const ptr = ["TrainerGroups:", "\tdba SchoolboyAlias", "\tdba FalknerGroup", "\tdba YoungsterGroup", "\tdba MysticalmanGroup"];
       refuse(build({}, CONST_LINES, parties, ptr), REQUEST, "INCONSISTENT_CLASS", /party_pointers/);
     });
+    it("a pointer table with more entries than groups is refused even for a class whose own entry matches", () => {
+      const ptr = insertAfter(POINTER_LINES, at(POINTER_LINES, "\tdba MysticalmanGroup"), ["\tdba ExtraGroup"]);
+      refuse(build({}, CONST_LINES, PARTY_LINES, ptr), REQUEST, "INCONSISTENT_CLASS", /5 entries, 4 groups/);
+    });
     it("a duplicate class is refused whichever block holds the source", () => {
       const c = replaceLines(CONST_LINES, "\ttrainerclass SCHOOLBOY ; 3", 1, ["\ttrainerclass FALKNER ; 3"]);
       refuse(build({}, c), req({ from: "FALKNER,CAL1" }), "INCONSISTENT_CLASS", /more than once/);
