@@ -1,0 +1,45 @@
+# Task 19-2 mutation checks
+Each mutation applied alone to packages/core/src/trainers/addGbaTrainer.ts, run against addGbaTrainer.test.ts (48 cases), source restored after each. Plan requires M1-M4; M5-M10 are extra. All 10 killed.
+
+## M1 leave TRAINERS_COUNT unchanged  (value +1 -> unchanged)
+Tests 9 failed | 39 passed. Includes: each kind's "after texts read back" round trip, "NO_ITEM_CUSTOM_MOVES: one-line source row", "ITEM_DEFAULT_MOVES: one-line source row", "ITEM_CUSTOM_MOVES: ... | union".
+
+## M2 skip headroom comparison  (`count+1 > max` -> `false`)
+Tests 2 failed | 46 passed: "NO_TRAINER_SLOT when TRAINERS_COUNT equals MAX_TRAINERS_COUNT", "NO_TRAINER_SLOT when TRAINERS_COUNT is above MAX_TRAINERS_COUNT".
+
+## M3 reformat row to one line
+['Tests  4 failed | 44 passed (48)']
+× ITEM_CUSTOM_MOVES: source row with a | union music value is copied verbatim apart from name and party 1ms
+× ITEM_DEFAULT_MOVES: one-line source row, heldItem written for the member 1ms
+× NO_ITEM_CUSTOM_MOVES: one-line source row, four moves written as one braced list 2ms
+× NO_ITEM_DEFAULT_MOVES: two-line source row, party appended in canonical form 10ms
+(failing tests: 4)
+
+## M4 append define after TRAINERS_COUNT line
+['Tests  5 failed | 43 passed (48)']
+× ITEM_CUSTOM_MOVES: source row with a | union music value is copied verbatim apart from name and party 1ms
+× ITEM_DEFAULT_MOVES: one-line source row, heldItem written for the member 1ms
+× NO_ITEM_CUSTOM_MOVES: one-line source row, four moves written as one braced list 2ms
+× NO_ITEM_DEFAULT_MOVES: two-line source row, party appended in canonical form 10ms
+× keeps \r\n terminators in inserted text when opponents and parties use CRLF 1ms
+(failing tests: 5)
+
+## M6 ignore CRLF in opponents define
+['Tests  1 failed | 47 passed (48)']
+× keeps \r\n terminators in inserted text when opponents and parties use CRLF 5ms
+(failing tests: 1)
+
+## M5 keep source trainerName  (drop the .trainerName replacement)
+Tests 8 failed | 40 passed.
+
+## M7 drop trainers.h row NAME_TAKEN check
+Tests 1 failed | 47 passed.
+
+## M8 heldItem written for non-item kinds
+Tests 5 failed | 43 passed.
+
+## M9 define column ignores alignment (always one space)
+Tests 5 failed | 43 passed.
+
+## M10 party-name suffix collision loop removed
+Tests 1 failed | 47 passed.
