@@ -30,7 +30,7 @@ function rebuild(text: string, spans: Span[], ending: RegExp): string {
   let cursor = 0;
   for (const [i, s] of spans.entries()) {
     expect(s.start).toBeGreaterThanOrEqual(cursor);
-    if (i > 0) expect(s.start).toBeGreaterThan(spans[i - 1].start);
+    if (i > 0) expect(s.start).toBeGreaterThan(spans[i - 1]!.start);
     expect(s.end).toBeGreaterThan(s.start);
     expect(s.end).toBeLessThanOrEqual(text.length);
     expect(text.slice(s.start, s.end)).toMatch(ending);

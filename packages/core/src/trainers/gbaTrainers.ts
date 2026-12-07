@@ -97,8 +97,8 @@ function splitTop(m: string, start: number, end: number): Span[] {
   let depth = 0;
   let from = start;
   const push = (a: number, b: number): void => {
-    while (a < b && /\s/.test(m[a])) a++;
-    while (b > a && /\s/.test(m[b - 1])) b--;
+    while (a < b && /\s/.test(m[a]!)) a++;
+    while (b > a && /\s/.test(m[b - 1]!)) b--;
     parts.push({ start: a, end: b });
   };
   for (let i = start; i < end; i++) {
@@ -111,7 +111,7 @@ function splitTop(m: string, start: number, end: number): Span[] {
     }
   }
   push(from, end);
-  if (parts[parts.length - 1].start === parts[parts.length - 1].end) parts.pop();
+  if (parts[parts.length - 1]!.start === parts[parts.length - 1]!.end) parts.pop();
   return parts;
 }
 
@@ -123,7 +123,7 @@ function parseEntry(m: string, r: Span): Entry | null {
   if (!mt) return null;
   const valueStart = r.start + mt[0].length;
   if (valueStart >= r.end) return null;
-  return { name: mt[1], value: m.slice(valueStart, r.end), valueStart, valueEnd: r.end };
+  return { name: mt[1]!, value: m.slice(valueStart, r.end), valueStart, valueEnd: r.end };
 }
 
 // ---------------------------------------------------- include/constants/opponents.h
@@ -148,7 +148,7 @@ export function readGbaOpponents(text: string): GbaOpponents {
   const re = /^[ \t]*(#[ \t]*define[ \t]+(TRAINER_\w+|TRAINERS_COUNT|MAX_TRAINERS_COUNT)([ \t]+[^\n]*)?)$/gm;
   let mt: RegExpExecArray | null;
   while ((mt = re.exec(m)) !== null) {
-    const name = mt[2];
+    const name = mt[2]!;
     const lineStart = mt.index + mt[0].indexOf("#");
     let lineEnd = mt.index + mt[0].length;
     if (m[lineEnd - 1] === "\r") lineEnd--;
@@ -231,7 +231,8 @@ function parseRowBody(text: string, m: string, open: number, close: number): Row
     return { opaque: `fields are not the expected ${ROW_FIELD_ORDER.length} in fixed order (got: ${got.join(", ") || "none"})` };
   }
   const simple = (e: Entry): string | null => (/^\w+$/.test(e.value) ? e.value : null);
-  const [cls, music, pic, name, items, dbl, ai, party] = entries;
+  const cls = entries[0]!, music = entries[1]!, pic = entries[2]!, name = entries[3]!;
+  const items = entries[4]!, dbl = entries[5]!, ai = entries[6]!, party = entries[7]!;
   for (const e of [cls, pic, dbl]) {
     if (simple(e) === null) return { opaque: `.${e.name} value "${e.value}" is an expression` };
   }
@@ -240,7 +241,7 @@ function parseRowBody(text: string, m: string, open: number, close: number): Row
   const nameMatch = /^_\(\s*"([^"]*)"\s*\)$/.exec(name.value);
   if (!nameMatch) return { opaque: `.trainerName value "${name.value.slice(0, 40)}" is not _("...")` };
   const nameStart = name.valueStart + name.value.indexOf('"') + 1;
-  const nameEnd = nameStart + nameMatch[1].length;
+  const nameEnd = nameStart + nameMatch[1]!.length;
   const rawName = text.slice(nameStart, nameEnd);
   let decodedName = "";
   for (let i = 0; i < rawName.length; i++) {
@@ -257,7 +258,7 @@ function parseRowBody(text: string, m: string, open: number, close: number): Row
   if (!pm) return { opaque: `.party value "${party.value.slice(0, 40)}" is not MACRO(identifier)` };
   const macro = PARTY_MACROS.find((x) => x === pm[1]);
   if (!macro) return { opaque: `unknown party macro ${pm[1]}` };
-  const argStart = party.valueStart + party.value.indexOf(pm[2], pm[1].length);
+  const argStart = party.valueStart + party.value.indexOf(pm[2]!, pm[1]!.length);
   return {
     fields: {
       trainerClass: cls.value,
@@ -269,8 +270,8 @@ function parseRowBody(text: string, m: string, open: number, close: number): Row
       doubleBattle: dbl.value,
       aiFlags: ai.value,
       partyMacro: macro,
-      partyArg: pm[2],
-      partyArgSpan: { start: argStart, end: argStart + pm[2].length },
+      partyArg: pm[2]!,
+      partyArgSpan: { start: argStart, end: argStart + pm[2]!.length },
     },
   };
 }
@@ -296,9 +297,9 @@ export function readGbaTrainerRows(text: string): GbaTrainerRows {
     const des = /^\[\s*(TRAINER_\w+)\s*\]\s*=(\s*)/.exec(m.slice(i));
     if (!des) { i++; continue; }
     const start = i;
-    const constant = des[1];
+    const constant = des[1]!;
     const afterEq = i + des[0].length;
-    const braceOnNextLine = /[\n\r]/.test(des[2]);
+    const braceOnNextLine = /[\n\r]/.test(des[2]!);
     if (m[afterEq] !== "{") {
       // Not a brace row: consume to the next top-level comma.
       let j = afterEq;
@@ -313,7 +314,7 @@ export function readGbaTrainerRows(text: string): GbaTrainerRows {
         j++;
       }
       let end = j;
-      while (end > start && /\s/.test(text[end - 1])) end--;
+      while (end > start && /\s/.test(text[end - 1]!)) end--;
       rows.push({ constant, span: { start, end }, braceOnNextLine: false, fields: null, opaque: "designator is not followed by a brace initializer" });
       i = j;
       continue;
@@ -321,7 +322,7 @@ export function readGbaTrainerRows(text: string): GbaTrainerRows {
     const close = matchBrace(m, afterEq);
     if (close === -1) {
       let end = n;
-      while (end > start && /\s/.test(text[end - 1])) end--;
+      while (end > start && /\s/.test(text[end - 1]!)) end--;
       rows.push({ constant, span: { start, end }, braceOnNextLine, fields: null, opaque: "unbalanced braces: row never closes" });
       break;
     }
@@ -405,7 +406,7 @@ function parseMember(m: string, open: number, close: number, kind: GbaPartyKind)
   if (mv) {
     const mm = /^\{\s*(\w+(?:\s*,\s*\w+)*)\s*,?\s*\}$/.exec(mv.value);
     if (!mm) return { opaque: `.moves value "${mv.value.slice(0, 60)}" is not a list of identifiers` };
-    moves = mm[1].split(",").map((s) => s.trim());
+    moves = mm[1]!.split(",").map((s) => s.trim());
   }
   return {
     member: {
@@ -426,9 +427,9 @@ export function readGbaParties(text: string): { parties: GbaParty[] } {
   let mt: RegExpExecArray | null;
   while ((mt = re.exec(m)) !== null) {
     const start = mt.index;
-    const structName = mt[1];
-    const name = mt[2];
-    const kind = Object.prototype.hasOwnProperty.call(STRUCT_KINDS, structName) ? STRUCT_KINDS[structName] : null;
+    const structName = mt[1]!;
+    const name = mt[2]!;
+    const kind = Object.prototype.hasOwnProperty.call(STRUCT_KINDS, structName) ? STRUCT_KINDS[structName] ?? null : null;
     const open = mt.index + mt[0].length;
     if (m[open] !== "{") {
       let end = open;
@@ -444,13 +445,13 @@ export function readGbaParties(text: string): { parties: GbaParty[] } {
     const close = matchBrace(m, open);
     if (close === -1) {
       let end = m.length;
-      while (end > start && /\s/.test(text[end - 1])) end--;
+      while (end > start && /\s/.test(text[end - 1]!)) end--;
       parties.push({ name, structName, kind, members: [], opaque: "unbalanced braces: array never closes", span: { start, end } });
       break;
     }
     let end = close + 1;
     let k = end;
-    while (k < m.length && /\s/.test(m[k])) k++;
+    while (k < m.length && /\s/.test(m[k]!)) k++;
     const hasSemi = m[k] === ";";
     if (hasSemi) end = k + 1;
     re.lastIndex = end;
