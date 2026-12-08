@@ -53,10 +53,10 @@ GBA. `region_map_sections.json` is the file that broke the build on 2026-08-18: 
 - The sidebar CSS (280 px, fixed) is right; delete the resize claim from `DESIGN.md`.
 - The light theme is deleted: the block and the `DESIGN.md:33` claim.
 
-**Open, for the spec interview:**
+**Answered by the user, 2026-12-08** (the spec's "Questions for the user" holds all six):
 
-1. GBA: which of Hoenn, Johto and JK are live in the subject's game, and which file wins when the layout grid and the JSON entry disagree.
-2. GBC: landmark position and name as the counterpart of sections (trap 3).
+1. GBA: one page per included grid, files the game does not read listed muted; the grid footprint wins over the entry rectangle.
+2. GBC: landmark point and name, plus fly points, read-only (trap 3).
 
 ## Subtasks
 
