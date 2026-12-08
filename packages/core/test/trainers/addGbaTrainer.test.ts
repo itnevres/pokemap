@@ -594,8 +594,10 @@ describe("addGbaTrainer: refusals", () => {
   });
 
   it("SOURCE_UNSUPPORTED when the source row's party macro disagrees with its party array's struct", () => {
-    const mismatched = ghostTrainers("sParty_Sawyer1").replace("NO_ITEM_DEFAULT_MOVES(sParty_Sawyer1)", "ITEM_CUSTOM_MOVES(sParty_Sawyer1)");
-    expect(mismatched).toContain("ITEM_CUSTOM_MOVES(sParty_Sawyer1)");
+    const full = ghostTrainers("sParty_Sawyer1"), needle = "NO_ITEM_DEFAULT_MOVES(sParty_Sawyer1)";
+    const at = full.lastIndexOf(needle); // the ghost row is the last row
+    expect(at).toBeGreaterThan(0);
+    const mismatched = full.slice(0, at) + "ITEM_CUSTOM_MOVES(sParty_Sawyer1)" + full.slice(at + needle.length);
     const r = addGbaTrainer(
       files({ trainers: { path: TRAINERS_PATH, text: mismatched } }),
       req({ from: "TRAINER_GHOST_1" }),
