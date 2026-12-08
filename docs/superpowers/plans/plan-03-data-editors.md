@@ -56,12 +56,12 @@ The table is the breakdown the brainstorming interview starts from; a row may be
 | Id | What | Files | Tier | Verify (`npx vitest run --no-file-parallelism …`) | After |
 |---|---|---|---|---|---|
 | 2a | Header option lists from project constants, both families | new `packages/core/src/header/{gbaOptions,gbcOptions}.ts` and tests, reusing `addEvent/sources.ts` | Medium | `packages/core/test/header` | - |
-| 2b | GBA header edit: operation, route, undo snapshot | new `packages/core/src/edit/header.ts`; the GBA edit-route module Plan H Task I leaves; tests | High (session and save) | `packages/core/test/edit packages/server` | Plan H H3 |
-| 2c | GBC header: lossless `maps.asm` line patcher, save entry under the owner rule, project refresh | new `packages/core/src/gbc/write/mapsPatch.ts`; `packages/core/src/gbc/write/save.ts`, `packages/server/src/gbcEditRoutes.ts`; tests | High (subject writes) | `packages/core/test/gbc packages/server` | Plan 14C |
+| 2b | GBA header edit: operation, route, undo snapshot | new `packages/core/src/edit/header.ts`; `packages/core/src/load/maps.ts` (a `header` record of the ten scalars); the GBA edit-route module Plan H Task I leaves; tests | High (session and save) | `packages/core/test/edit packages/server` | Plan H H3 |
+| 2c | GBC header: lossless `maps.asm` line patcher, save entry under the owner rule, project refresh | new `packages/core/src/gbc/write/mapsPatch.ts`; `packages/core/src/gbc/write/{save,guards}.ts`, `packages/core/src/gbc/project.ts` (in-place header refresh), `packages/server/src/gbcEditRoutes.ts`; tests | High (subject writes) | `packages/core/test/gbc packages/server` | Plan 14C |
 | 2d | Header panel, shared, with family field specs | new `packages/ui/src/shared/HeaderPanel.tsx`, `gba/headerFields.ts`, `gbc/headerFields.ts`; `shell/adapter.ts` | Medium | `packages/ui/test/shared` | 2b, 2c |
-| 3a | GBA encounter edits as splices into `wild_encounters.json`, under the owner rule | new `packages/core/src/edit/encounters.ts`; `packages/core/src/write/save.ts`; tests | High (subject writes) | `packages/core/test/edit packages/core/test/write` | Plan H H2 |
-| 3b | GBC grass and water patchers, lossless | new `packages/core/src/gbc/write/wildPatch.ts`; `packages/core/src/gbc/write/save.ts`; tests | High (subject writes) | `packages/core/test/gbc` | Plan H H2 |
-| 3c | Routes, ownership and cache invalidation, both hubs | the two edit-route modules, `packages/server/src/blockEditOwnership.ts` or a sibling; tests | High (save ownership) | `packages/server` | 3a, 3b |
+| 3a | GBA encounter edits as splices into `wild_encounters.json`, under the owner rule | new `packages/core/src/edit/encounters.ts`; `packages/core/src/write/{save,jsonEdit}.ts` (an `insertObjectKey` primitive for adding a method); tests | High (subject writes) | `packages/core/test/edit packages/core/test/write` | Plan H H2 |
+| 3b | GBC grass and water patchers, lossless | new `packages/core/src/gbc/write/wildPatch.ts`; `packages/core/src/gbc/write/{save,guards}.ts`; tests | High (subject writes) | `packages/core/test/gbc` | Plan H H2 |
+| 3c | Routes, ownership and cache invalidation, both hubs | the two edit-route modules, `packages/server/src/blockEditOwnership.ts` or a sibling (one owner check for every shared file), `packages/core/src/project.ts` and `packages/core/src/gbc/project.ts` (cache forget methods); tests | High (save ownership) | `packages/server` | 3a, 3b |
 | 3d | Linked signs and the Indicator read the staged table | `packages/server/src/signRefresh.ts`; tests | High (save ownership) | `packages/server` | 3c |
 | 3e | Encounter editor, shared: variants, rods, live percentages from `speciesChances` and the GBC atlas | new `packages/ui/src/shared/EncounterEditor.tsx` with family specs; `shell/adapter.ts` | Medium | `packages/ui/test/shared` | 3c |
 | 6a | Indexed PNG writer at the source depth (4-bit tile sheets, and the 8-bit town-map art for Plan 15b) and JASC `.pal` writer; rule per trap 11 | new `packages/core/src/write/{indexedPng,pal}.ts` and tests | High (subject writes) | `packages/core/test/write` | - |
@@ -100,9 +100,9 @@ New files only; the files each row modifies are in its row.
 
 ### Task 2 requirements: map header editing
 
-- Every scalar field in `map.json`: `music`, `weather`, `map_type`, `region_map_section`, `requires_flash`, `allow_cycling`, `allow_escaping`, `allow_running`, `show_map_name`, `battle_scene`. GBC: the header fields of the map's `maps.asm` line (trap 4).
+- Every scalar field in `map.json`: `music`, `weather`, `map_type`, `region_map_section`, `requires_flash`, `allow_cycling`, `allow_escaping`, `allow_running`, `show_map_name`, `battle_scene`. GBC: the header fields of the map's `maps.asm` line except the tileset, which the layout editor owns (row 8f; trap 4).
 - Constant-valued fields become dropdowns populated by parsing the real constant headers (`include/constants/map_types.h`, `songs.h`, `weather.h`), so the list matches the project rather than a bundled guess. A hack that adds a new weather gets it in the dropdown for free.
-- Engine-specific fields appear only where the profile supports them, and are **never added to a map that lacked them** — the `jsonEdit` refusal already enforces this, and there is a test that tries.
+- Engine-specific fields appear only where the profile supports them, and are **never added to a map that lacked them** — the `jsonEdit` refusal already enforces this, and there is a test that tries. `floor_number`, absent from the subject's maps, is therefore never offered.
 
 ### Task 3 requirements: wild encounter editing
 
