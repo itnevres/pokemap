@@ -26,3 +26,11 @@ Reviewers: two separate Codex `gpt-6-astra` passes (spec and quality; `task-19-9
 Re-review S3 problems, all REPORT: (1) GBC `taken()` word-tests staged `db "NAME@"` text, so a second staged trainer whose constant equals a first staged trainer's display name is refused `NAME_TAKEN` (conservative false refusal, nothing written). (2) the F09 leading-digit and UI whitelist points above. (3) the server does not read `newTrainerBlocked`: with unreadable lists a create fails `BAD_PARTY` ("unknown species X") instead of naming the file; still refused, nothing written.
 
 Rematch sets (R2) and git use (D33): none found. N9 and R2 MET.
+
+## Gate
+
+Gate at 46d07d47: 6633 pass / 2 fail / 331 files (5 skipped); typecheck pass (the UI tsc run through this worktree's node_modules junction resolved main's older core types and showed `newTrainerBlocked` errors; clean when the UI is compiled against this worktree's core, and CI resolves the real tree); UI build pass; subjects unchanged.
+
+- Failures: `core/test/config/engine.test.ts` "parses the subject repo's real porymap.project.cfg" (known env failure) and `server/test/hub.test.ts` "an unreadable --port value is refused by serve.ts": a worktree setup fault (my root `node_modules` junction had a broken target, so `node_modules/tsx/dist/cli.mjs` was missing); passes (44/44) after recreating the junction. Not a code failure.
+- The 19-8 live and build checks were not redone: the fixes change refusals, name collisions and previously uncopyable sources, not the bytes written for the 49 accepted flows.
+- CI `EXPECTED_SKIPPED` stays 672: no new test skips without a private subject.
