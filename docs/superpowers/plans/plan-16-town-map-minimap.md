@@ -4,7 +4,7 @@ A minimap in the lower-right of the world view, drawn from the town map art, hig
 
 ## Status
 
-Open. Spec written: [2026-12-09-pokemap-plan-16-town-map-minimap-design.md](../specs/2026-12-09-pokemap-plan-16-town-map-minimap-design.md) (measurements, rulings M1-M15, verification, six questions with recommended defaults awaiting user confirmation). Not started.
+Open. Spec written: [2026-12-09-pokemap-plan-16-town-map-minimap-design.md](../specs/2026-12-09-pokemap-plan-16-town-map-minimap-design.md) (measurements, rulings M1-M15, verification, six questions, all settled by accepting the recommended defaults). Not started.
 
 ## Depends on
 
@@ -25,7 +25,7 @@ Open. Spec written: [2026-12-09-pokemap-plan-16-town-map-minimap-design.md](../s
 
 ## Questions
 
-Open, with recommended defaults, in the spec's "Questions for the user": a map with no section or landmark; a view spanning pages or regions; whether a click moves the view; where it shows (Dungeon, in-context); its size and a toggle; what the highlight covers.
+Settled in the spec's "Questions for the user" (defaults accepted): a map with no section or landmark; a view spanning pages or regions; whether a click moves the view; where it shows (Dungeon, in-context); its size and a toggle; what the highlight covers.
 
 ## Subtasks
 
