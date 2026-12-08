@@ -24,7 +24,7 @@ function options(family: "gba" | "gbc"): EventOptions { return {
   flags: family === "gba" ? ["FLAG_FOUND"] : ["EVENT_FOUND"], vars: family === "gba" ? ["VAR_TEMP"] : [], items: family === "gba" ? ["ITEM_POTION"] : ["POTION"],
   trainers: [{ id: family === "gba" ? "TRAINER_RICK" : "YOUNGSTER,JOEY1", label: "Joey" }],
   bgTypes: family === "gba" ? ["sign", "hidden_item", "secret_base"] : ["BGEVENT_READ", "BGEVENT_ITEM", "BGEVENT_IFSET", "BGEVENT_IFNOTSET"],
-  facings: ["BG_EVENT_PLAYER_FACING_ANY"], secretBases: ["SECRET_BASE_RED_CAVE1"], palettes: ["0"], maps: ["B"], objectCap: family === "gba" ? 64 : 15, freeFlagSlots: 48, freeVarSlots: 9,
+  facings: ["BG_EVENT_PLAYER_FACING_ANY"], secretBases: ["SECRET_BASE_RED_CAVE1"], palettes: ["0"], maps: ["B"], objectCap: family === "gba" ? 64 : 15, freeFlagSlots: 48, freeVarSlots: 9, species: [], moves: [],
 }; }
 const blocks = Array.from({ length: 12 }, () => ({ metatileId: 0, collision: 0, elevation: 3, behavior: 0 }));
 const gbaData: MapLayoutData = {

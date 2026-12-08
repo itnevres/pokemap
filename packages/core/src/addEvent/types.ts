@@ -1,6 +1,14 @@
 export type EventKind = "object" | "warp" | "coord" | "bg";
 export type ObjectType = "npc" | "itemball" | "trainer";
-export type TrainerRef = { id: string; label: string };
+/** `copyable` is set by the option loaders (N4): `true`, or why this trainer cannot be a copy source. */
+export type TrainerRef = { id: string; label: string; copyable?: true | { reason: string } };
+/** A copy source's party, in the member shape `addGbaTrainer` / `addGbcTrainer` take (Plan 19-5). */
+export type TrainerParty =
+  | { family: "gba"; id: string; kind: string; members: { species: string; lvl: number; iv: number; heldItem?: string; moves?: string[] }[] }
+  | { family: "gbc"; id: string; kind: string; members: { level: number; species: string; item?: string; moves?: string[] }[] };
+export type TrainerSource = TrainerParty | { reason: string };
+/** Copy sources by trainer id. `layout` is set when the project's files cannot be read as a whole (every trainer is then unsupported). */
+export class TrainerSources extends Map<string, TrainerSource> { layout?: string }
 export type GbaBehaviors = Record<string, number>;
 export interface EventOptions {
   family: "gba" | "gbc";
@@ -8,6 +16,8 @@ export interface EventOptions {
   items: string[]; trainers: TrainerRef[]; bgTypes: string[]; facings: string[];
   secretBases: string[]; palettes: string[]; maps: string[];
   objectCap: number; freeFlagSlots: number; freeVarSlots: number;
+  /** Party member pickers (N10): `SPECIES_*` / `MOVE_*` on GBA, the bare constants on GBC. */
+  species: string[]; moves: string[];
 }
 export interface MapEventOptions {
   entryPoints: string[]; localScripts: string[]; localTexts: string[]; scenes: string[];

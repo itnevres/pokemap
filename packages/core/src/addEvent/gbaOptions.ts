@@ -2,8 +2,9 @@ import { existsSync } from "node:fs";
 import { join, normalize } from "node:path";
 import { parseMapGroups } from "../load/maps.js";
 import { projectPaths } from "../config/paths.js";
-import { cDefines, optionName, read, textFiles } from "./sources.js";
-import type { EventOptions, GbaBehaviors } from "./types.js";
+import { cDefines, copyableOf, guardedSources, optionName, read, textFiles } from "./sources.js";
+import { readGbaParties, readGbaTrainerRows, type GbaParty } from "../trainers/gbaTrainers.js";
+import { TrainerSources, type EventOptions, type GbaBehaviors, type TrainerParty } from "./types.js";
 
 /** Integer `+ - * %` with parentheses and unary signs; undefined for anything else. */
 function arithmetic(expr: string): number | undefined {
@@ -97,11 +98,82 @@ export function freeGbaSlots(root: string, kind: "FLAG" | "VAR"): string[] {
   return unusedSlots(root)[kind];
 }
 
+/** Party member pickers (N10), from the project's own headers. Throws naming the file when one is missing.
+ * Species stop at NUM_SPECIES and moves at MOVES_COUNT: what follows (the graphics-only Unown block, the shiny tag,
+ * spelling aliases, MOVE_UNAVAILABLE) is not a species or a move a party can hold. */
+export function gbaPartyLists(root: string): { species: string[]; moves: string[] } {
+  const names = (file: string, prefix: string, skip: readonly string[], marker: string) => {
+    const path = join(root, "include/constants", file);
+    if (!existsSync(path)) throw new Error(`${root}: include/constants/${file}: missing (party editor lists)`);
+    let text = read(path);
+    const end = text.search(new RegExp(String.raw`^\s*#define[ \t]+${marker}\b`, "m"));
+    if (end < 0) throw new Error(`${root}: include/constants/${file}: missing ${marker}`);
+    text = text.slice(0, end);
+    return [...new Set(cDefines(text).map(d => d.name).filter(n => n.startsWith(prefix) && optionName(n) && !skip.includes(n)))];
+  };
+  return {
+    species: names("species.h", "SPECIES_", ["SPECIES_NONE", "SPECIES_EGG"], "NUM_SPECIES")
+      .filter(n => !n.startsWith("SPECIES_OLD_UNOWN_")),
+    moves: names("moves.h", "MOVE_", [], "MOVES_COUNT"),
+  };
+}
+
+const GBA_TOKEN = /^[A-Z][A-Z0-9_]*$/;
+/** Why an unedited copy of this party would be refused by `addGbaTrainer`, or undefined (mirrors its member checks). */
+function gbaPartyProblem(kind: string, members: Extract<TrainerParty, { family: "gba" }>["members"]): string | undefined {
+  if (members.length < 1 || members.length > 6) return `Party has ${members.length} members, expected 1 to 6`;
+  const hasItem = kind === "ITEM_DEFAULT_MOVES" || kind === "ITEM_CUSTOM_MOVES";
+  const hasMoves = kind === "NO_ITEM_CUSTOM_MOVES" || kind === "ITEM_CUSTOM_MOVES";
+  for (const [i, m] of members.entries()) {
+    const where = `Member ${i + 1}`;
+    if (!Number.isInteger(m.lvl) || m.lvl < 1 || m.lvl > 100) return `${where}: level ${m.lvl} is outside 1 to 100`;
+    if (!Number.isInteger(m.iv) || m.iv < 0 || m.iv > 255) return `${where}: IV ${m.iv} is outside 0 to 255`;
+    if (!GBA_TOKEN.test(m.species)) return `${where}: species ${m.species} is not a constant name`;
+    if (hasItem ? m.heldItem === undefined || !GBA_TOKEN.test(m.heldItem) : m.heldItem !== undefined) return `${where}: held item does not match the ${kind} party kind`;
+    if (hasMoves ? m.moves === undefined || m.moves.length !== 4 || !m.moves.every(x => GBA_TOKEN.test(x)) : m.moves !== undefined) {
+      return `${where}: moves do not match the ${kind} party kind`;
+    }
+  }
+  return undefined;
+}
+
+/** What each trainer's party is, or why it cannot be a copy source (N4), read from the three trainer files.
+ * Unreadable layouts set `layout` and leave the map empty; callers that must not fail wrap this in `guardedSources`.
+ * Reads the disk on every call. Global preconditions of adding (TRAINERS_COUNT headroom, the array's closing) are
+ * add-time refusals, not part of a source's `copyable`. */
+export function gbaTrainerSources(root: string): TrainerSources {
+  const out = new TrainerSources();
+  const paths = { trainers: join(root, "src/data/trainers.h"), parties: join(root, "src/data/trainer_parties.h") };
+  if (existsSync(join(root, "src/data/trainers.party"))) { out.layout = "src/data/trainers.party layouts are unsupported"; return out; }
+  for (const [label, path] of [["src/data/trainers.h", paths.trainers], ["src/data/trainer_parties.h", paths.parties]] as const) {
+    if (!existsSync(path)) { out.layout = `Missing ${label}: this project does not keep trainers in the supported layout`; return out; }
+  }
+  const parties = new Map<string, GbaParty>();
+  for (const p of readGbaParties(read(paths.parties)).parties) if (!parties.has(p.name)) parties.set(p.name, p);
+  const trainerText = read(paths.trainers);
+  for (const row of readGbaTrainerRows(trainerText).rows) {
+    if (out.has(row.constant)) continue;
+    if (row.fields === null) { out.set(row.constant, { reason: row.opaque ?? "Unrecognised trainer row" }); continue; }
+    const lineStart = trainerText.lastIndexOf("\n", row.span.start - 1) + 1;
+    if (!/^[ \t]*$/.test(trainerText.slice(lineStart, row.span.start))) { out.set(row.constant, { reason: "Another declaration shares the row's line" }); continue; }
+    const party = parties.get(row.fields.partyArg);
+    if (!party) { out.set(row.constant, { reason: `Party array ${row.fields.partyArg} was not found in trainer_parties.h` }); continue; }
+    if (party.opaque !== null || party.kind === null) { out.set(row.constant, { reason: `Party ${party.name} is not readable: ${party.opaque ?? "unknown struct"}` }); continue; }
+    const members = party.members.map(m => ({
+      species: m.species, lvl: m.lvl, iv: m.iv, ...(m.heldItem !== null ? { heldItem: m.heldItem } : {}), ...(m.moves !== null ? { moves: m.moves } : {}),
+    }));
+    const problem = gbaPartyProblem(party.kind, members);
+    out.set(row.constant, problem ? { reason: problem } : { family: "gba", id: row.constant, kind: party.kind, members });
+  }
+  return out;
+}
+
 export function loadGbaEventOptions(root: string): EventOptions {
   const defs = textFiles(join(root, "include/constants"), [".h"]).flatMap(p => cDefines(read(p)));
   const names = (prefix: string) => [...new Set(defs.map(d => d.name).filter(n => n.startsWith(prefix) && optionName(n)))];
   const maps = parseMapGroups(read(projectPaths(root).mapGroupsJson)).allMapNames();
   const slots = unusedSlots(root);
+  const sources = guardedSources(() => gbaTrainerSources(root));
   const cap = defs.find(d => d.name === "OBJECT_EVENT_TEMPLATES_COUNT");
   if (!cap || !/^\d+$/.test(cap.value)) throw new Error(`${root}: include/constants/global.h: missing numeric OBJECT_EVENT_TEMPLATES_COUNT`);
   // Reuse the configured event-object header path rather than a second path convention.
@@ -127,10 +199,10 @@ export function loadGbaEventOptions(root: string): EventOptions {
   return {
     family: "gba", sprites, movements: names("MOVEMENT_TYPE_"), flags: names("FLAG_").filter(n => !n.includes("_UNUSED_")), vars: names("VAR_").filter(n => !n.includes("_UNUSED_")),
     items, trainers: cDefines(read(join(root, "include/constants/opponents.h")))
-      .map(d => d.name).filter(n => n.startsWith("TRAINER_") && optionName(n)).map(id => ({ id, label: id })),
+      .map(d => d.name).filter(n => n.startsWith("TRAINER_") && optionName(n)).map(id => ({ id, label: id, copyable: copyableOf(sources, id) })),
     bgTypes: ["sign", "hidden_item", "secret_base"], facings: names("BG_EVENT_PLAYER_FACING_"),
     secretBases: baseDefs.filter(d => baseIds.has(d.name)).map(d => d.name), palettes: [], maps, objectCap: Number(cap.value),
-    freeFlagSlots: slots.FLAG.length, freeVarSlots: slots.VAR.length,
+    freeFlagSlots: slots.FLAG.length, freeVarSlots: slots.VAR.length, ...gbaPartyLists(root),
   };
 }
 
