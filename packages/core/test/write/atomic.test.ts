@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, renameSync, unlinkSync, existsSync, readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, rmdirSync, writeFileSync, renameSync, unlinkSync, existsSync, readFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { writeFilesAtomically, type AtomicEntry, type AtomicIo } from "../../src/write/atomic.js";
+import { writeFilesAtomically, planFingerprint, type AtomicEntry, type AtomicIo } from "../../src/write/atomic.js";
 
 describe("writeFilesAtomically", () => {
   let dir: string;
@@ -302,6 +303,166 @@ describe("writeFilesAtomically", () => {
       const other = dir[0]!.toUpperCase() === "Z" ? "Y" : "Z";
       refuses(`${other}:\\stray.bin`);
       refuses("\\\\host\\share\\stray.bin");
+    });
+  });
+
+  describe("writeFilesAtomically folder creation", () => {
+    // Recursively lists stage files so leftovers inside created folders are caught too.
+    const tempsUnder = (root: string): string[] => {
+      const found: string[] = [];
+      const walk = (path: string) => {
+        for (const item of readdirSync(path, { withFileTypes: true })) {
+          const full = join(path, item.name);
+          if (item.name.includes(".pokemap-tmp-")) found.push(full);
+          if (item.isDirectory()) walk(full);
+        }
+      };
+      walk(root);
+      return found;
+    };
+    // Real fs for every method; the optional folder members are supplied explicitly.
+    const withFolders = (overrides: Partial<AtomicIo>): AtomicIo => ({ ...realIo, mkdirSync, rmdirSync, ...overrides });
+
+    it("creates a new file two levels down together with its folders", () => {
+      const file: AtomicEntry = { path: join(dir, "a", "b", "new.txt"), before: null, after: Buffer.from("deep") };
+      writeFilesAtomically([file], dir);
+      expect(readFileSync(file.path)).toEqual(file.after);
+      expect(readdirSync(join(dir, "a", "b"))).toEqual(["new.txt"]);
+      expect(tempsUnder(dir)).toEqual([]);
+    });
+
+    it("removes every folder it created when a later rename fails", () => {
+      let renames = 0;
+      const io = withFolders({
+        renameSync(from, to) {
+          if (++renames === 2) throw new Error("injected rename failure");
+          renameSync(from, to);
+        },
+      });
+      const files: AtomicEntry[] = [
+        { path: join(dir, "a", "b", "one"), before: null, after: Buffer.from("one") },
+        { path: join(dir, "a", "c", "two"), before: null, after: Buffer.from("two") },
+      ];
+      const error = message(() => writeFilesAtomically(files, dir, io));
+      expect(error).toContain("injected rename failure");
+      expect(existsSync(files[0].path)).toBe(false);
+      expect(existsSync(files[1].path)).toBe(false);
+      expect(existsSync(join(dir, "a"))).toBe(false);
+      expect(tempsUnder(dir)).toEqual([]);
+    });
+
+    it("keeps a pre-existing folder and its files when rollback runs", () => {
+      mkdirSync(join(dir, "a"));
+      writeFileSync(join(dir, "a", "keep.txt"), Buffer.from("keep"));
+      const file: AtomicEntry = { path: join(dir, "a", "b", "new.txt"), before: null, after: Buffer.from("new") };
+      const io = withFolders({ renameSync() { throw new Error("injected rename failure"); } });
+      const error = message(() => writeFilesAtomically([file], dir, io));
+      expect(error).toContain("injected rename failure");
+      expect(existsSync(join(dir, "a"))).toBe(true);
+      expect(readFileSync(join(dir, "a", "keep.txt"))).toEqual(Buffer.from("keep"));
+      expect(existsSync(join(dir, "a", "b"))).toBe(false);
+      expect(tempsUnder(dir)).toEqual([]);
+    });
+
+    it("keeps a created folder that gained a foreign file, names it in the error, and rolls back the rest", () => {
+      const kept = join(dir, "a", "b");
+      const foreign = join(kept, "foreign.txt");
+      let renames = 0;
+      const io = withFolders({
+        renameSync(from, to) {
+          if (++renames === 2) {
+            writeFileSync(foreign, Buffer.from("foreign"));
+            throw new Error("injected rename failure");
+          }
+          renameSync(from, to);
+        },
+      });
+      const files: AtomicEntry[] = [
+        { path: join(dir, "a", "b", "one"), before: null, after: Buffer.from("one") },
+        { path: join(dir, "c", "two"), before: null, after: Buffer.from("two") },
+      ];
+      const error = message(() => writeFilesAtomically(files, dir, io));
+      expect(error).toContain("injected rename failure");
+      expect(error).toContain(kept);
+      expect(error).toContain(`folder not removed: ${kept}`);
+      expect(readFileSync(foreign)).toEqual(Buffer.from("foreign"));
+      expect(existsSync(files[0].path)).toBe(false);
+      expect(existsSync(join(dir, "c"))).toBe(false);
+      expect(tempsUnder(dir)).toEqual([]);
+    });
+
+    it("rolls back folders already created when a later mkdir fails", () => {
+      let mkdirs = 0;
+      const io = withFolders({
+        mkdirSync(path) {
+          if (++mkdirs === 2) throw new Error("injected mkdir failure");
+          mkdirSync(path);
+        },
+      });
+      const file: AtomicEntry = { path: join(dir, "a", "b", "new.txt"), before: null, after: Buffer.from("x") };
+      const error = message(() => writeFilesAtomically([file], dir, io));
+      expect(error).toContain("injected mkdir failure");
+      expect(existsSync(join(dir, "a"))).toBe(false);
+      expect(existsSync(file.path)).toBe(false);
+      expect(tempsUnder(dir)).toEqual([]);
+    });
+
+    it("creates no folder and does no IO when any entry is outside the root", () => {
+      const calls: string[] = [];
+      const io = withFolders({
+        existsSync(path) { calls.push(`existsSync ${path}`); return existsSync(path); },
+        writeFileSync(path, data, options) { calls.push(`writeFileSync ${path}`); writeFileSync(path, data, options); },
+        mkdirSync(path) { calls.push(`mkdirSync ${path}`); mkdirSync(path); },
+      });
+      const files: AtomicEntry[] = [
+        { path: join(dir, "x", "y", "f"), before: null, after: Buffer.from("in") },
+        { path: join(dir, "..", "pokemap-outside-xyz", "g"), before: null, after: Buffer.from("out") },
+      ];
+      const error = message(() => writeFilesAtomically(files, dir, io));
+      expect(error).toContain("outside the project");
+      expect(calls).toEqual([]);
+      expect(existsSync(join(dir, "x"))).toBe(false);
+    });
+
+    it("keeps planFingerprint as length-framed, ordered path and before/after bytes", () => {
+      const plan: AtomicEntry[] = [
+        { path: join(dir, "f1"), before: null, after: Buffer.from("created") },
+        { path: join(dir, "a", "f2"), before: Buffer.from("old"), after: Buffer.from("new bytes") },
+      ];
+      const u64 = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(n)); return b; };
+      const hash = createHash("sha256");
+      const framed = (bytes: Buffer) => { hash.update(u64(bytes.length)); hash.update(bytes); };
+      for (const entry of plan) {
+        framed(Buffer.from(entry.path, "utf8"));
+        if (entry.before === null) hash.update(Buffer.from([0]));
+        else { hash.update(Buffer.from([1])); framed(entry.before); }
+        framed(entry.after);
+      }
+      expect(planFingerprint(plan)).toBe(hash.digest("hex"));
+    });
+
+    it("does not re-create existing parent folders and still writes into them", () => {
+      mkdirSync(join(dir, "sub"));
+      let mkdirs = 0;
+      const io = withFolders({
+        mkdirSync(path) { mkdirs++; mkdirSync(path); },
+      });
+      const files: AtomicEntry[] = [
+        { path: join(dir, "top.txt"), before: null, after: Buffer.from("top") },
+        { path: join(dir, "sub", "in.txt"), before: null, after: Buffer.from("inside") },
+      ];
+      writeFilesAtomically(files, dir, io);
+      expect(mkdirs).toBe(0);
+      for (const file of files) expect(readFileSync(file.path)).toEqual(file.after);
+      expect(tempsUnder(dir)).toEqual([]);
+    });
+
+    it("throws when a path component is a file, and leaves that file's bytes alone", () => {
+      writeFileSync(join(dir, "a"), Buffer.from("original-a"));
+      const file: AtomicEntry = { path: join(dir, "a", "b", "new.txt"), before: null, after: Buffer.from("x") };
+      expect(() => writeFilesAtomically([file], dir)).toThrow();
+      expect(readFileSync(join(dir, "a"))).toEqual(Buffer.from("original-a"));
+      expect(tempsUnder(dir)).toEqual([]);
     });
   });
 });
