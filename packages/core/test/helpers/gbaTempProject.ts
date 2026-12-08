@@ -9,10 +9,11 @@ const FILES = [
   "include/constants/flags.h", "include/constants/vars.h", "include/constants/opponents.h", "charmap.txt",
 ];
 
-export function copyGbaAddEventProject(): string {
+/** `extra`: further project-relative files or folders to copy (the new-trainer tests add the two src/data trainer files). */
+export function copyGbaAddEventProject(extra: string[] = []): string {
   const dir = mkdtempSync(join(tmpdir(), "pokemap-gba-add-"));
   try {
-    for (const rel of FILES) {
+    for (const rel of [...FILES, ...extra]) {
       mkdirSync(dirname(join(dir, rel)), { recursive: true });
       cpSync(join(SUBJECT_ROOT, rel), join(dir, rel), { recursive: true });
     }

@@ -649,3 +649,324 @@ PreviewMultiText:
     expect(store.open(map).session.map.objectEvents.at(-1)).toMatchObject({ script: "Route101_EventScript_B4Owned" });
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Plan 19-6: new trainers through Add Event (preview, one atomic commit, ownership, undo/discard, options overlay).
+// Own scaffolding: the shared project above does not copy src/data/trainers.h and trainer_parties.h.
+// ---------------------------------------------------------------------------------------------------------------------
+import { renameSync } from "node:fs";
+import * as trainerSaves from "@pokemap/core/write/save";
+import { addGbaTrainer, type AddGbaTrainerRequest } from "@pokemap/core/trainers/addGbaTrainer";
+import { GBA_EXTRA_COPY, GBA_TRAINER_RELS, gbaAbs, gbaFiles, gbaRequest } from "@pokemap/core/test/helpers/trainerFixtures.js";
+
+describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA new-trainer add-event routes over a temporary project", () => {
+  let root: string, server: Server, base: string;
+  let sharedRoot: string, sharedServer: Server, sharedBase: string;
+  let sharedStore: typeof store;
+  let store: ReturnType<typeof sessions.createEditSessionStore>;
+  let request: AddGbaTrainerRequest;
+  const factory = sessions.createEditSessionStore;
+  const map = "Route101", other = "LittlerootTown";
+  /** Titles whose test writes to disk: they get their own copy and server. */
+  const diskTitles = new Set<string>();
+  const diskIt = (title: string, fn: () => Promise<void>) => { diskTitles.add(title); it(title, fn, 60_000); };
+  const abs = (rel: string) => gbaAbs(root, rel);
+  const mapFile = () => `${root}/data/maps/Route101/map.json`;
+  const source = () => `${root}/data/maps/Route101/scripts.inc`;
+  const allFiles = () => [mapFile(), source(), ...GBA_TRAINER_RELS.map(abs)];
+  const bytes = () => allFiles().map(p => readFileSync(p, "utf8"));
+  const state = () => structuredClone(sessions.snapshotOf(store.open(map).session));
+  const req = async (path: string, body?: unknown) => {
+    const r = await fetch(base + path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json() as any };
+  };
+  const edit = (route: string, body?: unknown, name = map) => req(`/api/edit/${name}/${route}`, body);
+  const second = (): AddGbaTrainerRequest => ({ ...request, constant: "TRAINER_POKEMAP_TEST_TWO", name: "NEWBIE2" });
+  const form = (newTrainer: unknown = request, over: Record<string, unknown> = {}) => ({ kind: "object", objectType: "trainer", x: 1, y: 1,
+    fields: { sprite: "OBJ_EVENT_GFX_YOUNGSTER", trainer: "TRAINER_RICK" },
+    texts: { seen: { mode: "new", text: "Seen!" }, beaten: { mode: "new", text: "Beaten!" }, after: { mode: "new", text: "After!" } },
+    ...(newTrainer === undefined ? {} : { newTrainer }), ...over });
+  const create = async (body: unknown = form(), name = map) => {
+    const r = await edit("event/create", body, name); expect(r.status, JSON.stringify(r.body)).toBe(200); return r;
+  };
+  /** The patcher on the pristine disk text: the oracle for what each trainer file must become. */
+  const oracle = (r: AddGbaTrainerRequest = request) => {
+    const result = addGbaTrainer(gbaFiles(root), r);
+    if (!result.ok) throw new Error(`oracle refused: ${result.code}`);
+    return result;
+  };
+  const planPaths = async () => ((await edit("plan")).body.changes as { path: string }[]).map(c => c.path.replace(/\\/g, "/")).sort();
+  const isSubsequence = (small: string[], big: string[]) => { let i = 0; for (const line of big) if (i < small.length && small[i] === line) i++; return i === small.length; };
+  const start = async () => {
+    server = createServer(createProjectHandler(root, {}).handle);
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  };
+  /** Real fs under writeFilesAtomically, logging each call and optionally failing the Nth rename, routed through commitSave's io hook. */
+  const commitIo = (failOnRename?: number) => {
+    const log: string[] = []; let renames = 0;
+    const io = {
+      existsSync, readFileSync: (p: string) => readFileSync(p),
+      writeFileSync: (p: string, data: Buffer, options?: { flag?: string }) => { log.push(options?.flag === "wx" ? "temp" : "restore"); writeFileSync(p, data, options); },
+      renameSync: (a: string, b: string) => { renames++; log.push("rename"); if (renames === failOnRename) throw new Error(`injected rename failure ${renames}`); renameSync(a, b); },
+      unlinkSync: (p: string) => { log.push("unlink"); rmSync(p); },
+    };
+    const real = trainerSaves.commitSave;
+    const spy = vi.spyOn(trainerSaves, "commitSave").mockImplementation((p, plan, prepared, _io, opts) => real(p, plan, prepared, io, opts));
+    return { spy, log, renames: () => renames };
+  };
+  beforeAll(async () => {
+    sharedRoot = copyGbaAddEventProject(GBA_EXTRA_COPY).replace(/\\/g, "/"); root = sharedRoot;
+    const copy = (part: string) => {
+      mkdirSync(dirname(`${root}/${part}`), { recursive: true });
+      cpSync(`${SUBJECT_ROOT}/${part}`, `${root}/${part}`, { recursive: true });
+    };
+    for (const part of ["data/layouts/layouts.json", "data/maps/map_groups.json", "data/maps/LittlerootTown",
+      "include/fieldmap.h", "include/constants", "src/data/tilesets/headers.h", "src/data/tilesets/metatiles.h",
+      "src/data/tilesets/graphics.h", "src/graphics.c"]) copy(part);
+    if (existsSync(`${SUBJECT_ROOT}/porymap.project.cfg`)) copy("porymap.project.cfg");
+    const project = openProject(root);
+    const tilesets = parseTilesetPaths(readFileSync(project.paths.tilesetHeadersH, "utf8"),
+      readFileSync(project.paths.tilesetMetatilesH, "utf8"),
+      [readFileSync(project.paths.tilesetGraphicsH, "utf8"), readFileSync(project.paths.tilesetGraphicsC, "utf8")]);
+    const copied = new Set<string>();
+    for (const name of [map, other]) {
+      const layout = project.layoutForMap(name);
+      for (const part of [layout.blockdataFilepath, layout.borderFilepath]) if (!copied.has(part)) { copy(part); copied.add(part); }
+      for (const symbol of [layout.primaryTileset, layout.secondaryTileset]) {
+        const ts = tilesets.get(symbol)!;
+        for (const part of [ts.metatilesBin, ts.attributesBin, ts.tilesPng, ...ts.palettes.map(p => p.replace(/\.gbapal$/, ".pal"))]) {
+          if (!copied.has(part)) { copy(part); copied.add(part); }
+        }
+      }
+    }
+    request = gbaRequest(gbaFiles(root));
+    vi.spyOn(sessions, "createEditSessionStore").mockImplementation(proj => { store = factory(proj); return store; });
+    await start();
+    sharedServer = server; sharedBase = base; sharedStore = store;
+  }, 60_000);
+  beforeEach(async ({ task }) => {
+    if (diskTitles.has(task.name)) {
+      root = mkdtempSync(join(tmpdir(), "pokemap-gba-trainer-write-")).replace(/\\/g, "/");
+      cpSync(sharedRoot, root, { recursive: true });
+      await start();
+    } else {
+      root = sharedRoot; server = sharedServer; base = sharedBase; store = sharedStore;
+      store.closeAll();
+    }
+  }, 30_000);
+  afterEach(async () => {
+    if (server !== sharedServer) {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      removeGbaTemp(root);
+    }
+    sharedStore?.closeAll();
+    vi.restoreAllMocks();
+    vi.spyOn(sessions, "createEditSessionStore").mockImplementation(proj => { store = factory(proj); return store; });
+  });
+  afterAll(async () => {
+    if (sharedServer) await new Promise<void>(resolve => sharedServer.close(() => resolve()));
+    vi.restoreAllMocks(); if (sharedRoot) removeGbaTemp(sharedRoot);
+  });
+
+  it("S1 preview: the plan lists the map file, scripts.inc and each of the three trainer files, and refuses nothing", async () => {
+    await create();
+    const plan = (await edit("plan")).body;
+    expect(plan.refusals).toEqual([]); expect(plan.fingerprint).toEqual(expect.any(String));
+    expect(await planPaths()).toEqual([mapFile(), source(), ...GBA_TRAINER_RELS.map(abs)].sort());
+  });
+  diskIt("S2 commit writes the trainer files exactly as the patcher computes them and keeps every other byte", async () => {
+    const before = bytes(), expected = oracle();
+    await create();
+    const plan = (await edit("plan")).body; expect(plan.refusals).toEqual([]);
+    const result = await edit("commit", { fingerprint: plan.fingerprint });
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    for (const e of expected.edits) {
+      const after = readFileSync(e.path, "utf8");
+      expect(after, e.path).toBe(e.after);
+      expect(isSubsequence(e.before.split(/\r?\n/), after.split(/\r?\n/)), e.path).toBe(true);
+    }
+    expect(readFileSync(mapFile(), "utf8")).not.toBe(before[0]);
+    expect(readFileSync(mapFile(), "utf8")).toContain("Route101_EventScript_PokemapObject1");
+    expect(readFileSync(source(), "utf8")).toContain(`trainerbattle_single ${expected.define}, `);
+    expect(store.has(map)).toBe(false);
+  });
+  diskIt("S3 commit reaches commitSave once and stages all five files before the first rename", async () => {
+    await create();
+    const plan = (await edit("plan")).body;
+    const { spy, log, renames } = commitIo();
+    const result = await edit("commit", { fingerprint: plan.fingerprint });
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(renames()).toBe(5);
+    expect(log.filter(l => l === "temp")).toHaveLength(5);
+    expect(log.lastIndexOf("temp")).toBeLessThan(log.indexOf("rename"));
+  });
+  for (const failAt of [2, 5]) {
+    diskIt(`S3 an injected rename failure on entry ${failAt} leaves all five files unchanged and the session still staged`, async () => {
+      const before = bytes();
+      await create(); const staged = state();
+      const plan = (await edit("plan")).body;
+      const { renames } = commitIo(failAt);
+      const result = await edit("commit", { fingerprint: plan.fingerprint });
+      expect(result.status).toBeGreaterThanOrEqual(400);
+      expect(renames()).toBe(failAt);
+      expect(bytes()).toEqual(before);
+      expect(store.has(map)).toBe(true); expect(state()).toEqual(staged);
+    });
+  }
+  for (const rel of GBA_TRAINER_RELS) {
+    it(`S4 newTrainer on another map is refused NOT_OWNER while map A has a staged edit on ${rel}`, async () => {
+      const path = abs(rel), text = readFileSync(path, "utf8");
+      (store.open(map).session.scriptReplaces ??= []).push({ path, before: text, after: text + "\n// map A staged edit\n" });
+      const entry = store.open(other), before = structuredClone(sessions.snapshotOf(entry.session));
+      const history = [entry.stack.canUndo(), entry.stack.canRedo(), entry.session.isDirty];
+      const result = await edit("event/create", form(), other);
+      expect(result.status, JSON.stringify(result.body)).toBe(400); expect(result.body.code).toBe("NOT_OWNER");
+      expect(result.body.error).toContain(map); expect(result.body.error).toContain(rel);
+      expect(sessions.snapshotOf(entry.session)).toEqual(before);
+      expect([entry.stack.canUndo(), entry.stack.canRedo(), entry.session.isDirty]).toEqual(history);
+    });
+  }
+  it("S4 reading stays allowed while map A owns a trainer file: options load and map B can still stage a plain NPC", async () => {
+    const path = abs(GBA_TRAINER_RELS[0]), text = readFileSync(path, "utf8");
+    (store.open(map).session.scriptReplaces ??= []).push({ path, before: text, after: text + "\n// map A staged edit\n" });
+    expect((await req(`/api/event-options/${other}`)).status).toBe(200);
+    expect((await req("/api/event-options")).status).toBe(200);
+    const npc = { kind: "object", objectType: "npc", x: 1, y: 1, fields: { sprite: "OBJ_EVENT_GFX_YOUNGSTER" }, script: { mode: "new", label: "LittlerootTown_EventScript_PokemapNpc", text: "HI" } };
+    expect((await edit("event/create", npc, other)).status).toBe(200);
+  });
+  it("S5 ownership releases when map A undoes its new trainer, so map B can stage its own", async () => {
+    await create();
+    const refused = await edit("event/create", form(second()), other);
+    expect(refused.status).toBe(400); expect(refused.body.code).toBe("NOT_OWNER");
+    expect(refused.body.error).toContain(map);
+    expect((await edit("undo", {})).status).toBe(200);
+    await create(form(second()), other);
+    expect(store.open(other).session.scriptReplaces!.map(e => e.path.replace(/\\/g, "/")).sort()).toEqual(GBA_TRAINER_RELS.map(abs).sort());
+  });
+  it("S5 redo of a trainer add is refused NOT_OWNER when map B staged a trainer meanwhile, without consuming history", async () => {
+    await create(); const applied = state();
+    expect((await edit("undo", {})).status).toBe(200); const before = state();
+    await create(form(second()), other);
+    const redoRefusal = await edit("redo", {});
+    expect(redoRefusal.status, JSON.stringify(redoRefusal.body)).toBe(400); expect(redoRefusal.body.code).toBe("NOT_OWNER");
+    expect(redoRefusal.body.error).toContain(other);
+    expect(GBA_TRAINER_RELS.some(rel => redoRefusal.body.error.includes(rel))).toBe(true);
+    expect(state()).toEqual(before);
+    expect(store.open(map).stack.canRedo()).toBe(true); expect(store.open(map).stack.canUndo()).toBe(false);
+    expect((await edit("undo", {}, other)).status).toBe(200);
+    expect((await edit("redo", {})).status).toBe(200); expect(state()).toEqual(applied);
+  });
+  diskIt("S6 a trainer file changed on disk after the preview makes the commit fail without writing anything", async () => {
+    await create();
+    const plan = (await edit("plan")).body;
+    const trainersPath = abs(GBA_TRAINER_RELS[1]);
+    writeFileSync(trainersPath, readFileSync(trainersPath, "utf8") + "\n// changed behind the preview\n");
+    const before = bytes();
+    const result = await edit("commit", { fingerprint: plan.fingerprint });
+    expect(result.status).toBeGreaterThanOrEqual(400);
+    expect(bytes()).toEqual(before);
+    expect(store.has(map)).toBe(true);
+  });
+  it("S7 undo restores the exact pre-create session, touches no file, and redo brings the trainer edits back", async () => {
+    const files = bytes(), pre = state();
+    await create(); const applied = state();
+    expect(applied.scriptReplaces).toHaveLength(3);
+    expect((await edit("undo", {})).status).toBe(200);
+    expect(state()).toEqual(pre); expect(state().scriptReplaces ?? []).toEqual([]);
+    expect((await edit("plan")).body.changes).toEqual([]);
+    expect(bytes()).toEqual(files);
+    expect((await edit("redo", {})).status).toBe(200); expect(state()).toEqual(applied);
+    expect(bytes()).toEqual(files);
+  });
+  it("S8 discard leaves every file byte-identical and removes the staged trainer from the options", async () => {
+    const files = bytes(), define = oracle().define;
+    await create();
+    expect(((await req("/api/event-options")).body.trainers as { id: string }[]).some(t => t.id === define)).toBe(true);
+    expect((await edit("discard", {})).status).toBe(200);
+    expect(bytes()).toEqual(files);
+    expect(store.has(map)).toBe(false);
+    expect(((await req("/api/event-options")).body.trainers as { id: string }[]).some(t => t.id === define)).toBe(false);
+  });
+  it("S9 a trainer staged in map A is listed exactly once in the project options and map B can place it as an existing trainer", async () => {
+    const define = oracle().define;
+    const listed = async () => ((await req("/api/event-options")).body.trainers as { id: string; label: string }[]).filter(t => t.id === define);
+    expect(await listed()).toEqual([]);
+    await create();
+    expect(await listed()).toEqual([{ id: define, label: define }]);
+    expect((await req(`/api/event-options/${other}`)).status).toBe(200);
+    const placed = { kind: "object", objectType: "trainer", x: 1, y: 1, fields: { sprite: "OBJ_EVENT_GFX_YOUNGSTER", trainer: define },
+      texts: form().texts };
+    await create(placed, other);
+    expect(store.open(other).session.scriptAppends!.map(a => a.text).join("\n")).toContain(`trainerbattle_single ${define}, `);
+    expect((await edit("undo", {}, other)).status).toBe(200);
+    expect((await edit("undo", {})).status).toBe(200);
+    expect(await listed()).toEqual([]);
+  });
+  it("S9 the options trainers array keeps one reference until the staged set changes, and the base list loads once", async () => {
+    const spy = vi.spyOn(eventOptions, "loadGbaEventOptions");
+    try {
+      const project = openProject(root), isolated = factory(project), routes = createGbaAddEventRoutes(project, isolated);
+      const trainers = () => { let got: any; routes.handleOptions(new URL("http://127.0.0.1/api/event-options"), (_code, body) => { got = body; }); return got.trainers as { id: string }[]; };
+      const count = (list: { id: string }[], id: string) => list.filter(t => t.id === id).length;
+      const one = request.constant, two = second().constant;
+      const base0 = trainers();
+      expect(trainers()).toBe(base0);
+      routes.create(map, form());
+      const staged1 = trainers();
+      expect(staged1).not.toBe(base0); expect(count(staged1, one)).toBe(1); expect(staged1).toHaveLength(base0.length + 1);
+      expect(trainers()).toBe(staged1); expect(trainers()).toBe(staged1);
+      routes.create(map, form(second()));
+      const staged2 = trainers();
+      expect(staged2).not.toBe(staged1); expect(count(staged2, one)).toBe(1); expect(count(staged2, two)).toBe(1);
+      expect(trainers()).toBe(staged2);
+      expect(spy).toHaveBeenCalledTimes(1);
+      isolated.open(map).stack.undo(isolated.open(map).session); isolated.open(map).stack.undo(isolated.open(map).session);
+      expect(trainers().map(t => t.id)).toEqual(base0.map(t => t.id));
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally { spy.mockRestore(); }
+  });
+  diskIt("S9 after the commit and the options invalidation the new trainer comes from the base list, still exactly once", async () => {
+    const define = oracle().define;
+    await create();
+    const plan = (await edit("plan")).body;
+    expect((await edit("commit", { fingerprint: plan.fingerprint })).status).toBe(200);
+    expect(store.has(map)).toBe(false);
+    const trainers = (await req("/api/event-options")).body.trainers as { id: string }[];
+    expect(trainers.filter(t => t.id === define)).toHaveLength(1);
+  });
+  diskIt("S10 commit refuses a new trainer constant that an unrelated file defines after the preview, writing nothing", async () => {
+    const define = oracle().define, before = bytes();
+    await create();
+    const plan = (await edit("plan")).body; expect(plan.refusals).toEqual([]);
+    writeFileSync(`${root}/data/unrelated.inc`, `${define}:\n`);
+    const result = await edit("commit", { fingerprint: plan.fingerprint });
+    expect(result.status).toBe(400);
+    expect(result.body.refusals.some((r: any) => r.code === "LABEL_TAKEN" && r.name === define)).toBe(true);
+    expect(bytes()).toEqual(before);
+    expect(store.has(map)).toBe(true);
+  });
+  const member = { species: "SPECIES_RATTATA", lvl: 5, iv: 0 };
+  const malformed: [string, () => unknown][] = [
+    ["party is not an array", () => form({ ...request, party: "RATTATA" })],
+    ["party member is not an object", () => form({ ...request, party: [7] })],
+    ["party member value is an object", () => form({ ...request, party: [{ ...member, species: {} }] })],
+    ["party moves hold a number", () => form({ ...request, party: [{ ...member, moves: [1, 2, 3, 4] }] })],
+    ["from is a number", () => form({ ...request, from: 12 })],
+    ["constant is missing", () => form({ from: request.from, name: request.name, party: request.party })],
+    ["name is a number", () => form({ ...request, name: 5 })],
+    ["partyName is a number", () => form({ ...request, partyName: 5 })],
+    ["newTrainer is null", () => form(null)],
+    ["newTrainer is an array", () => form([])],
+    ["newTrainer is on an npc", () => form(request, { objectType: "npc", script: { mode: "new", label: "Route101_EventScript_PokemapObject1", text: "HI" }, texts: undefined })],
+    ["newTrainer is on an item ball", () => form(request, { objectType: "itemball", fields: { item: "ITEM_POTION" }, flag: { mode: "new", name: "FLAG_POKEMAP_BAD" }, texts: undefined })],
+    ["newTrainer is on a warp", () => ({ kind: "warp", x: 1, y: 1, fields: { destMap: other, destWarp: "0" }, newTrainer: request })],
+  ];
+  it.each(malformed)("S11 a malformed newTrainer body is refused with 400 and no state change: %s", async (_title, make) => {
+    const before = state(), entry = store.open(map);
+    const result = await edit("event/create", make());
+    expect(result.status).toBe(400); expect(result.body.error).toContain(map);
+    expect(state()).toEqual(before); expect(entry.stack.canUndo()).toBe(false); expect(entry.session.isDirty).toBe(false);
+  });
+});
