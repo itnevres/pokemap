@@ -22,3 +22,6 @@ Fixed:
 - Quality High (delete): trainer names were in the object's owned `newNames`, so deleting a pending object dropped them while the staged trainer edits stayed -> builders return `trainerNames`; routes exclude them from the owned record.
 - Quality Medium: `moves: null` (default-move party member) was rejected 400 by formOf -> accepted.
 Accepted (plan-sanctioned, logged earlier): map B can reference a trainer only map A staged; discarding A leaves B referencing a missing constant. No new test for the delete-ownership and moves:null fixes beyond existing suites (not mutation-checked).
+
+## Gate
+Gate at d6711db9: 6469 pass / 1 fail / 329 files (5 skipped); typecheck pass, UI build pass; subjects unchanged. Only failure: core/test/config/engine.test.ts (known env fail, parses the subject's real porymap.project.cfg).
