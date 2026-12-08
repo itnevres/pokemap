@@ -4,7 +4,7 @@ Edit the in-game region map in both families: map-section boundaries and names, 
 
 ## Status
 
-Open. Spec written: [2026-12-09-pokemap-plan-15b-town-map-tools-design.md](../specs/2026-12-09-pokemap-plan-15b-town-map-tools-design.md) (write-side measurements, rulings W1-W17, task tiers, verification, six questions with recommended defaults awaiting the user). Not started.
+Open. Spec written: [2026-12-09-pokemap-plan-15b-town-map-tools-design.md](../specs/2026-12-09-pokemap-plan-15b-town-map-tools-design.md) (write-side measurements, rulings W1-W17, task tiers, verification, six questions, all settled by accepting the recommended defaults). Not started.
 
 ## Depends on
 
@@ -34,7 +34,7 @@ Open. Spec written: [2026-12-09-pokemap-plan-15b-town-map-tools-design.md](../sp
 
 **Rulings.** "Tile graphics" (D14) means full customisation, pixel editing included (D26; trap 2). The build check runs here (D29).
 
-**Open:** the spec lists six questions with recommended defaults (fly points, create and remove, the sign refresh on a rename, PNG import and export, GBC colours, new GBA section ids). The recommendations are the plan's working defaults until the user answers.
+**Settled:** the spec's six questions (fly points, create and remove, the sign refresh on a rename, PNG import and export, GBC colours, new GBA section ids) take their recommended defaults, accepted 2026-12-08.
 
 ## Subtasks
 
