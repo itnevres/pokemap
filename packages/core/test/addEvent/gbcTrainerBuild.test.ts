@@ -7,6 +7,7 @@ import { loadGbcEventOptions } from "../../src/addEvent/gbcOptions.js";
 import { buildGbcAddEvent, type GbcAddCtx } from "../../src/addEvent/gbcBuild.js";
 import { AddEventRefusal, type AddEventForm } from "../../src/addEvent/types.js";
 import { openGbcProject } from "../../src/gbc/project.js";
+import { buildGbcSymbolIndex } from "../../src/defects/symbols.js";
 import { commitGbcSave, openGbcEditSession, planGbcSave, prepareGbcSave, type GbcEditSession } from "../../src/gbc/write/save.js";
 import { parseGbcCharmap } from "../../src/signs/charmap.js";
 import { addGbcTrainer, type AddGbcTrainerRequest } from "../../src/trainers/addGbcTrainer.js";
@@ -244,4 +245,20 @@ it("newTrainer constant equal to this add's own script label is refused NAME_TAK
   const base = trainerForm(request);
   const form = { ...base, fields: { ...base.fields, label: request.constant } } as AddEventForm;
   refuses("NAME_TAKEN", () => build(form));
+});
+
+/** F02 (N7): an earlier staged NPC add defines `label`; a new trainer carrying that constant in the same map must be refused at create time. */
+it("F02 a new trainer constant defined by an earlier staged add in the same map is refused NAME_TAKEN", () => {
+  const first = build({ kind: "object", objectType: "npc", x: 5, y: 6, fields: { sprite: "SPRITE_YOUNGSTER", movement: "SPRITEMOVEDATA_STANDING_DOWN" },
+    script: { mode: "new", label: "POKEMAP_DUP_NAME", text: "Hello there!" } });
+  expect(first.text).toContain("POKEMAP_DUP_NAME:");
+  refuses("NAME_TAKEN", () => build(trainerForm({ ...request, constant: "POKEMAP_DUP_NAME" }), first.text, { ...ctx, constEdits: first.constEdits }), "POKEMAP_DUP_NAME");
+});
+/** F09 (N7): the constant must not collide with any const/DEF name in constants/. */
+it("F09 a new trainer constant equal to a species constant is refused NAME_TAKEN by the project symbol table", () => {
+  const index = buildGbcSymbolIndex(root);
+  expect(index.constants.has("RATTATA")).toBe(true);
+  const check = (name: string) => ({ taken: index.constants.has(name) || index.labels.has(name) });
+  refuses("NAME_TAKEN", () => build(trainerForm({ ...request, constant: "RATTATA" }), text, { ...ctx, check }), "RATTATA");
+  expect(() => build(trainerForm(request), text, { ...ctx, check })).not.toThrow();
 });

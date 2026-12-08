@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import type { FileReplace } from "../../addEvent/types.js";
 import { writeFilesAtomically, type AtomicEntry, type AtomicIo } from "../../write/atomic.js";
 import type { Refusal } from "../../write/guards.js";
-import type { PendingChange } from "../../write/save.js";
+import { nameRefusalCode, type PendingChange } from "../../write/save.js";
+import { GBC_TRAINER_FILES } from "../../addEvent/trainerFiles.js";
 import type { GbcProject } from "../project.js";
 import type { Block, GbcMap, GbcMapEvents, Layout } from "../model/types.js";
 import { parseMapEvents } from "../load/events.js";
@@ -32,7 +33,7 @@ function checkNewNamesGbc(
     if (result.taken) {
       const where = result.where ?? `maps/${mapName}.asm`;
       refusals.push({
-        code: "LABEL_TAKEN",
+        code: nameRefusalCode(name, session.constEdits ?? [], GBC_TRAINER_FILES),
         subject: where,
         path: where,
         name,

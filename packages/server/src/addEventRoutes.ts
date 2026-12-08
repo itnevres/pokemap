@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import type { Project } from "@pokemap/core/project";
 import type { GbcProject } from "@pokemap/core/gbc/project";
-import type { EditSession } from "@pokemap/core/write/save";
+import { nameRefusalCode, type EditSession } from "@pokemap/core/write/save";
 import type { GbcEditSession } from "@pokemap/core/gbc/write/save";
 import type { SymbolIndex } from "@pokemap/core/defects/symbols";
 import { buildGbaSymbolIndex, buildGbcSymbolIndex } from "@pokemap/core/defects/symbols";
@@ -119,7 +119,7 @@ function formOf(value: unknown, width: number, height: number): AddEventForm {
     const plain = (v: unknown): v is Record<string, unknown> => obj(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
     if (value.kind !== "object" || value.objectType !== "trainer" || !plain(t)
       || typeof t.from !== "string" || typeof t.constant !== "string" || typeof t.name !== "string"
-      || (t.partyName !== undefined && typeof t.partyName !== "string") || !Array.isArray(t.party)
+      || !Array.isArray(t.party)
       || !t.party.every(member => plain(member) && Object.entries(member).every(([key, v]) =>
         typeof v === "string" || typeof v === "number" || (key === "heldItem" && v === null)
         || (key === "moves" && (v === null || (Array.isArray(v) && v.every(move => typeof move === "string"))))))) return fail();
@@ -135,7 +135,28 @@ function formOf(value: unknown, width: number, height: number): AddEventForm {
       if (!obj(t) || !["new", "copy"].includes(t.mode as string) || typeof t.text !== "string" || (t.mode === "copy" && typeof t.from !== "string")) return fail();
     }
   }
+  // The patcher always derives the party array name; a client-supplied one is dropped, never passed through.
+  if (obj(value.newTrainer) && "partyName" in value.newTrainer) {
+    const { partyName: _derived, ...rest } = value.newTrainer;
+    return { ...value, newTrainer: rest } as unknown as AddEventForm;
+  }
   return value as unknown as AddEventForm;
+}
+
+/** N8: a party member's species, held item and moves must name real project constants; the patchers only check identifier syntax. */
+function checkPartyValues(form: AddEventForm, options: EventOptions) {
+  const gba = options.family === "gba";
+  const refuse = (message: string): never => { throw new AddEventRefusal("BAD_PARTY", message); };
+  const members = (form.newTrainer as unknown as { party: Record<string, unknown>[] }).party;
+  members.forEach((member, i) => {
+    const where = `party member ${i + 1}`;
+    if (typeof member.species !== "string" || !options.species.includes(member.species)) refuse(`${where}: unknown species ${String(member.species)}`);
+    const item = gba ? member.heldItem : member.item;
+    if (item !== undefined && item !== null && (typeof item !== "string" || !options.items.includes(item))) refuse(`${where}: unknown item ${String(item)}`);
+    if (Array.isArray(member.moves)) {
+      for (const move of member.moves) if (typeof move !== "string" || !options.moves.includes(move)) refuse(`${where}: unknown move ${String(move)}`);
+    }
+  });
 }
 
 function ownNewNames(store: Store, mapName?: string): string[] {
@@ -233,7 +254,12 @@ function requireStagedHeaderOwnership(store: Store, mapName: string, candidate: 
 function checkCandidateNames(candidate: EditSession | GbcEditSession, check: NameCheck) {
   for (const name of candidate.newNames ?? []) {
     const hit = check(name);
-    if (hit.taken) throw new AddEventRefusal("LABEL_TAKEN", `${name} is already defined in ${hit.where}`, hit.where);
+    if (hit.taken) {
+      // N7: trainer constants and party arrays are NAME_TAKEN; script and text labels stay LABEL_TAKEN.
+      const code = "eventsText" in candidate ? nameRefusalCode(name, candidate.constEdits ?? [], GBC_TRAINER_FILES)
+        : nameRefusalCode(name, candidate.scriptReplaces ?? [], GBA_TRAINER_FILES);
+      throw new AddEventRefusal(code, `${name} is already defined in ${hit.where}`, hit.where);
+    }
   }
 }
 
@@ -312,6 +338,8 @@ export function createGbaAddEventRoutes(project: Project, store: GbaStore, hooks
       // structuredClone turns the staged tileset Buffers into Uint8Arrays; event creation never changes them, so keep the session's own.
       candidate.tilesetEdits = entry.session.tilesetEdits;
       const form = formOf(value, candidate.layout.width, candidate.layout.height), checkNames = check(name);
+      const options = cache.get(name);
+      if (form.newTrainer) checkPartyValues(form, options);
       if (form.flag?.mode === "new" && (form.kind === "object" || form.kind === "bg" && form.fields.bgType === "hidden_item")) {
         requireHeaderOwnership(store, name, "include/constants/flags.h", "NO_FLAG_SLOT");
       }
@@ -319,7 +347,7 @@ export function createGbaAddEventRoutes(project: Project, store: GbaStore, hooks
       if (form.newTrainer) for (const rel of GBA_TRAINER_FILES) requireHeaderOwnership(store, name, rel, "NOT_OWNER");
       const path = project.paths.mapScriptsInc(name);
       const built = buildGbaAddEvent(candidate.map, existsSync(path) ? stagedText(name) : null, form, {
-        options: cache.get(name), mapOptions: mapOptions(name), root, mapName: name, stagedTexts: stagedGbaTexts(store),
+        options, mapOptions: mapOptions(name), root, mapName: name, stagedTexts: stagedGbaTexts(store),
         tileElevation: candidate.blocks[form.y * candidate.layout.width + form.x]!.elevation,
         freeFlags: form.flag?.mode === "new" ? cache.slots("FLAG") : [],
         freeVars: form.varName?.mode === "new" ? cache.slots("VAR") : [], scriptReplaces: candidate.scriptReplaces ?? [], check: checkNames,
@@ -389,11 +417,13 @@ export function createGbcAddEventRoutes(proj: GbcProject, store: GbcStore, hooks
       // structuredClone turns the staged tileset Buffers into Uint8Arrays; event creation never changes them, so keep the session's own.
       candidate.tilesetEdits = entry.session.tilesetEdits;
       const form = formOf(value, candidate.map.width * 2, candidate.map.height * 2);
+      const options = cache.get(name);
+      if (form.newTrainer) checkPartyValues(form, options);
       if (form.flag?.mode === "new" && (form.kind === "object" || form.kind === "bg" && ["BGEVENT_ITEM", "BGEVENT_IFSET", "BGEVENT_IFNOTSET"].includes(form.fields.bgType!))) {
         requireHeaderOwnership(store, name, "constants/event_flags.asm", "NO_FLAG_SLOT");
       }
       if (form.newTrainer) for (const rel of GBC_TRAINER_FILES) requireHeaderOwnership(store, name, rel, "NOT_OWNER");
-      const built = buildGbcAddEvent(candidate.eventsText, name, form, { options: cache.get(name), mapOptions: mapOptions(name),
+      const built = buildGbcAddEvent(candidate.eventsText, name, form, { options, mapOptions: mapOptions(name),
         destinationWarpCount: mapConst => {
           const target = proj.maps.find(map => map.constName === mapConst);
           if (!target) throw new AddEventRefusal("BAD_OPTION", `unknown destination ${mapConst}`);

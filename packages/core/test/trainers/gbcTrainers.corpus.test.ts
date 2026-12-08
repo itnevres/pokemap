@@ -91,6 +91,25 @@ describe.skipIf(roots.length === 0)(`GBC trainer readers over the corpus${skipRe
         }
       });
 
+      it("whole-file reconstruction: group labels, trainers and consts plus the gaps between them rebuild each file exactly (F15)", () => {
+        const rebuild = (text: string, spans: { start: number; end: number }[]): string => {
+          let out = "";
+          let cursor = 0;
+          for (const s of spans) {
+            expect(s.start).toBeGreaterThanOrEqual(cursor);
+            expect(s.end).toBeGreaterThan(s.start);
+            expect(s.end).toBeLessThanOrEqual(text.length);
+            out += text.slice(cursor, s.start) + text.slice(s.start, s.end);
+            cursor = s.end;
+          }
+          return out + text.slice(cursor);
+        };
+        // Spans in file order across all groups: a group's label, then its trainers.
+        const partySpans = groups.flatMap((g) => [{ start: g.start, end: g.labelEnd }, ...g.trainers.map((t) => ({ start: t.start, end: t.end }))]);
+        expect(rebuild(parties, partySpans)).toBe(parties);
+        expect(rebuild(constants, blocks.flatMap((b) => b.consts.map((c) => ({ start: c.start, end: c.end }))))).toBe(constants);
+      });
+
       it("CRLF text gives the same structure", () => {
         const crlfBlocks = readGbcClassBlocks(constants.replace(/\r?\n/g, "\r\n"));
         const crlfGroups = readGbcGroups(parties.replace(/\r?\n/g, "\r\n"));

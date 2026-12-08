@@ -1,6 +1,7 @@
 import type { IncomingMessage } from "node:http";
 import { gbaTrainerSources } from "@pokemap/core/addEvent/gbaOptions";
 import { gbcTrainerSources } from "@pokemap/core/addEvent/gbcOptions";
+import { GBA_TRAINER_SUFFIX_MAX, GBC_CLASS_MAX, GBC_TRAINER_NAME_MAX } from "@pokemap/core/trainers/trainerIds";
 import { errorMessage } from "@pokemap/core/errorMessage";
 import { decodeSegment } from "./http.js";
 
@@ -20,7 +21,11 @@ import { decodeSegment } from "./http.js";
  */
 export interface TrainerPartyRouteDeps { root: string; family: "gba" | "gbc" }
 
-const ID_SHAPE = { gba: /^TRAINER_[A-Za-z0-9_]{1,120}$/, gbc: /^[A-Z0-9_]{1,60},[A-Z0-9_]{1,60}$/ } as const;
+// Creation (addGbaTrainer / addGbcTrainer) and this route share one length contract (trainerIds.ts).
+const ID_SHAPE = {
+  gba: new RegExp(`^TRAINER_[A-Za-z0-9_]{1,${GBA_TRAINER_SUFFIX_MAX}}$`),
+  gbc: new RegExp(`^[A-Z0-9_]{1,${GBC_CLASS_MAX}},[A-Z0-9_]{1,${GBC_TRAINER_NAME_MAX}}$`),
+} as const;
 
 export function trainerPartyRoutes(deps: TrainerPartyRouteDeps):
   (req: IncomingMessage, url: URL, send: (code: number, body: unknown) => unknown) => boolean {

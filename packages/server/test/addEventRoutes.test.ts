@@ -948,9 +948,34 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA new-trainer add-event routes ove
     writeFileSync(`${root}/data/unrelated.inc`, `${define}:\n`);
     const result = await edit("commit", { fingerprint: plan.fingerprint });
     expect(result.status).toBe(400);
-    expect(result.body.refusals.some((r: any) => r.code === "LABEL_TAKEN" && r.name === define)).toBe(true);
+    expect(result.body.refusals.some((r: any) => r.code === "NAME_TAKEN" && r.name === define)).toBe(true);
     expect(bytes()).toEqual(before);
     expect(store.has(map)).toBe(true);
+  });
+  // F08 (N8): the request boundary checks every party value against the project's own lists, not only identifier syntax.
+  const goodMember = { species: "SPECIES_RATTATA", lvl: 5, iv: 0 };
+  const badValues: [string, Record<string, unknown>, string][] = [
+    ["an unknown species", { ...goodMember, species: "SPECIES_DOES_NOT_EXIST" }, "SPECIES_DOES_NOT_EXIST"],
+    ["SPECIES_NONE", { ...goodMember, species: "SPECIES_NONE" }, "SPECIES_NONE"],
+    ["an unknown held item", { ...goodMember, heldItem: "ITEM_DOES_NOT_EXIST" }, "ITEM_DOES_NOT_EXIST"],
+    ["an unknown move", { ...goodMember, moves: ["MOVE_TACKLE", "MOVE_DOES_NOT_EXIST", "MOVE_NONE", "MOVE_NONE"] }, "MOVE_DOES_NOT_EXIST"],
+  ];
+  it.each(badValues)("F08 a party with %s is refused BAD_PARTY naming the value, with no state change", async (_title, bad, value) => {
+    const before = state(), entry = store.open(map);
+    const result = await edit("event/create", form({ ...request, party: [bad] }));
+    expect(result.status).toBe(400); expect(result.body.code).toBe("BAD_PARTY");
+    expect(result.body.error).toContain(value);
+    expect(state()).toEqual(before); expect(entry.stack.canUndo()).toBe(false); expect(entry.session.isDirty).toBe(false);
+  });
+  it("F13 a client-supplied partyName is ignored: the derived party array name is staged", async () => {
+    const derived = oracle().partyName;
+    await create(form({ ...request, partyName: "sParty_ClientChoice" }));
+    const staged = (store.open(map).session.scriptReplaces ?? []).map(e => e.after).join("\n");
+    expect(staged).toContain(derived);
+    expect(staged).not.toContain("sParty_ClientChoice");
+    await edit("undo", {});
+    const second = await edit("event/create", form({ ...request, partyName: 5 }));
+    expect(second.status, JSON.stringify(second.body)).toBe(200);
   });
   const member = { species: "SPECIES_RATTATA", lvl: 5, iv: 0 };
   const malformed: [string, () => unknown][] = [
@@ -961,7 +986,6 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA new-trainer add-event routes ove
     ["from is a number", () => form({ ...request, from: 12 })],
     ["constant is missing", () => form({ from: request.from, name: request.name, party: request.party })],
     ["name is a number", () => form({ ...request, name: 5 })],
-    ["partyName is a number", () => form({ ...request, partyName: 5 })],
     ["newTrainer is null", () => form(null)],
     ["newTrainer is an array", () => form([])],
     ["newTrainer is on an npc", () => form(request, { objectType: "npc", script: { mode: "new", label: "Route101_EventScript_PokemapObject1", text: "HI" }, texts: undefined })],

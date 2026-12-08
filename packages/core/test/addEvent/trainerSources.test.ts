@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { gbaPartyLists, gbaTrainerSources, trainerHeadroomOf } from "../../src/addEvent/gbaOptions.js";
-import { gbcPartyLists, gbcTrainerSources, loadGbcEventOptions } from "../../src/addEvent/gbcOptions.js";
+import { gbaNewTrainerBlocked, gbaPartyLists, gbaTrainerSources, loadGbaEventOptions, trainerHeadroomOf } from "../../src/addEvent/gbaOptions.js";
+import { gbcNewTrainerBlocked, gbcPartyLists, gbcTrainerSources, loadGbcEventOptions } from "../../src/addEvent/gbcOptions.js";
 import { copyableOf, guardedSources } from "../../src/addEvent/sources.js";
 import { GBA_OPPONENTS, L, gbaFiles, gbcFiles, makeRoot, removeRoots } from "../helpers/trainerFixtures.js";
 
@@ -34,10 +34,58 @@ describe("gbaPartyLists", () => {
     });
   });
 
-  it("names the missing header or end marker instead of guessing", () => {
-    expect(() => gbaPartyLists(makeRoot({}))).toThrow(/species\.h/);
+  it("does not throw on a missing header or end marker: empty lists and a newTrainerBlocked reason naming the problem (F10)", () => {
+    const missing = gbaPartyLists(makeRoot({}));
+    expect(missing).toMatchObject({ species: [], moves: [] });
+    expect(missing.newTrainerBlocked).toMatch(/species\.h/);
     const noMarker = makeRoot({ "include/constants/species.h": speciesH, "include/constants/moves.h": "#define MOVE_NONE 0\n" });
-    expect(() => gbaPartyLists(noMarker)).toThrow(/MOVES_COUNT/);
+    const broken = gbaPartyLists(noMarker);
+    expect(broken).toMatchObject({ species: [], moves: [] });
+    expect(broken.newTrainerBlocked).toMatch(/moves\.h.*MOVES_COUNT/);
+  });
+
+  it("a broken list file leaves loadGbaEventOptions working, with empty lists and a named blocked reason (F10)", () => {
+    const root = makeRoot(gbaFiles({
+      "data/maps/map_groups.json": '{"group_order":["gMapGroup_A"],"gMapGroup_A":["Route1"]}',
+      "include/constants/global.h": "#define OBJECT_EVENT_TEMPLATES_COUNT 64\n",
+      "include/constants/event_objects.h": "#define OBJ_EVENT_GFX_X 0\n",
+      "include/constants/items.h": L("#define ITEM_NONE 0", "#define ITEMS_COUNT 1"),
+      "include/constants/secret_bases.h": "\n",
+      "include/constants/flags.h": "#define FLAG_A 1\n",
+      "include/constants/vars.h": "#define VAR_A 1\n",
+      "include/constants/moves.h": movesH,
+    }));
+    const options = loadGbaEventOptions(root);
+    expect(options.species).toEqual([]);
+    expect(options.moves).toEqual([]);
+    expect(options.maps).toEqual(["Route1"]);
+    expect(options.newTrainerBlocked).toMatch(/species\.h/);
+  });
+});
+
+describe("gbaNewTrainerBlocked (N3, F07)", () => {
+  it("is undefined for a supported layout", () => {
+    expect(gbaNewTrainerBlocked(makeRoot(gbaFiles()))).toBeUndefined();
+  });
+  it("names trainers.party", () => {
+    expect(gbaNewTrainerBlocked(makeRoot(gbaFiles({ "src/data/trainers.party": "=== TRAINER_SAWYER_1 ===\n" })))).toMatch(/trainers\.party/);
+  });
+  it("names a missing trainers.h or trainer_parties.h", () => {
+    expect(gbaNewTrainerBlocked(makeRoot({ "include/constants/opponents.h": GBA_OPPONENTS }))).toMatch(/trainers\.h/);
+    const { "src/data/trainer_parties.h": _parties, ...noParties } = gbaFiles();
+    expect(gbaNewTrainerBlocked(makeRoot(noParties))).toMatch(/trainer_parties\.h/);
+  });
+  it("names a missing opponents.h", () => {
+    const { "include/constants/opponents.h": _opponents, ...noOpponents } = gbaFiles();
+    expect(gbaNewTrainerBlocked(makeRoot(noOpponents))).toMatch(/opponents\.h/);
+  });
+  it("names a missing TRAINERS_COUNT or MAX_TRAINERS_COUNT", () => {
+    expect(gbaNewTrainerBlocked(makeRoot(gbaFiles({ "include/constants/opponents.h": L("#define TRAINER_NONE 0", "#define MAX_TRAINERS_COUNT 855") })))).toMatch(/TRAINERS_COUNT.*missing/);
+    expect(gbaNewTrainerBlocked(makeRoot(gbaFiles({ "include/constants/opponents.h": L("#define TRAINER_NONE 0", "#define TRAINERS_COUNT 6") })))).toMatch(/MAX_TRAINERS_COUNT.*missing/);
+  });
+  it("names a TRAINERS_COUNT that is not a plain decimal define (FireRed-style header)", () => {
+    const opponents = L("#define TRAINER_NONE 0", "#define TRAINERS_COUNT 0x10", "#define MAX_TRAINERS_COUNT 855");
+    expect(gbaNewTrainerBlocked(makeRoot(gbaFiles({ "include/constants/opponents.h": opponents })))).toMatch(/TRAINERS_COUNT.*hex/);
   });
 });
 
@@ -84,6 +132,25 @@ describe("gbaTrainerSources", () => {
     expect(src.get("TRAINER_ROCKET_1")).toMatchObject({ family: "gba" });
   });
 
+  it("refuses a row whose party macro disagrees with its party array's struct (F05)", () => {
+    const trainers = gbaFiles()["src/data/trainers.h"]!.replace("NO_ITEM_DEFAULT_MOVES(sParty_Sawyer1)", "ITEM_CUSTOM_MOVES(sParty_Sawyer1)");
+    const src = gbaTrainerSources(makeRoot(gbaFiles({ "src/data/trainers.h": trainers })));
+    expect(reasonOf(src, "TRAINER_SAWYER_1")).toMatch(/ITEM_CUSTOM_MOVES.*sParty_Sawyer1/);
+    expect(src.get("TRAINER_ROCKET_1")).toMatchObject({ family: "gba" });
+  });
+
+  it("normalises a missing heldItem to ITEM_NONE and pads short moves with MOVE_NONE (F06)", () => {
+    const parties = gbaFiles()["src/data/trainer_parties.h"]!
+      .replace("        .heldItem = ITEM_ORAN_BERRY,\n", "")
+      .replace("{MOVE_TACKLE, MOVE_TAIL_WHIP, MOVE_QUICK_ATTACK, MOVE_NONE}", "{MOVE_TACKLE, MOVE_TAIL_WHIP}");
+    const src = gbaTrainerSources(makeRoot(gbaFiles({ "src/data/trainer_parties.h": parties })));
+    expect(copyableOf(src, "TRAINER_ROCKET_1")).toBe(true);
+    expect(src.get("TRAINER_ROCKET_1")).toEqual({
+      family: "gba", id: "TRAINER_ROCKET_1", kind: "ITEM_CUSTOM_MOVES",
+      members: [{ species: "SPECIES_RATTATA", lvl: 10, iv: 0, heldItem: "ITEM_NONE", moves: ["MOVE_TACKLE", "MOVE_TAIL_WHIP", "MOVE_NONE", "MOVE_NONE"] }],
+    });
+  });
+
   it("marks every trainer unsupported, with the file named, when a layout file is missing or trainers.party exists", () => {
     const missing = gbaTrainerSources(makeRoot({ "include/constants/opponents.h": GBA_OPPONENTS }));
     expect(missing.layout).toMatch(/trainers\.h/);
@@ -121,12 +188,25 @@ describe("gbcPartyLists", () => {
     expect(gbcPartyLists(root).species).toEqual(["BULBASAUR", "IVYSAUR"]);
   });
 
-  it("names the missing file or end marker instead of guessing", () => {
-    expect(() => gbcPartyLists(makeRoot({}))).toThrow(/pokemon_constants\.asm/);
-    const noMoves = makeRoot({ "constants/pokemon_constants.asm": pokemon });
-    expect(() => gbcPartyLists(noMoves)).toThrow(/move_constants\.asm/);
-    const noMarker = makeRoot({ "constants/pokemon_constants.asm": pokemon.replace("DEF NUM_POKEMON", "; DEF NUM_POKEMON"), "constants/move_constants.asm": moves });
-    expect(() => gbcPartyLists(noMarker)).toThrow(/NUM_POKEMON/);
+  it("does not throw on a missing file or end marker: empty lists and a newTrainerBlocked reason naming the problem (F10)", () => {
+    const missing = gbcPartyLists(makeRoot({}));
+    expect(missing).toMatchObject({ species: [], moves: [] });
+    expect(missing.newTrainerBlocked).toMatch(/pokemon_constants\.asm/);
+    const noMoves = gbcPartyLists(makeRoot({ "constants/pokemon_constants.asm": pokemon }));
+    expect(noMoves).toMatchObject({ species: [], moves: [] });
+    expect(noMoves.newTrainerBlocked).toMatch(/move_constants\.asm/);
+    const noMarker = gbcPartyLists(makeRoot({ "constants/pokemon_constants.asm": pokemon.replace("DEF NUM_POKEMON", "; DEF NUM_POKEMON"), "constants/move_constants.asm": moves }));
+    expect(noMarker.newTrainerBlocked).toMatch(/NUM_POKEMON/);
+  });
+});
+
+describe("gbcNewTrainerBlocked (N3, F07)", () => {
+  it("is undefined for a supported layout", () => {
+    expect(gbcNewTrainerBlocked(makeRoot(gbcFiles()))).toBeUndefined();
+  });
+  it.each(["constants/trainer_constants.asm", "data/trainers/parties.asm", "data/trainers/party_pointers.asm"])("names the missing %s", file => {
+    const files = gbcFiles(); delete files[file];
+    expect(gbcNewTrainerBlocked(makeRoot(files))).toContain(file);
   });
 });
 
@@ -184,11 +264,27 @@ describe("loadGbcEventOptions", () => {
       "constants/sprite_constants.asm": L("\tconst_def 1", "\tconst SPRITE_YOUNGSTER"),
     }));
     const options = loadGbcEventOptions(root);
+    expect(options.newTrainerBlocked).toBeUndefined();
     expect(options.species).toEqual(["RATTATA"]);
     expect(options.moves).toEqual(["NO_MOVE", "TACKLE"]);
     const byId = Object.fromEntries(options.trainers.map(t => [t.id, t.copyable]));
     expect(byId["YOUNGSTER,JOEY1"]).toBe(true);
     expect(byId["FALKNER,FALKNER1"]).toMatchObject({ reason: expect.stringMatching(/variable/i) });
     expect(Object.keys(byId)).toEqual(["FALKNER,FALKNER1", "YOUNGSTER,JOEY1", "YOUNGSTER,CAL_DVS"]);
+  });
+
+  it("a missing species list leaves the payload loading, with empty lists and a named blocked reason (F10)", () => {
+    const root = makeRoot(gbcFiles({
+      "constants/move_constants.asm": L("\tconst_def", "\tconst NO_MOVE", "DEF NUM_ATTACKS EQU const_value - 1"),
+      "constants/item_constants.asm": L("\tconst_def 1", "\tconst BERRY"),
+      "constants/event_flags.asm": L("\tconst_def", "\tconst EVENT_A"),
+      "constants/map_constants.asm": L("\tmap_const ROUTE_1, 4, 4"),
+      "constants/sprite_constants.asm": L("\tconst_def 1", "\tconst SPRITE_YOUNGSTER"),
+    }));
+    const options = loadGbcEventOptions(root);
+    expect(options.species).toEqual([]);
+    expect(options.moves).toEqual([]);
+    expect(options.maps).toEqual(["ROUTE_1"]);
+    expect(options.newTrainerBlocked).toMatch(/pokemon_constants\.asm/);
   });
 });

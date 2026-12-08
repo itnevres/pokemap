@@ -132,6 +132,8 @@ Rows 14C-0 to 14C-11 (phase one) and 14C-12 to 14C-14 (phase two) with tiers, fi
 
 ## Questions for the user
 
+**Answered 2026-12-08: the user confirmed every recommended default below (Q1 to Q6), including C20 in Q1.** They are now binding rulings. The options are kept for the record.
+
 None blocks starting phase one. Each has a recommended default; reversing one changes only the task it names.
 
 1. **Scope beyond creation (plan Q1).** Options: (a) create and connect only; (b) create and connect, then phase two = warp destination plus dragging an existing connection's offset, removal later; (c) everything including removal. **Recommended: (b).** Touches 14C-12 to 14C-14. Also say here whether phase two's warp destination should be all-or-nothing in one commit (C20, recommended) or the cheaper two-step.

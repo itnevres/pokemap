@@ -4,7 +4,9 @@ Create a trainer and its party from the Add Object popup, in both families (user
 
 ## Status
 
-Open. Spec written: [2026-12-06-pokemap-plan-19-new-trainers-design.md](../specs/2026-12-06-pokemap-plan-19-new-trainers-design.md) (measurements, rulings N1-N14, verification). The two open questions are answered with recommendations awaiting user confirmation (see Questions). The step plan is below (Global Constraints through Task 19-9); execution starts at Task 19-1.
+Status: complete (Tasks 19-1 to 19-9 merged). Spec: [2026-12-06-pokemap-plan-19-new-trainers-design.md](../../specs/2026-12-06-pokemap-plan-19-new-trainers-design.md) (measurements, rulings N1-N14, verification).
+
+Merged PRs: #100, #101, #102, #103, #104, #105, #106 (Tasks 19-1 to 19-6); #110 (19-7); #109 (19-8 build check and live acceptance report, 19-9 final review and fixes). Task reports and ledgers: `docs/superpowers/task-reports/pokemap-plan-19/`.
 
 ## Depends on
 
@@ -13,7 +15,7 @@ Open. Spec written: [2026-12-06-pokemap-plan-19-new-trainers-design.md](../specs
 
 ## Binding decisions
 
-- D23, D24d, D24f, D29 (text in [decisions.md](decisions.md)).
+- D23, D24d, D24f, D29 (text in [decisions.md](../decisions.md)).
 
 ## Traps and pitfalls
 
@@ -36,7 +38,7 @@ Open. Spec written: [2026-12-06-pokemap-plan-19-new-trainers-design.md](../specs
 
 ## Global Constraints
 
-Every task includes these. Builders read [the spec](../specs/2026-12-06-pokemap-plan-19-new-trainers-design.md) (N1-N14, Measured facts) as well.
+Every task includes these. Builders read [the spec](../../specs/2026-12-06-pokemap-plan-19-new-trainers-design.md) (N1-N14, Measured facts) as well.
 
 - Supported layout: GBA `trainers.h` + `trainer_parties.h` + `opponents.h` with both `TRAINERS_COUNT` and `MAX_TRAINERS_COUNT`; GBC the pret and PerfPlus group layout. Anything else is a named refusal, never a guess (N3).
 - Appending only: a new trainer never changes an existing id, position or byte except the one `TRAINERS_COUNT` value (N2). `MAX_TRAINERS_COUNT` is never edited; no headroom refuses (N6).

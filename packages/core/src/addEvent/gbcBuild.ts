@@ -216,11 +216,12 @@ export function buildGbcAddEvent(text: string, mapName: string, form: AddEventFo
             }
             const result = addGbcTrainer(files, form.newTrainer as AddGbcTrainerRequest);
             if (!result.ok) return fail(result.code, result.message);
+            // N7: free of this add, earlier staged adds and every project constant; checked before this add's own edits join constEdits.
+            if (taken(form.newTrainer.constant)) fail("NAME_TAKEN", `name ${form.newTrainer.constant} is already taken`);
             for (const next of result.edits) {
               const existing = constEdits.find(e => e.path === next.path);
               if (existing) existing.after = next.after; else constEdits.push(next);
             }
-            if (newNames.includes(form.newTrainer.constant)) fail("NAME_TAKEN", `name ${form.newTrainer.constant} is already used by this add`);
             newNames.push(form.newTrainer.constant); trainerNames.push(form.newTrainer.constant); trainerId = result.newId;
           } else {
             const trainer = ctx.options.trainers.find(t => t.id === f.trainer);
