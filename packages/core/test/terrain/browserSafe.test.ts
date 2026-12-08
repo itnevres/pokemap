@@ -15,6 +15,8 @@ function runtimeImports(file: string): string[] {
   // `import x from "y"` and `export ... from "y"`, but not `import type ...` (erased at build time).
   for (const match of text.matchAll(/^\s*(?:import|export)\s+(?!type\b)[^;]*?from\s+["']([^"']+)["']/gm)) found.push(match[1]!);
   for (const match of text.matchAll(/^\s*import\s+["']([^"']+)["']/gm)) found.push(match[1]!);
+  // Dynamic `import("x")` and `require("x")` also end up in the bundle graph.
+  for (const match of text.matchAll(/(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g)) found.push(match[1]!);
   return found;
 }
 
@@ -31,6 +33,7 @@ describe("core/src/terrain is safe to bundle for the browser (Plan 14B T13)", ()
         } else if (spec.startsWith(".")) {
           const target = resolve(dirname(file), spec.replace(/\.js$/, ".ts"));
           if (existsSync(target)) visit(target);
+          else offenders.push(`${file.slice(SRC.length)} imports ${spec}, which does not resolve`);
         }
       }
     };
