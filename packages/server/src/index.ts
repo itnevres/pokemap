@@ -20,6 +20,7 @@ import { readSidecar } from "@pokemap/core/world/sidecar";
 import { warpConnectedMapsFrom } from "@pokemap/core/world/warpGraph";
 import { sidecarRoutes } from "./sidecarRoutes.js";
 import { patternRoutes } from "./patternRoutes.js";
+import { trainerPartyRoutes } from "./trainerPartyRoutes.js";
 import { gbaReadRoutes } from "./gbaReadRoutes.js";
 import { gbaEditRoutes } from "./gbaEditRoutes.js";
 import { encodePng } from "@pokemap/cli/src/png.js";
@@ -112,6 +113,8 @@ export function createProjectHandler(root: string, hooks: AddEventHooks = {}): P
   // Plan 14A task 14A-3: the pattern LIBRARY routes both families share
   // (`pokemap/patterns.json`), mounted once next to `sidecarRoute`.
   const patternRoute = patternRoutes({ root: project.paths.root, family: "gba" });
+  // Plan 19-5: the copy-source party route, one module for both families.
+  const trainerPartyRoute = trainerPartyRoutes({ root: project.paths.root, family: "gba" });
 
   // Shared render helper used by both the /api/render route and warmUp.
   // Returns the cached PNG for `${name}:${border}`, or resolves the layout,
@@ -387,6 +390,7 @@ export function createProjectHandler(root: string, hooks: AddEventHooks = {}): P
 
       // Plan 14A task 14A-3: the pattern LIBRARY routes (list/create/rename/delete).
       if (patternRoute(req, url, send)) return;
+      if (trainerPartyRoute(req, url, send)) return;
 
       // Plan H I2b: the paint/session/commit/event/sign/Indicator routes live in gbaEditRoutes.ts. Its first route
       // (POST /api/edit/<name>/event/create) used to sit above the read-route mount; it runs here now. Disjoint paths:

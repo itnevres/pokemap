@@ -8,6 +8,7 @@ const options: EventOptions = {
   items: ["POTION"], trainers: [{ id: "YOUNGSTER,JOEY1", label: "Joey" }],
   bgTypes: ["BGEVENT_COPY", "BGEVENT_READ", "BGEVENT_ITEM", "BGEVENT_IFSET", "BGEVENT_IFNOTSET"], facings: ["BG_EVENT_PLAYER_FACING_ANY"], secretBases: ["SECRET_BASE_RED_CAVE1"],
   palettes: ["0", "PAL_NPC_RED"], maps: ["ROUTE_29"], objectCap: 15, freeFlagSlots: 48, freeVarSlots: 9,
+  species: ["RATTATA"], moves: ["NO_MOVE"],
 };
 const map: MapEventOptions = { entryPoints: ["ObjectEvent", "Route29Npc"], localScripts: ["Route29Npc"], localTexts: ["Route29Text"], scenes: ["SCENE_ROUTE29_NOOP"], warps: [{ n: 1, x: 2, y: 3 }] };
 const ctx = { mapName: "Route29", x: 2, y: 1, options, map };
