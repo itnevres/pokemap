@@ -657,7 +657,7 @@ PreviewMultiText:
 import { renameSync } from "node:fs";
 import * as trainerSaves from "@pokemap/core/write/save";
 import { addGbaTrainer, type AddGbaTrainerRequest } from "@pokemap/core/trainers/addGbaTrainer";
-import { GBA_EXTRA_COPY, GBA_TRAINER_RELS, gbaAbs, gbaFiles, gbaRequest } from "@pokemap/core/test/helpers/trainerFixtures.js";
+import { GBA_EXTRA_COPY, GBA_TRAINER_RELS, gbaAbs, gbaFiles, gbaRequest } from "@pokemap/core/test/helpers/trainerBuildFixtures.js";
 
 describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA new-trainer add-event routes over a temporary project", () => {
   let root: string, server: Server, base: string;

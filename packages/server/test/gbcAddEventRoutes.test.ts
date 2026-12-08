@@ -548,7 +548,7 @@ PreviewMulti${ending}Text:
 import { existsSync, renameSync } from "node:fs";
 import * as trainerSaves from "@pokemap/core/gbc/write/save";
 import { addGbcTrainer, type AddGbcTrainerRequest } from "@pokemap/core/trainers/addGbcTrainer";
-import { GBC_TRAINER_RELS, gbcFiles, gbcRequest } from "@pokemap/core/test/helpers/trainerFixtures.js";
+import { GBC_TRAINER_RELS, gbcFiles, gbcRequest } from "@pokemap/core/test/helpers/trainerBuildFixtures.js";
 
 describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC new-trainer add-event routes over a temporary project", () => {
   let root: string, server: Server, base: string;

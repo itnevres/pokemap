@@ -9,6 +9,7 @@ const options: EventOptions = {
   items: ["ITEM_POTION"], trainers: [{ id: "TRAINER_RICK", label: "Rick" }],
   bgTypes: ["sign", "hidden_item", "secret_base"], facings: ["BG_EVENT_PLAYER_FACING_ANY"], secretBases: ["SECRET_BASE_RED_CAVE1"],
   palettes: ["0", "PAL_NPC_RED"], maps: ["ROUTE_29"], objectCap: 64, freeFlagSlots: 48, freeVarSlots: 9,
+  species: ["SPECIES_RATTATA"], moves: ["MOVE_NONE"],
 };
 const map: MapEventOptions = { entryPoints: ["ObjectEvent", "Route29Npc"], localScripts: ["Route29Npc"], localTexts: ["Route29Text"], scenes: ["SCENE_ROUTE29_NOOP"], warps: [{ n: 0, x: 2, y: 3 }] };
 const ctx = { mapName: "Route29", x: 2, y: 1, options, map };

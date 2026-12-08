@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { itWithGbcCorpus as it, copyGbcSubjectToTemp, removeTemp } from "../gbc/helpers/corpus.js";
-import { GBC_POINTERS_REL, GBC_TRAINER_RELS, gbcFiles, gbcRequest } from "../helpers/trainerFixtures.js";
+import { GBC_POINTERS_REL, GBC_TRAINER_RELS, gbcFiles, gbcRequest } from "../helpers/trainerBuildFixtures.js";
 import { loadGbcEventOptions } from "../../src/addEvent/gbcOptions.js";
 import { buildGbcAddEvent, type GbcAddCtx } from "../../src/addEvent/gbcBuild.js";
 import { AddEventRefusal, type AddEventForm } from "../../src/addEvent/types.js";

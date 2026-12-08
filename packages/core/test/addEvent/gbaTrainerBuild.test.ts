@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, unlink
 import { dirname, join } from "node:path";
 import { copyGbaAddEventProject, removeGbaTemp } from "../helpers/gbaTempProject.js";
 import { subjectSnapshot } from "../helpers/subjectSnapshot.js";
-import { GBA_EXTRA_COPY, GBA_TRAINER_RELS, gbaAbs, gbaFiles, gbaRequest } from "../helpers/trainerFixtures.js";
+import { GBA_EXTRA_COPY, GBA_TRAINER_RELS, gbaAbs, gbaFiles, gbaRequest } from "../helpers/trainerBuildFixtures.js";
 import { freeGbaSlots, loadGbaEventOptions } from "../../src/addEvent/gbaOptions.js";
 import { buildGbaAddEvent, type GbaAddCtx } from "../../src/addEvent/gbaBuild.js";
 import { AddEventRefusal, type AddEventForm } from "../../src/addEvent/types.js";

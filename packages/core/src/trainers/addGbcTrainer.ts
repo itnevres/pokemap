@@ -75,7 +75,7 @@ function memberProblem(member: AddGbcTrainerMember | undefined, kind: GbcPartyKi
  * counts, so it cannot shift the later ones. Any other code line than the table's own (label, `table_width`,
  * `assert_table_length`) may move entry positions (`REPT`, `IF`, a macro), so it is reported instead of guessed at.
  */
-function groupPointers(text: string): { entries: string[]; unknown?: string } {
+export function groupPointers(text: string): { entries: string[]; unknown?: string } {
   const entries: string[] = [];
   let unknown: string | undefined;
   for (const line of codeLines(text)) {
