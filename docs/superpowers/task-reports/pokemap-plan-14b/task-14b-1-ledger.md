@@ -21,3 +21,13 @@ Tier: **High** (hand-derived oracle; CLAUDE.md trigger). Full workflow: tests fi
 | M2 | swap orthogonal and diagonal weights in `roleDistance` | resolve.test: 12 failed, incl. "shape 17 resolves to 31", "shape 21 resolves to 31", "17 (N,S) to 31 ... = 6", "0 to 7 ... = 9" |
 | M3 | ties go to the highest mask | resolve.test: 5 failed: "shape 0 resolves to 7", "shape 17 resolves to 31", "shape 68 resolves to 124", "shape 85 resolves to 127", "returns a mapped shape for every shape and every deterministic subset..." |
 | M4 | `resolveRole` skips mapped `255` (fails when 255 is the only role) | resolve.test: 3 failed: "with only 255 mapped every one of the 47 shapes resolves to 255", "a mapped shape resolves to itself", "returns a mapped shape for every shape..." |
+
+## Reviews (Codex `gpt-6-astra`; `gpt-6.2-astra` is not on this account; Opus-tier, separate passes)
+
+- Spec review: FINDINGS, one should-fix: `browserSafe.test.ts` missed dynamic `import()`/`require()` and silently skipped unresolved relative imports. Fixed in `4901b940` (both now scanned or reported). All 47 masks, the A/B oracles, the fallback arithmetic and the 13 labels re-derived and confirmed. Report: `task-14b-1-review-spec-astra.md`.
+- Quality review: APPROVED, no findings. Report: `task-14b-1-review-quality-astra.md`.
+
+## Gate at `034da4d3` (origin/master merged in)
+
+6667 pass / 3 fail / 5 skipped, 332 of 334 files passed; typecheck pass; UI build pass; subjects clean before the run.
+Failures, none in 14B-1 code: `core/test/config/engine.test.ts` "parses the subject repo's real porymap.project.cfg" (known env fail, see the conductor brief); `server/test/gbcAddEventRoutes.test.ts` "commit rebuilds symbols after plan..." and "saving the header owner lets another map allocate a new flag" (11.5 s timeouts under load, the known flake; CI on a quiet runner is the arbiter). `EXPECTED_SKIPPED` unchanged (this task adds no skipping tests).
