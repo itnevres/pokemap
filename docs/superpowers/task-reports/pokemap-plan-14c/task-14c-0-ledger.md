@@ -6,3 +6,5 @@
 - Reviews: Codex `gpt-6-astra` (gpt-6.2-astra is not in this account's catalog), separate spec and quality passes: `14c-0-review-spec.md`, `14c-0-review-quality.md`. Both "changes needed".
   - Applied: unused imports removed; `warpEpoch` no longer returned; caches returned as `ReadonlyMap`; `useWorldWarps` typed from `WorldSurfaceAdapter<P, C, W>` (no `unknown` world); pin test hoists its empty `levelByMap`.
   - Declined (spec finding 1): `sideByMap`/`borderEntries`, connection lines and the lens controls stay in the component. They are render derivations that share the one rect projection (P12-6), not fetch seams; moving them would widen the hook parameter lists with no behaviour gain. The plan's seams (warp fetch, encounter fetch, lens overlay inputs) are all moved.
+
+- Gate at 511b3dff: 6642 pass / 1 fail / 332 files (known env fail: core/test/config/engine.test.ts); typecheck pass, UI build pass; subjects unchanged. Canvas dir: 18 files / 382 existing tests unedited, plus 8 new pin tests.
