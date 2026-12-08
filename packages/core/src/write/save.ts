@@ -7,11 +7,19 @@ import { guardLayoutSave, guardMapSave, type Refusal } from "./guards.js";
 import { planBlockdataWrite, planBorderWrite } from "./binary.js";
 import { editJson, insertArrayElement, removeArrayElement, type JsonEdit, type JsonPath } from "./jsonEdit.js";
 import type { NameCheck } from "../addEvent/types.js";
+import { GBA_TRAINER_FILES } from "../addEvent/trainerFiles.js";
 import type { TilesetFileEdit } from "../blockEdit/types.js";
 import {
   assertPreparedTilesetEdits, checkTilesetBaselines, gbaTilesetEffects, prepareTilesetEdits,
   tilesetBaselineRefusals, tilesetSaveChanges,
 } from "../blockEdit/save.js";
+
+/** N7: a staged name that a trainer-file edit introduced (constant or party array) is refused `NAME_TAKEN`; script and text labels stay `LABEL_TAKEN`. */
+export function nameRefusalCode(name: string, edits: readonly ScriptReplace[], trainerFiles: readonly string[]): "NAME_TAKEN" | "LABEL_TAKEN" {
+  const word = new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+  const isTrainerEdit = (e: ScriptReplace) => { const path = e.path.replace(/\\/g, "/"); return trainerFiles.some(f => path === f || path.endsWith(`/${f}`)); };
+  return edits.some(e => isTrainerEdit(e) && word.test(e.after) && !word.test(e.before)) ? "NAME_TAKEN" : "LABEL_TAKEN";
+}
 
 /** Shared name-check logic used by both planSave and commitSave. */
 function checkNewNames(
@@ -26,7 +34,7 @@ function checkNewNames(
     if (result.taken) {
       const where = result.where ?? `data/maps/${mapName}/map.json`;
       refusals.push({
-        code: "LABEL_TAKEN",
+        code: nameRefusalCode(name, session.scriptReplaces ?? [], GBA_TRAINER_FILES),
         subject: where,
         path: where,
         name,

@@ -291,7 +291,8 @@ function EventForm(props: AddEventDialogProps & { api: OptionsApi; ctx: AddEvent
   const source = (f: FieldSpec) => {
     const mode = values[`${f.key}Mode`] ?? "new", name = f.key === "flag" || f.key === "varName";
     if (f.key === "trainer") return <fieldset key={f.key} className="add-event-dialog__source"><legend>Trainer</legend>
-      <label>Trainer source<select aria-label="Trainer source" value={mode} disabled={busy} onChange={e => changeMode("trainer", e.target.value)}><option value="existing">Use existing</option><option value="new" disabled={adapter.family === "gba" && ctx.options.trainerHeadroom === 0}>New trainer</option></select></label>
+      <label>Trainer source<select aria-label="Trainer source" value={mode} disabled={busy} onChange={e => changeMode("trainer", e.target.value)}><option value="existing">Use existing</option><option value="new" disabled={ctx.options.newTrainerBlocked !== undefined || (adapter.family === "gba" && ctx.options.trainerHeadroom === 0)}>New trainer</option></select></label>
+      {ctx.options.newTrainerBlocked !== undefined && <p role="status">{`New trainer is unavailable: ${ctx.options.newTrainerBlocked}`}</p>}
       {adapter.family === "gba" && ctx.options.trainerHeadroom !== undefined && <p role="status">{ctx.options.trainerHeadroom === 0 ? "No trainer ids left: raise MAX_TRAINERS_COUNT by hand (it shifts every system and region flag)" : `${ctx.options.trainerHeadroom} trainer id${ctx.options.trainerHeadroom === 1 ? "" : "s"} left`}</p>}
       {mode === "existing" ? renderSelect(f) : <TrainerPartyEditor family={adapter.family} options={ctx.options} draft={trainerDraft} disabled={busy} onChange={setTrainerDraft} onPickSource={id => { void pickTrainer(id); }} />}
     </fieldset>;

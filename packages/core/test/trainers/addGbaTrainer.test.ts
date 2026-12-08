@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addGbaTrainer } from "../../src/trainers/addGbaTrainer.js";
+import { addGbaTrainer, checkGbaPostconditions } from "../../src/trainers/addGbaTrainer.js";
 import type {
   AddGbaMember,
   AddGbaTrainerFiles,
@@ -460,11 +460,28 @@ describe("addGbaTrainer: derived party name", () => {
     expect(r2.partyName).toBe("sParty_Test1_3");
   });
 
-  it("uses an explicit partyName when it is free", () => {
-    const r = okOf(addGbaTrainer(files(), req({ partyName: "sParty_Albert" })));
-    expect(r.partyName).toBe("sParty_Albert");
-    expect(r.edits[2]!.after.startsWith(PARTIES_BEFORE + "\n")).toBe(true);
-    expect(r.edits[2]!.after).toContain("static const struct TrainerMonNoItemDefaultMoves sParty_Albert[] = {");
+  it("always derives the party name even when an untyped caller supplies an override", () => {
+    const request = { ...req(), partyName: "sParty_Albert" };
+    const r = okOf(addGbaTrainer(files(), request));
+    expect(r.partyName).toBe("sParty_Test1");
+    expect(r.edits[2]!.after).toContain("sParty_Test1[]");
+    expect(r.edits[2]!.after).not.toContain("sParty_Albert");
+    const taken = files({ parties: { path: PARTIES_PATH, text: PARTIES_BEFORE + stubParty("sParty_Test1") } });
+    expect(okOf(addGbaTrainer(taken, request)).partyName).toBe("sParty_Test1_2");
+  });
+
+  it("reserves identifiers in non-trainer arrays and comments", () => {
+    const text = PARTIES_BEFORE + "\nstatic const u8 sParty_New[] = { 0 };\n/* sParty_New_2 */\n";
+    const r = okOf(addGbaTrainer(files({ parties: { path: PARTIES_PATH, text } }), req({ constant: "TRAINER_NEW" })));
+    expect(r.partyName).toBe("sParty_New_3");
+    expect(r.edits[2]!.after.match(/\bsParty_New\[\]/g)).toHaveLength(1);
+  });
+
+  it("suffixes a derived party name reserved by a non-trainer array", () => {
+    const text = PARTIES_BEFORE + "\nstatic const u8 sParty_New[] = { 0 };\n";
+    const r = okOf(addGbaTrainer(files({ parties: { path: PARTIES_PATH, text } }), req({ constant: "TRAINER_NEW" })));
+    expect(r.partyName).toBe("sParty_New_2");
+    expect(r.edits[2]!.after.match(/\bsParty_New\[\]/g)).toHaveLength(1);
   });
 });
 
@@ -515,10 +532,6 @@ describe("addGbaTrainer: refusals", () => {
     expectRefusal(addGbaTrainer(files(), req({ constant: "TRAINER_ROCKET_1" })), "NAME_TAKEN");
   });
 
-  it("NAME_TAKEN when the explicit partyName is already a party array", () => {
-    expectRefusal(addGbaTrainer(files(), req({ partyName: "sParty_Sawyer1" })), "NAME_TAKEN");
-  });
-
   it.each([
     ["constant is lowercase", { constant: "trainer_x" }],
     ["constant is TRAINER_a", { constant: "TRAINER_a" }],
@@ -527,7 +540,8 @@ describe("addGbaTrainer: refusals", () => {
     ["name contains a double quote", { name: 'AL"BERT' }],
     ["name contains a backslash", { name: "AL\\BERT" }],
     ["name contains a line break", { name: "AL\nBERT" }],
-    ["explicit partyName is not an identifier", { partyName: "1party" }],
+    ["name contains lower-case letters", { name: "Albert" }],
+    ["name contains a dollar sign", { name: "AL$BERT" }],
   ] as [string, Partial<AddGbaTrainerRequest>][])("BAD_NAME when %s", (_label, over) => {
     expectRefusal(addGbaTrainer(files(), req(over)), "BAD_NAME");
   });
@@ -579,8 +593,20 @@ describe("addGbaTrainer: refusals", () => {
     expectRefusal(r, "SOURCE_UNSUPPORTED");
   });
 
+  it("SOURCE_UNSUPPORTED when the source row's party macro disagrees with its party array's struct", () => {
+    const full = ghostTrainers("sParty_Sawyer1"), needle = "NO_ITEM_DEFAULT_MOVES(sParty_Sawyer1)";
+    const at = full.lastIndexOf(needle); // the ghost row is the last row
+    expect(at).toBeGreaterThan(0);
+    const mismatched = full.slice(0, at) + "ITEM_CUSTOM_MOVES(sParty_Sawyer1)" + full.slice(at + needle.length);
+    const r = addGbaTrainer(
+      files({ trainers: { path: TRAINERS_PATH, text: mismatched } }),
+      req({ from: "TRAINER_GHOST_1" }),
+    );
+    expectRefusal(r, "SOURCE_UNSUPPORTED");
+  });
+
   const SAWYER_FROM = "TRAINER_SAWYER_1";
-  const ok1 = { species: "SPECIES_RATTATA", lvl: 7, iv: 12 };
+  const ok1 ={ species: "SPECIES_RATTATA", lvl: 7, iv: 12 };
   const BAD_PARTY_CASES: { label: string; from: string; party: AddGbaMember[] }[] = [
     { label: "size 0", from: SAWYER_FROM, party: [] },
     { label: "size 7", from: SAWYER_FROM, party: Array.from({ length: 7 }, () => ({ ...ok1 })) },
@@ -734,8 +760,7 @@ describe("addGbaTrainer: review round 1 hardening", () => {
     const r = addGbaTrainer(files({ opponents: { path: OPP_PATH, text: OPP_FULL } }), req());
     expectRefusal(r, "NO_TRAINER_SLOT");
     if (r.ok) return;
-    expect(r.message).toContain("MAX_TRAINERS_COUNT");
-    expect(r.message).toContain("by hand");
+    expect(r.message).toBe("all spare trainer ids are used (TRAINERS_COUNT is 8, MAX_TRAINERS_COUNT is 8); raising MAX_TRAINERS_COUNT shifts every system and region flag, so do it by hand");
   });
 
   it("UNSUPPORTED_LAYOUT when the last gTrainers row has no trailing comma", () => {
@@ -784,5 +809,47 @@ describe("addGbaTrainer: review round 1 hardening", () => {
     const text = OPP_BEFORE.replace(line, "/* note\n */ " + line);
     expect(text).not.toBe(OPP_BEFORE);
     expectRefusal(addGbaTrainer(files({ opponents: { path: OPP_PATH, text } }), req()), "UNSUPPORTED_LAYOUT");
+  });
+});
+
+describe("addGbaTrainer: identifier length contract", () => {
+  it("accepts exactly 120 suffix characters", () => {
+    expect(addGbaTrainer(files(), req({ constant: "TRAINER_" + "A".repeat(120) })).ok).toBe(true);
+  });
+
+  it("refuses 121 suffix characters with BAD_NAME", () => {
+    expectRefusal(addGbaTrainer(files(), req({ constant: "TRAINER_" + "A".repeat(121) })), "BAD_NAME");
+  });
+
+  it("keeps upper-case digits, spaces and existing punctuation valid", () => {
+    expect(addGbaTrainer(files(), req({ name: "A 1.'-!?" })).ok).toBe(true);
+  });
+});
+
+describe("checkGbaPostconditions", () => {
+  const after = (): AddGbaTrainerFiles => files({
+    opponents: { path: OPP_PATH, text: OPP_AFTER },
+    trainers: { path: TRAINERS_PATH, text: TRAINERS_WITHOUT_CLOSE + ROW_FROM_SAWYER + "};\n" },
+    parties: { path: PARTIES_PATH, text: PARTIES_BEFORE + "\n" + PARTY_DEFAULT },
+  });
+  const derived = { constant: "TRAINER_TEST_1", partyName: "sParty_Test1" };
+
+  it("accepts all five postconditions", () => {
+    expect(checkGbaPostconditions(files(), after(), derived)).toBeUndefined();
+  });
+
+  it.each([
+    ["new define has the old count", "opponents", "TRAINER_TEST_1          5", "TRAINER_TEST_1          4", "new trainer define"],
+    ["new define is present", "opponents", "#define TRAINER_TEST_1          5", "", "new trainer define"],
+    ["count increments", "opponents", "TRAINERS_COUNT          6", "TRAINERS_COUNT          5", "TRAINERS_COUNT"],
+    ["maximum is unchanged", "opponents", "MAX_TRAINERS_COUNT      8", "MAX_TRAINERS_COUNT      9", "MAX_TRAINERS_COUNT"],
+    ["new row is present", "trainers", "[TRAINER_TEST_1]", "[TRAINER_OTHER]", "trainer row"],
+    ["row references the derived party", "trainers", "NO_ITEM_DEFAULT_MOVES(sParty_Test1)", "NO_ITEM_DEFAULT_MOVES(sParty_Other)", "trainer row"],
+    ["new party is present", "parties", "sParty_Test1[]", "sParty_Other[]", "party array"],
+  ] as const)("rejects corruption: %s", (_label, file, from, to, problem) => {
+    const corrupted = after();
+    expect(corrupted[file].text).toContain(from);
+    corrupted[file].text = corrupted[file].text.replace(from, to);
+    expect(checkGbaPostconditions(files(), corrupted, derived)).toContain(problem);
   });
 });

@@ -259,11 +259,12 @@ export function buildGbaAddEvent(map: MapData, scriptsInc: string | null, form: 
             const result = addGbaTrainer({ opponents: file(GBA_TRAINER_FILES[0]), trainers: file(GBA_TRAINER_FILES[1]),
               parties: file(GBA_TRAINER_FILES[2]), ...(existsSync(partyPath) ? { trainersParty: partyPath } : {}) }, form.newTrainer as AddGbaTrainerRequest);
             if (!result.ok) return fail(result.code, result.message);
+            // N7: the new constant and party array must be free of this add, earlier staged adds and the project's own names.
+            for (const n of [result.define, result.partyName]) if (taken(n)) fail("NAME_TAKEN", `name ${n} is already taken`);
             for (const next of result.edits) {
               const existing = scriptReplaces.find(e => e.path === next.path);
               if (existing) existing.after = next.after; else scriptReplaces.push(next);
             }
-            for (const n of [result.define, result.partyName]) if (newNames.includes(n)) fail("NAME_TAKEN", `name ${n} is already used by this add`);
             newNames.push(result.define, result.partyName); trainerNames.push(result.define, result.partyName); trainer = result.define;
           } else trainer = option(f.trainer, ctx.options.trainers.map(t => t.id), "trainer");
           sight = String(number(f.sightRange, "3", "sight range", 0, 255));

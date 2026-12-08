@@ -161,10 +161,7 @@ it("refuses NAME_TAKEN for an existing trainer constant with the patcher's messa
   expect(expected).toMatchObject({ ok: false, code: "NAME_TAKEN" });
   refuses("NAME_TAKEN", () => build(trainerForm(taken)), (expected as { message: string }).message);
 });
-it("refuses a taken party array name with NAME_TAKEN and an empty party with BAD_PARTY, as the patcher does", () => {
-  const partyTaken = { ...request, partyName: /static const struct \w+ (\w+)\[\]/.exec(files.parties.text)![1]! };
-  expect(addGbaTrainer(files, partyTaken)).toMatchObject({ ok: false, code: "NAME_TAKEN" });
-  refuses("NAME_TAKEN", () => build(trainerForm(partyTaken)));
+it("refuses an empty party with BAD_PARTY, as the patcher does", () => {
   const noParty = { ...request, party: [] };
   expect(addGbaTrainer(files, noParty)).toMatchObject({ ok: false, code: "BAD_PARTY" });
   refuses("BAD_PARTY", () => build(trainerForm(noParty)));
@@ -269,4 +266,25 @@ it("newTrainer constant equal to this add's own script label is refused NAME_TAK
   const base = trainerForm(request);
   const form = { ...base, fields: { ...base.fields, label: request.constant } } as AddEventForm;
   refuses("NAME_TAKEN", () => build(form));
+});
+
+/** F02 (N7): an earlier staged NPC add defines `label`; a new trainer carrying that name in the same map must be refused at create time. */
+const npcDefining = (label: string): AddEventForm => ({ kind: "object", objectType: "npc", x: 5, y: 6,
+  fields: { sprite: "OBJ_EVENT_GFX_YOUNGSTER", movement: "MOVEMENT_TYPE_FACE_DOWN" }, script: { mode: "new", label, text: "Hello there!" } });
+const afterNpc = (label: string) => {
+  const first = build(npcDefining(label));
+  return { source: applyScriptAppend(inc, first.scriptAppends[0]!), context: { ...ctx, scriptReplaces: first.scriptReplaces } };
+};
+it("F02 a new trainer constant defined by an earlier staged add in the same map is refused NAME_TAKEN", () => {
+  const { source, context } = afterNpc("TRAINER_POKEMAP_DUP");
+  refuses("NAME_TAKEN", () => build(trainerForm({ ...request, constant: "TRAINER_POKEMAP_DUP" }), context, source), "TRAINER_POKEMAP_DUP");
+});
+it("F02 the derived party array name defined by an earlier staged add in the same map is refused NAME_TAKEN", () => {
+  const party = oracle().partyName;
+  const { source, context } = afterNpc(party);
+  refuses("NAME_TAKEN", () => build(trainerForm(request), context, source), party);
+});
+it("F02 a new trainer constant already known to the project name check is refused NAME_TAKEN", () => {
+  const define = oracle().define;
+  refuses("NAME_TAKEN", () => build(trainerForm(request), { ...ctx, check: (name) => ({ taken: name === define }) }), define);
 });

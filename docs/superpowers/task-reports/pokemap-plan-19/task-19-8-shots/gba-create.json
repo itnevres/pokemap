@@ -1,0 +1,67 @@
+[
+ {
+  "name": "hub opens the scratch clone",
+  "ok": true,
+  "detail": "200"
+ },
+ {
+  "name": "Copy from lists enabled sources",
+  "ok": true,
+  "detail": "1360 enabled"
+ },
+ {
+  "name": "Add member adds one member",
+  "ok": true,
+  "detail": "1 -> 2"
+ },
+ {
+  "name": "Add enabled for a valid form",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "preview lists include/constants/opponents.h",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "preview lists src/data/trainers.h",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "preview lists src/data/trainer_parties.h",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "new trainer reached disk",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "create: include/constants/opponents.h keeps every old line (insertions only)",
+  "ok": true,
+  "detail": "#define TRAINERS_COUNT                      1396"
+ },
+ {
+  "name": "create: src/data/trainers.h keeps every old line (insertions only)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "create: src/data/trainer_parties.h keeps every old line (insertions only)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "TRAINERS_COUNT bumped by one",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "reload: new trainer in the Trainer select",
+  "ok": true,
+  "detail": "1398 options"
+ }
+]

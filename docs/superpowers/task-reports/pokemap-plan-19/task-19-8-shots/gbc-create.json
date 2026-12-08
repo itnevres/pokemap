@@ -1,0 +1,52 @@
+[
+ {
+  "name": "hub opens the scratch clone",
+  "ok": true,
+  "detail": "200"
+ },
+ {
+  "name": "Copy from lists enabled sources",
+  "ok": true,
+  "detail": "520 enabled"
+ },
+ {
+  "name": "Add member adds one member",
+  "ok": true,
+  "detail": "1 -> 2"
+ },
+ {
+  "name": "Add enabled for a valid form",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "preview lists constants/trainer_constants.asm",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "preview lists data/trainers/parties.asm",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "new trainer reached disk",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "create: constants/trainer_constants.asm keeps every old line (insertions only)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "create: data/trainers/parties.asm keeps every old line (insertions only)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "reload: new trainer in the Trainer select",
+  "ok": true,
+  "detail": "543 options"
+ }
+]
