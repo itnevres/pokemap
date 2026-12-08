@@ -896,7 +896,7 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA new-trainer add-event routes ove
     const listed = async () => ((await req("/api/event-options")).body.trainers as { id: string; label: string }[]).filter(t => t.id === define);
     expect(await listed()).toEqual([]);
     await create();
-    expect(await listed()).toEqual([{ id: define, label: define }]);
+    expect(await listed()).toEqual([{ id: define, label: define, copyable: { reason: expect.stringContaining("unsaved") } }]);
     expect((await req(`/api/event-options/${other}`)).status).toBe(200);
     const placed = { kind: "object", objectType: "trainer", x: 1, y: 1, fields: { sprite: "OBJ_EVENT_GFX_YOUNGSTER", trainer: define },
       texts: form().texts };

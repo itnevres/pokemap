@@ -239,3 +239,9 @@ it.each([2, 3])("a rename failure on entry %i leaves the map and both trainer fi
     expect(readdirSync(dir).filter((n) => n.includes(".pokemap-tmp-")), dir).toEqual([]);
   }
 });
+
+it("newTrainer constant equal to this add's own script label is refused NAME_TAKEN and stages nothing", () => {
+  const base = trainerForm(request);
+  const form = { ...base, fields: { ...base.fields, label: request.constant } } as AddEventForm;
+  refuses("NAME_TAKEN", () => build(form));
+});

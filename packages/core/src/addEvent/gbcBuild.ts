@@ -30,7 +30,7 @@ export function defaultGbcLabel(mapName: string, kind: EventKind, check: NameChe
 
 /** Build a complete candidate; never mutates context, text, or the session. */
 export function buildGbcAddEvent(text: string, mapName: string, form: AddEventForm, ctx: GbcAddCtx): {
-  text: string; events: GbcMapEvents; constEdits: FileReplace[]; newNames: string[]; created: { kind: EventKind; index: number };
+  text: string; events: GbcMapEvents; constEdits: FileReplace[]; newNames: string[]; trainerNames?: string[]; created: { kind: EventKind; index: number };
   /** What this add owns, for the delete that drops it (Plan H B4); `null` for a warp. */
   owned: Omit<OwnedGbcAdd, "newNames"> | null;
 } {
@@ -38,7 +38,7 @@ export function buildGbcAddEvent(text: string, mapName: string, form: AddEventFo
   const fail = (code: RefusalCode, message: string, file = path): never => {
     throw new AddEventRefusal(code, `${mapName}: ${file}: ${message}`, file);
   };
-  const newNames: string[] = [];
+  const newNames: string[] = [], trainerNames: string[] = [];
   const flagConsts: string[] = [];
   const constEdits = ctx.constEdits.map(e => ({ ...e }));
   // Macro-generated definitions missed by the symbol index cannot be checked
@@ -220,7 +220,8 @@ export function buildGbcAddEvent(text: string, mapName: string, form: AddEventFo
               const existing = constEdits.find(e => e.path === next.path);
               if (existing) existing.after = next.after; else constEdits.push(next);
             }
-            newNames.push(form.newTrainer.constant); trainerId = result.newId;
+            if (newNames.includes(form.newTrainer.constant)) fail("NAME_TAKEN", `name ${form.newTrainer.constant} is already used by this add`);
+            newNames.push(form.newTrainer.constant); trainerNames.push(form.newTrainer.constant); trainerId = result.newId;
           } else {
             const trainer = ctx.options.trainers.find(t => t.id === f.trainer);
             if (!trainer || !/^[A-Za-z_]\w*,[A-Za-z_]\w*$/.test(trainer.id)) return fail("BAD_OPTION", `invalid trainer ${f.trainer}`);
@@ -257,7 +258,7 @@ export function buildGbcAddEvent(text: string, mapName: string, form: AddEventFo
     }
     const owned = form.kind === "warp" ? null : { kind: form.kind as "object" | "coord" | "bg", script: form.kind === "object" ? args![11]! : args![3]!,
       eventFlag: form.kind === "object" ? args![12]! : "", blocks: [...blocks], consts: flagConsts.map(name => ({ path: "constants/event_flags.asm", name })) };
-    return { ...result, constEdits, newNames, created: { kind: form.kind, index }, owned };
+    return { ...result, constEdits, newNames, trainerNames, created: { kind: form.kind, index }, owned };
   } catch (error) {
     if (error instanceof AddEventRefusal) {
       if (error.path !== path && error.path !== "constants/event_flags.asm") fail(error.code, error.message);

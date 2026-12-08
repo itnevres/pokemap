@@ -14,3 +14,11 @@ Tier: HIGH (save/discard ownership, subject-repo writes, atomic multi-file commi
 
 Known accepted risk (plan): map B may reference a trainer map A only staged; if A discards, B's script references a missing trainer.
 Env flakes seen under load: gbaCopy/gbaBuild/gbaTrainerBuild beforeAll hook 10s, GBC "rebuilds symbols" tests 8s; all pass alone.
+
+## Reviews (Codex gpt-6-astra, spec and quality run as separate passes; task-19-6-review-spec.md / -quality.md)
+Fixed:
+- Spec High: trainer constant equal to the add's own script label bypassed collision checks -> builders now refuse NAME_TAKEN (tests added in gbaTrainerBuild / gbcTrainerBuild).
+- Spec Medium: GBA S9 asserted refs without `copyable` (staged refs now carry `copyable: {reason}` per the 19-5 field) -> test updated.
+- Quality High (delete): trainer names were in the object's owned `newNames`, so deleting a pending object dropped them while the staged trainer edits stayed -> builders return `trainerNames`; routes exclude them from the owned record.
+- Quality Medium: `moves: null` (default-move party member) was rejected 400 by formOf -> accepted.
+Accepted (plan-sanctioned, logged earlier): map B can reference a trainer only map A staged; discarding A leaves B referencing a missing constant. No new test for the delete-ownership and moves:null fixes beyond existing suites (not mutation-checked).

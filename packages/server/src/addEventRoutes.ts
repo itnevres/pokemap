@@ -122,7 +122,7 @@ function formOf(value: unknown, width: number, height: number): AddEventForm {
       || (t.partyName !== undefined && typeof t.partyName !== "string") || !Array.isArray(t.party)
       || !t.party.every(member => plain(member) && Object.entries(member).every(([key, v]) =>
         typeof v === "string" || typeof v === "number" || (key === "heldItem" && v === null)
-        || (key === "moves" && Array.isArray(v) && v.every(move => typeof move === "string"))))) return fail();
+        || (key === "moves" && (v === null || (Array.isArray(v) && v.every(move => typeof move === "string"))))))) return fail();
   }
   const s = value.script;
   if (s !== undefined && (!obj(s) || !["existing", "new", "copy"].includes(s.mode as string) || typeof s.label !== "string"
@@ -326,7 +326,7 @@ export function createGbaAddEventRoutes(project: Project, store: GbaStore, hooks
       });
       const added = addEvent(candidate.map, form.kind, built.value);
       candidate.map = added.map; const owns = built.scriptAppends.length || built.newNames.length || built.slots.length
-        ? { appends: built.scriptAppends, newNames: built.newNames, slots: built.slots } : undefined;
+        ? { appends: built.scriptAppends, newNames: built.newNames.filter(n => !built.trainerNames?.includes(n)), slots: built.slots } : undefined;
       candidate.insertOps = [...candidate.insertOps, { ...added.insertOp, index: appendIndex(candidate, form.kind), ...(owns ? { owns } : {}) }];
       candidate.scriptAppends = [...(candidate.scriptAppends ?? []), ...built.scriptAppends];
       candidate.scriptReplaces = built.scriptReplaces; candidate.newNames = [...(candidate.newNames ?? []), ...built.newNames];
@@ -404,7 +404,7 @@ export function createGbcAddEventRoutes(proj: GbcProject, store: GbcStore, hooks
       candidate.eventsText = built.text; candidate.events = parseMapEvents(built.text, name);
       candidate.constEdits = built.constEdits; candidate.newNames = [...(candidate.newNames ?? []), ...built.newNames];
       if (built.owned && (built.owned.blocks.length || built.owned.consts.length || built.newNames.length)) {
-        candidate.ownedAdds = [...(candidate.ownedAdds ?? []), { ...built.owned, newNames: built.newNames }];
+        candidate.ownedAdds = [...(candidate.ownedAdds ?? []), { ...built.owned, newNames: built.newNames.filter(n => !built.trainerNames?.includes(n)) }];
       }
       checkCandidateNames(candidate, check(name)); hooks.verifyCandidate?.(candidate);
       entry.stack.push(entry.session, snapshotCommand<GbcEditSession>(`add ${form.kind}`, prev, gbcSnapshotOf(candidate)));
