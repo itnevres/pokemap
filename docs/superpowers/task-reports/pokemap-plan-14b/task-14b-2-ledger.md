@@ -35,3 +35,7 @@ Tier: **High** (shared engine; hand-derived oracle grids; chunking-independence 
 ## Mutation checks after the fix round (new code; every one fails named tests)
 
 Original M1-M8 re-run against the refactored `apply.ts` as R1-R8 (R1 repair only targets: 5 fail; R2 out-of-map not terrain: 2; R3 erase over non-terrain: 3; R4 rewrite non-terrain neighbours: 22; R5 collision on GBC: 1; R6 masks from the pre-stroke grid: 12; R7 repair rewrites extra members: 2; R8 erased cell stays terrain: 4), plus new N1-N7: N1 erase repairs around non-terrain targets ("an erase target that is not terrain triggers no repair ..."), N2 erase id as extra member ("the erase block is never terrain ..."), N3 GBA writes missing collision ("GBA: an erase cell without collision ..."), N4 lenient role keys ("a role key that is not canonical decimal text ..."), N5 fractional targets ("targets that are not whole numbers ..."), N6 short blocks array ("a target past the end of a short blocks array ..."), N7 `changed` lists every affected cell (14 fail).
+
+## Gate (origin/master merged in, head before this ledger line `7f12ebd7`)
+
+6716 pass / 1 fail / 5 skipped, 336 of 337 files passed; typecheck pass; UI build pass; subjects clean. Only failure: `core/test/config/engine.test.ts` "parses the subject repo's real porymap.project.cfg" (known env fail). `EXPECTED_SKIPPED` unchanged.
