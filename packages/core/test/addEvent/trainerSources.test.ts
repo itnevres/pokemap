@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { gbaPartyLists, gbaTrainerSources } from "../../src/addEvent/gbaOptions.js";
+import { gbaPartyLists, gbaTrainerSources, trainerHeadroomOf } from "../../src/addEvent/gbaOptions.js";
 import { gbcPartyLists, gbcTrainerSources, loadGbcEventOptions } from "../../src/addEvent/gbcOptions.js";
 import { copyableOf, guardedSources } from "../../src/addEvent/sources.js";
 import { GBA_OPPONENTS, L, gbaFiles, gbcFiles, makeRoot, removeRoots } from "../helpers/trainerFixtures.js";
@@ -38,6 +38,19 @@ describe("gbaPartyLists", () => {
     expect(() => gbaPartyLists(makeRoot({}))).toThrow(/species\.h/);
     const noMarker = makeRoot({ "include/constants/species.h": speciesH, "include/constants/moves.h": "#define MOVE_NONE 0\n" });
     expect(() => gbaPartyLists(noMarker)).toThrow(/MOVES_COUNT/);
+  });
+});
+
+describe("trainerHeadroomOf (N6)", () => {
+  const opponents = (count: string, max: string) => L("#define TRAINER_NONE 0", `#define TRAINERS_COUNT ${count}`, `#define MAX_TRAINERS_COUNT ${max}`);
+  it("is MAX_TRAINERS_COUNT minus TRAINERS_COUNT", () => {
+    expect(trainerHeadroomOf(makeRoot({ "include/constants/opponents.h": opponents("855", "864") }))).toEqual({ trainerHeadroom: 9 });
+    expect(trainerHeadroomOf(makeRoot({ "include/constants/opponents.h": opponents("864", "864") }))).toEqual({ trainerHeadroom: 0 });
+  });
+  it("is absent, not 0, when the pair is missing, not decimal or the file is gone", () => {
+    expect(trainerHeadroomOf(makeRoot({ "include/constants/opponents.h": L("#define MAX_TRAINERS_COUNT 768") }))).toEqual({});
+    expect(trainerHeadroomOf(makeRoot({ "include/constants/opponents.h": opponents("0x10", "864") }))).toEqual({});
+    expect(trainerHeadroomOf(makeRoot({}))).toEqual({});
   });
 });
 
