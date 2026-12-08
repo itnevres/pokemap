@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { errorMessage } from "../errorMessage.js";
 
 export interface AtomicEntry {
@@ -15,13 +15,24 @@ export interface AtomicIo {
   writeFileSync(path: string, data: Buffer, options?: { flag?: string }): void;
   renameSync(oldPath: string, newPath: string): void;
   unlinkSync(path: string): void;
+  mkdirSync?(path: string): void;
+  rmdirSync?(path: string): void;
 }
 
-const defaultIo: AtomicIo = { existsSync, readFileSync, writeFileSync, renameSync, unlinkSync };
+const defaultIo: AtomicIo = {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  renameSync,
+  unlinkSync,
+  mkdirSync,
+  rmdirSync,
+};
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code;
 
 /**
  * Stages and checks all bytes before swapping; on failure, restores swapped targets and cleans temps best effort.
+ * Missing parent folders inside root are created top-down and rolled back (deepest first) on failure; root itself is never created.
  * A crash or another program writing between the check and rename is outside this guarantee.
  * Every entry must lie inside `root`; otherwise it throws before any IO, so nothing is written (D25, S2).
  */
@@ -39,9 +50,37 @@ export function writeFilesAtomically(entries: AtomicEntry[], root: string, io: A
   const ownedTemps = new Set<string>();
   const staged: { temp: string; entry: AtomicEntry }[] = [];
   const swapped: AtomicEntry[] = [];
+  const created: string[] = [];
   let operation = "";
+  const mkdirSync = io.mkdirSync ?? defaultIo.mkdirSync;
+  const rmdirSync = io.rmdirSync ?? defaultIo.rmdirSync;
 
   try {
+    // Create missing parent folders inside root, top-down (shallowest first), one level at a time.
+    // root itself is never created. Record what this call actually created so it can be rolled back.
+    const resolvedRoot = resolve(root);
+    const wanted = new Set<string>();
+    for (const entry of entries) {
+      let cursor = dirname(resolve(entry.path));
+      while (cursor !== resolvedRoot) {
+        if (!io.existsSync(cursor)) wanted.add(cursor);
+        const parent = dirname(cursor);
+        if (parent === cursor) break;
+        cursor = parent;
+      }
+    }
+    const depth = (path: string) => path.split(sep).length;
+    for (const path of [...wanted].sort((a, b) => depth(a) - depth(b))) {
+      operation = `Failed to create folder ${path}`;
+      try {
+        mkdirSync(path);
+        created.push(path);
+      } catch (error) {
+        if (errorCode(error) === "EEXIST") continue; // belongs to someone else, not ours
+        throw error;
+      }
+    }
+
     for (const entry of entries) {
       operation = `Failed to write temp file for ${entry.path}`;
       while (true) {
@@ -97,6 +136,15 @@ export function writeFilesAtomically(entries: AtomicEntry[], root: string, io: A
       } catch (cleanupError) {
         // A failed create can leave no file; that is already clean.
         if (errorCode(cleanupError) !== "ENOENT") messages.push(`temp not removed: ${temp} (delete it)`);
+      }
+    }
+    // Roll back folders this call created, deepest first. A folder that cannot be removed is left and listed.
+    const depth = (path: string) => path.split(sep).length;
+    for (const path of [...created].sort((a, b) => depth(b) - depth(a))) {
+      try {
+        rmdirSync(path);
+      } catch {
+        messages.push(`folder not removed: ${path} (delete it)`);
       }
     }
     throw new Error(messages.join("; "));
