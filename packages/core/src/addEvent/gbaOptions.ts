@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join, normalize } from "node:path";
 import { parseMapGroups } from "../load/maps.js";
 import { projectPaths } from "../config/paths.js";
+import { errorMessage } from "../errorMessage.js";
 import { cDefines, copyableOf, guardedSources, optionName, read, textFiles } from "./sources.js";
 import { readGbaOpponents, readGbaParties, readGbaTrainerRows, type GbaParty } from "../trainers/gbaTrainers.js";
 import { TrainerSources, type EventOptions, type GbaBehaviors, type TrainerParty } from "./types.js";
@@ -98,24 +99,47 @@ export function freeGbaSlots(root: string, kind: "FLAG" | "VAR"): string[] {
   return unusedSlots(root)[kind];
 }
 
-/** Party member pickers (N10), from the project's own headers. Throws naming the file when one is missing.
+/** Party member pickers (N10), from the project's own headers. A missing or unreadable list file does not throw (the
+ * options payload must still load for NPC and warp dialogs): both lists are then empty and `newTrainerBlocked` names the file.
  * Species stop at NUM_SPECIES and moves at MOVES_COUNT: what follows (the graphics-only Unown block, the shiny tag,
  * spelling aliases, MOVE_UNAVAILABLE) is not a species or a move a party can hold. */
-export function gbaPartyLists(root: string): { species: string[]; moves: string[] } {
+export function gbaPartyLists(root: string): { species: string[]; moves: string[]; newTrainerBlocked?: string } {
   const names = (file: string, prefix: string, skip: readonly string[], marker: string) => {
     const path = join(root, "include/constants", file);
-    if (!existsSync(path)) throw new Error(`${root}: include/constants/${file}: missing (party editor lists)`);
+    if (!existsSync(path)) throw new Error(`include/constants/${file}: missing (party editor lists)`);
     let text = read(path);
     const end = text.search(new RegExp(String.raw`^\s*#define[ \t]+${marker}\b`, "m"));
-    if (end < 0) throw new Error(`${root}: include/constants/${file}: missing ${marker}`);
+    if (end < 0) throw new Error(`include/constants/${file}: missing ${marker}`);
     text = text.slice(0, end);
     return [...new Set(cDefines(text).map(d => d.name).filter(n => n.startsWith(prefix) && optionName(n) && !skip.includes(n)))];
   };
-  return {
-    species: names("species.h", "SPECIES_", ["SPECIES_NONE", "SPECIES_EGG"], "NUM_SPECIES")
-      .filter(n => !n.startsWith("SPECIES_OLD_UNOWN_")),
-    moves: names("moves.h", "MOVE_", [], "MOVES_COUNT"),
-  };
+  try {
+    return {
+      species: names("species.h", "SPECIES_", ["SPECIES_NONE", "SPECIES_EGG"], "NUM_SPECIES")
+        .filter(n => !n.startsWith("SPECIES_OLD_UNOWN_")),
+      moves: names("moves.h", "MOVE_", [], "MOVES_COUNT"),
+    };
+  } catch (error) {
+    return { species: [], moves: [], newTrainerBlocked: `Species and move lists cannot be read: ${errorMessage(error)}` };
+  }
+}
+
+/** N3: why "New trainer" cannot work in this project, or undefined when the layout is supported. Mirrors the layout
+ * refusals of `addGbaTrainer` so the dialog says so up front instead of the save refusing by name. */
+export function gbaNewTrainerBlocked(root: string): string | undefined {
+  if (existsSync(join(root, "src/data/trainers.party"))) return "src/data/trainers.party layouts are unsupported";
+  for (const file of ["src/data/trainers.h", "src/data/trainer_parties.h"]) {
+    if (!existsSync(join(root, file))) return `Missing ${file}: this project does not keep trainers in the supported layout`;
+  }
+  const opponents = join(root, "include/constants/opponents.h");
+  if (!existsSync(opponents)) return "Missing include/constants/opponents.h: this project does not keep trainers in the supported layout";
+  const parsed = readGbaOpponents(read(opponents));
+  for (const [name, found] of [["TRAINERS_COUNT", parsed.trainersCount], ["MAX_TRAINERS_COUNT", parsed.maxTrainersCount]] as const) {
+    if (found) continue;
+    const opaque = parsed.opaque.find(o => o.name === name);
+    return `include/constants/opponents.h: ${name} ${opaque ? `is not usable (${opaque.reason})` : "is missing"}`;
+  }
+  return undefined;
 }
 
 const GBA_TOKEN = /^[A-Z][A-Z0-9_]*$/;
@@ -159,8 +183,17 @@ export function gbaTrainerSources(root: string): TrainerSources {
     const party = parties.get(row.fields.partyArg);
     if (!party) { out.set(row.constant, { reason: `Party array ${row.fields.partyArg} was not found in trainer_parties.h` }); continue; }
     if (party.opaque !== null || party.kind === null) { out.set(row.constant, { reason: `Party ${party.name} is not readable: ${party.opaque ?? "unknown struct"}` }); continue; }
+    // The row's macro and the array's struct must agree, or the copied row and party would no longer match each other.
+    if (row.fields.partyMacro !== party.kind) {
+      out.set(row.constant, { reason: `Row uses ${row.fields.partyMacro} but party ${party.name} is a ${party.structName}` });
+      continue;
+    }
+    // Normalise what C zero-initialises or what a short initialiser leaves out, so the copy is complete (N4).
+    const hasItem = party.kind === "ITEM_DEFAULT_MOVES" || party.kind === "ITEM_CUSTOM_MOVES";
     const members = party.members.map(m => ({
-      species: m.species, lvl: m.lvl, iv: m.iv, ...(m.heldItem !== null ? { heldItem: m.heldItem } : {}), ...(m.moves !== null ? { moves: m.moves } : {}),
+      species: m.species, lvl: m.lvl, iv: m.iv,
+      ...(m.heldItem !== null ? { heldItem: m.heldItem } : hasItem ? { heldItem: "ITEM_NONE" } : {}),
+      ...(m.moves !== null ? { moves: m.moves.length < 4 ? [...m.moves, ...Array<string>(4 - m.moves.length).fill("MOVE_NONE")] : m.moves } : {}),
     }));
     const problem = gbaPartyProblem(party.kind, members);
     out.set(row.constant, problem ? { reason: problem } : { family: "gba", id: row.constant, kind: party.kind, members });
@@ -182,6 +215,9 @@ export function loadGbaEventOptions(root: string): EventOptions {
   const maps = parseMapGroups(read(projectPaths(root).mapGroupsJson)).allMapNames();
   const slots = unusedSlots(root);
   const sources = guardedSources(() => gbaTrainerSources(root));
+  const lists = gbaPartyLists(root);
+  let blocked: string | undefined;
+  try { blocked = gbaNewTrainerBlocked(root) ?? lists.newTrainerBlocked; } catch (error) { blocked = `Trainer files could not be read: ${errorMessage(error)}`; }
   const cap = defs.find(d => d.name === "OBJECT_EVENT_TEMPLATES_COUNT");
   if (!cap || !/^\d+$/.test(cap.value)) throw new Error(`${root}: include/constants/global.h: missing numeric OBJECT_EVENT_TEMPLATES_COUNT`);
   // Reuse the configured event-object header path rather than a second path convention.
@@ -210,7 +246,8 @@ export function loadGbaEventOptions(root: string): EventOptions {
       .map(d => d.name).filter(n => n.startsWith("TRAINER_") && optionName(n)).map(id => ({ id, label: id, copyable: copyableOf(sources, id) })),
     bgTypes: ["sign", "hidden_item", "secret_base"], facings: names("BG_EVENT_PLAYER_FACING_"),
     secretBases: baseDefs.filter(d => baseIds.has(d.name)).map(d => d.name), palettes: [], maps, objectCap: Number(cap.value),
-    freeFlagSlots: slots.FLAG.length, freeVarSlots: slots.VAR.length, ...gbaPartyLists(root), ...trainerHeadroomOf(root),
+    freeFlagSlots: slots.FLAG.length, freeVarSlots: slots.VAR.length, species: lists.species, moves: lists.moves, ...trainerHeadroomOf(root),
+    ...(blocked !== undefined ? { newTrainerBlocked: blocked } : {}),
   };
 }
 

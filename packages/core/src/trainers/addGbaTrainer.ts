@@ -172,6 +172,9 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
   if (!sourceParty || sourceParty.opaque !== null || sourceParty.kind === null) {
     return refuse("SOURCE_UNSUPPORTED", `Source party ${fields.partyArg} is missing, opaque or has an unsupported kind`);
   }
+  if (fields.partyMacro !== sourceParty.kind) {
+    return refuse("SOURCE_UNSUPPORTED", `Source row uses ${fields.partyMacro} but party ${fields.partyArg} is a ${sourceParty.kind} array`);
+  }
   const hasItem = sourceParty.kind === "ITEM_DEFAULT_MOVES" || sourceParty.kind === "ITEM_CUSTOM_MOVES";
   const hasMoves = sourceParty.kind === "NO_ITEM_CUSTOM_MOVES" || sourceParty.kind === "ITEM_CUSTOM_MOVES";
   if (!Array.isArray(request.party) || request.party.length < 1 || request.party.length > 6) {

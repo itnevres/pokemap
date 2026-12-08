@@ -593,8 +593,18 @@ describe("addGbaTrainer: refusals", () => {
     expectRefusal(r, "SOURCE_UNSUPPORTED");
   });
 
+  it("SOURCE_UNSUPPORTED when the source row's party macro disagrees with its party array's struct", () => {
+    const mismatched = ghostTrainers("sParty_Sawyer1").replace("NO_ITEM_DEFAULT_MOVES(sParty_Sawyer1)", "ITEM_CUSTOM_MOVES(sParty_Sawyer1)");
+    expect(mismatched).toContain("ITEM_CUSTOM_MOVES(sParty_Sawyer1)");
+    const r = addGbaTrainer(
+      files({ trainers: { path: TRAINERS_PATH, text: mismatched } }),
+      req({ from: "TRAINER_GHOST_1" }),
+    );
+    expectRefusal(r, "SOURCE_UNSUPPORTED");
+  });
+
   const SAWYER_FROM = "TRAINER_SAWYER_1";
-  const ok1 = { species: "SPECIES_RATTATA", lvl: 7, iv: 12 };
+  const ok1 ={ species: "SPECIES_RATTATA", lvl: 7, iv: 12 };
   const BAD_PARTY_CASES: { label: string; from: string; party: AddGbaMember[] }[] = [
     { label: "size 0", from: SAWYER_FROM, party: [] },
     { label: "size 7", from: SAWYER_FROM, party: Array.from({ length: 7 }, () => ({ ...ok1 })) },

@@ -3,6 +3,7 @@ import { cpSync, mkdirSync, rmSync } from "node:fs";
 import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { GBA_TRAINER_SUFFIX_MAX, GBC_CLASS_MAX, GBC_TRAINER_NAME_MAX } from "@pokemap/core/trainers/trainerIds";
 import { trainerPartyRoutes } from "../src/trainerPartyRoutes.js";
 import { sendJson } from "../src/http.js";
 import { createProjectHandler, type ProjectHandler } from "../src/index.js";
@@ -88,6 +89,30 @@ describe("GET /api/trainer-party (GBA)", () => {
     expect((await get(base, "TRAINER_SAWYER_1")).status).toBe(200);
     rmSync(join(root, "src/data/trainer_parties.h"));
     expect((await get(base, "TRAINER_SAWYER_1")).status).toBe(409);
+  });
+});
+
+describe("GET /api/trainer-party id length contract (Q9: one limit shared with trainer creation)", () => {
+  const swap = (files: Record<string, string>, from: string, to: string) =>
+    Object.fromEntries(Object.entries(files).map(([path, text]) => [path, text.split(from).join(to)]));
+  it("GBA: a constant at exactly the maximum suffix length is served, one character longer is a 400", async () => {
+    const id = `TRAINER_${"S".repeat(GBA_TRAINER_SUFFIX_MAX)}`;
+    const base = await mountBare(makeRoot(swap(gbaFiles(), "TRAINER_SAWYER_1", id)), "gba");
+    const ok = await get(base, id);
+    expect(ok.status).toBe(200);
+    expect(ok.body.id).toBe(id);
+    expect((await get(base, id + "S")).status).toBe(400);
+  });
+  it("GBC: a class and a trainer name at exactly the maximum length are served, one character longer is a 400", async () => {
+    const cls = "Y".repeat(GBC_CLASS_MAX), name = "J".repeat(GBC_TRAINER_NAME_MAX);
+    const files = gbcFiles();
+    const base = await mountBare(makeRoot({ ...files, "constants/trainer_constants.asm":
+      files["constants/trainer_constants.asm"]!.split("YOUNGSTER").join(cls).split("JOEY1").join(name) }), "gbc");
+    const ok = await get(base, `${cls},${name}`);
+    expect(ok.status).toBe(200);
+    expect(ok.body.id).toBe(`${cls},${name}`);
+    expect((await get(base, `${cls}Y,${name}`)).status).toBe(400);
+    expect((await get(base, `${cls},${name}J`)).status).toBe(400);
   });
 });
 
