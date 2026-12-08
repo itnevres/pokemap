@@ -4,7 +4,7 @@ Edit the in-game region map in both families: map-section boundaries and names, 
 
 ## Status
 
-Open. Not started; needs a spec first.
+Open. Spec written: [2026-12-09-pokemap-plan-15b-town-map-tools-design.md](../specs/2026-12-09-pokemap-plan-15b-town-map-tools-design.md) (write-side measurements, rulings W1-W17, task tiers, verification, six questions, all settled by accepting the recommended defaults). Not started.
 
 ## Depends on
 
@@ -34,22 +34,19 @@ Open. Not started; needs a spec first.
 
 **Rulings.** "Tile graphics" (D14) means full customisation, pixel editing included (D26; trap 2). The build check runs here (D29).
 
-**Open, for the spec interview:**
-
-1. Fly points: move and reassign existing ones only, or add new ones (new constants and engine tables). Recommendation: existing only.
-2. Whether a section or landmark can be created and removed. Recommendation: yes; a new region usually has a different set of towns.
+**Settled:** the spec's six questions (fly points, create and remove, the sign refresh on a rename, PNG import and export, GBC colours, new GBA section ids) take their recommended defaults, accepted 2026-12-08.
 
 ## Subtasks
 
-Provisional phases:
+Rows, tiers and order are in the spec ("Risk tier and process"):
 
-- 15-5 one lossless writer per file kind per family, each with its corpus-gate case (High, subject writes).
-- 15-6 staged edits, plan, commit and leave prompt (High, save ownership).
-- 15-7 the tools.
-- 15-8 live acceptance.
-- 15-9 final review.
+- 15-0 residual checks (Low, read-only).
+- 15-5a to 15-5e one lossless writer per file kind per family, each with its corpus-gate case (High, subject writes): indexed PNG and `.pal`; GBA JSON, defines and entry rows; GBA grid cells and `.bin`; GBC landmarks, constants and tilemaps; fly and heal tables.
+- 15-6a to 15-6c planner and round trip, routes with cache invalidation and the sign reader move, staged state with the leave prompt (High, save ownership).
+- 15-7a to 15-7d pixel and palette editors, section paint and inspector, fly point tool, tile tool (Medium).
+- 15-8 live acceptance and build check. 15-9 final review.
 
-A conductor hands off after 15-6.
+A conductor hands off after 15-5c and after 15-6c.
 
 ## Acceptance
 
