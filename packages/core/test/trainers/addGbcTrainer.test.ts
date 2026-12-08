@@ -351,7 +351,7 @@ describe("addGbcTrainer: refusals", () => {
     for (const name of ["ABCDEFGHIJK", "", "abe", "A\"B", "A@", " ABE", "A\nB", "A;B"]) {
       it(`display name ${JSON.stringify(name)}`, () => refuse(build(), req({ name }), "BAD_NAME"));
     }
-    for (const constant of ["joey2", "", "2JOEY", "A B", "A-B", "JOEY\"", "JOEY2\n"]) {
+    for (const constant of ["joey2", "", "2JOEY!", "A B", "A-B", "JOEY\"", "JOEY2\n"]) {
       it(`constant ${JSON.stringify(constant)}`, () => refuse(build(), req({ constant }), "BAD_NAME"));
     }
     it("a 10-character name is accepted", () => {
@@ -613,5 +613,34 @@ describe("addGbcTrainer: property over every class, kind and line ending", () =>
     expect(groups[0]!.trainers.map((t) => t.name)).toEqual(["FALKNER", "ABE", "BOB"]);
     expect(second.edits[1]!.after).toContain("\t; FALKNER (3)\n\tdb \"BOB@\", TRAINERTYPE_NORMAL");
     expect(readGbcClassBlocks(second.edits[0]!.after)[1]!.consts.map((c) => c.name)).toEqual(["FALKNER1", "FALKNER2", "FALKNER3"]);
+  });
+});
+
+describe("addGbcTrainer: identifier contract", () => {
+  it.each(["_NEW", "2NEW"])("accepts N7 constant %s", (constant) => {
+    expect(addGbcTrainer(build(), req({ constant })).ok).toBe(true);
+  });
+
+  it("accepts exactly 60 trainer-name characters", () => {
+    expect(addGbcTrainer(build(), req({ constant: "A".repeat(60) })).ok).toBe(true);
+  });
+
+  it("refuses 61 trainer-name characters with BAD_NAME", () => {
+    const result = addGbcTrainer(build(), req({ constant: "A".repeat(61) }));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("BAD_NAME");
+    expect("edits" in result).toBe(false);
+  });
+
+  it.each([60, 61])("enforces the class boundary at %i characters", (length) => {
+    const className = "A".repeat(length);
+    const constants = CONST_LINES.map((line) => line.replace("trainerclass FALKNER ;", `trainerclass ${className} ;`));
+    const result = addGbcTrainer(build({}, constants), req({ from: `${className},FALKNER1` }));
+    if (length === 60) expect(result.ok).toBe(true);
+    else {
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.code).toBe("BAD_NAME");
+    }
   });
 });
