@@ -228,3 +228,88 @@ describe("insertArrayElement / removeArrayElement", () => {
     }
   }, 900_000);
 });
+
+import { insertObjectKey, locate } from "../../src/write/jsonEdit.js";
+
+describe("insertObjectKey", () => {
+  const before = `{
+  "entries": [
+    {
+      "base_label": "gRoute101",
+      "land_mons": {
+        "encounter_rate": 20,
+        "mons": [
+          {
+            "min_level": 5,
+            "max_level": 5,
+            "species": "SPECIES_X"
+          }
+        ]
+      }
+    }
+  ]
+}`;
+  const after = `{
+  "entries": [
+    {
+      "base_label": "gRoute101",
+      "land_mons": {
+        "encounter_rate": 20,
+        "mons": [
+          {
+            "min_level": 5,
+            "max_level": 5,
+            "species": "SPECIES_X"
+          }
+        ]
+      },
+      "fishing_mons": {
+        "encounter_rate": 35,
+        "mons": [
+          {
+            "min_level": 7,
+            "max_level": 9,
+            "species": "SPECIES_Y"
+          }
+        ]
+      }
+    }
+  ]
+}`;
+  const path = ["entries", 0];
+  const value = { encounter_rate: 35, mons: [{ min_level: 7, max_level: 9, species: "SPECIES_Y" }] };
+
+  it("renders the full nested method in the existing two-space style", () => {
+    expect(insertObjectKey(before, path, "fishing_mons", value)).toBe(after);
+  });
+
+  it("copies CRLF separators into every new line", () => {
+    expect(insertObjectKey(before.replace(/\n/g, "\r\n"), path, "fishing_mons", value))
+      .toBe(after.replace(/\n/g, "\r\n"));
+  });
+
+  it("refuses an existing key, a scalar, an array and an empty object", () => {
+    expect(() => insertObjectKey(before, path, "land_mons", value)).toThrow('key "land_mons" already exists');
+    expect(() => insertObjectKey(before, [...path, "base_label"], "x", 1)).toThrow(/object/);
+    expect(() => insertObjectKey(before, ["entries"], "x", 1)).toThrow(/object/);
+    expect(() => insertObjectKey("{}", [], "x", 1)).toThrow(/empty object/);
+  });
+
+  it("preserves every byte on either side of the insertion", () => {
+    const point = locate(before, [...path, "land_mons"]).end;
+    const output = insertObjectKey(before, path, "fishing_mons", value);
+    const addedLength = output.length - before.length;
+    expect(output.slice(0, point)).toBe(before.slice(0, point));
+    expect(output.slice(point + addedLength)).toBe(before.slice(point));
+    const expected = JSON.parse(before);
+    expected.entries[0].fishing_mons = value;
+    expect(JSON.parse(output)).toEqual(expected);
+  });
+
+  it("handles root indentation, tabs, escaped keys and empty containers", () => {
+    expect(insertObjectKey('{\n  "a": 1\n}', [], 'b"c', { empty: [], other: {} }))
+      .toBe('{\n  "a": 1,\n  "b\\"c": {\n    "empty": [],\n    "other": {}\n  }\n}');
+    expect(insertObjectKey('{\n\t"a": {\n\t\t"b": 1\n\t}\n}', ["a"], "c", [2, 3]))
+      .toBe('{\n\t"a": {\n\t\t"b": 1,\n\t\t"c": [\n\t\t\t2,\n\t\t\t3\n\t\t]\n\t}\n}');
+  });
+});

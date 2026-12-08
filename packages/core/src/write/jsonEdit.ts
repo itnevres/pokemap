@@ -228,3 +228,54 @@ function walkArray(src: string, arrStart: number): ArrayWalk {
 
   return { elements, leadingGaps };
 }
+
+interface ObjectMember { key: string; valueStart: number; valueEnd: number; gap: string; }
+
+function objectMembers(src: string, start: number): ObjectMember[] {
+  const members: ObjectMember[] = [];
+  let cursor = start + 1;
+  while (true) {
+    const keyStart = skipWs(src, cursor);
+    if (src[keyStart] === "}") return members;
+    if (src[keyStart] !== '"') throw new Error(`malformed object at offset ${keyStart}`);
+    const key = readString(src, keyStart);
+    const colon = skipWs(src, key.end);
+    if (src[colon] !== ":") throw new Error(`malformed object at offset ${colon}`);
+    const start = skipWs(src, colon + 1);
+    const end = valueEnd(src, start);
+    members.push({ key: key.value, valueStart: start, valueEnd: end, gap: src.slice(cursor, keyStart) });
+    cursor = skipWs(src, end);
+    if (src[cursor] === "}") return members;
+    if (src[cursor] !== ",") throw new Error(`malformed object at offset ${cursor}`);
+    cursor++;
+  }
+}
+
+/** Explicit object-member append; only the new value is serialised. */
+export function insertObjectKey(src: string, path: JsonPath, key: string, value: unknown): string {
+  const object = locate(src, path);
+  if (src[object.start] !== "{") throw new Error(`expected an object at ${JSON.stringify(path)}`);
+  const members = objectMembers(src, object.start);
+  if (members.some((member) => member.key === key)) throw new Error(`key "${key}" already exists at ${JSON.stringify(path)}`);
+  const last = members.at(-1);
+  if (!last) throw new Error("inserting into an empty object is unsupported");
+  const indent = /[ \t]*$/.exec(last.gap)![0];
+  const lineStart = src.lastIndexOf("\n", object.start - 1) + 1;
+  const parentIndent = /^[ \t]*/.exec(src.slice(lineStart, object.start))![0];
+  const unit = path.length === 0 ? "  " : indent.slice(parentIndent.length);
+  const eol = last.gap.includes("\r\n") ? "\r\n" : "\n";
+  const render = (input: unknown, at: string): string => {
+    if (input !== null && typeof input === "object") {
+      const array = Array.isArray(input);
+      const entries = array ? input.map((v) => [undefined, v] as const) : Object.entries(input);
+      if (entries.length === 0) return array ? "[]" : "{}";
+      const lines = entries.map(([k, v]) => at + unit + (array ? "" : JSON.stringify(k) + ": ") + render(v, at + unit));
+      return (array ? "[" : "{") + eol + lines.join("," + eol) + eol + at + (array ? "]" : "}");
+    }
+    const literal = JSON.stringify(input);
+    if (literal === undefined) throw new Error("value is not JSON serialisable");
+    return literal;
+  };
+  const addition = "," + last.gap + JSON.stringify(key) + ": " + render(value, indent);
+  return src.slice(0, last.valueEnd) + addition + src.slice(last.valueEnd);
+}

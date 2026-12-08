@@ -474,3 +474,48 @@ describe("identity corpus (invariant I5)", () => {
     }
   }, 900_000);
 });
+
+import { insertObjectKey, locate, type JsonPath } from "../../src/write/jsonEdit.js";
+
+describe("wild encounter splice corpus", () => {
+  const encounterRoots = roots.filter((root) => existsSync(projectPaths(root).wildEncountersJson));
+
+  it("includes reference engines with encounter JSON", () => {
+    expect(encounterRoots.length).toBeGreaterThan(0);
+  });
+
+  it.each(encounterRoots)("round-trips first-slot species and appends a member in memory for %s", (root) => {
+    const src = readFileSync(projectPaths(root).wildEncountersJson, "utf8");
+    type Table = { mons: { species: string }[] };
+    type Entry = { base_label: string } & Partial<Record<"land_mons" | "water_mons" | "rock_smash_mons" | "fishing_mons", Table>>;
+    const raw = JSON.parse(src) as { wild_encounter_groups: { encounters?: Entry[] }[] };
+    const groupIndex = raw.wild_encounter_groups.findIndex((group) => (group.encounters?.length ?? 0) > 0);
+    expect(groupIndex).toBeGreaterThanOrEqual(0);
+    const entry = raw.wild_encounter_groups[groupIndex]!.encounters![0]!;
+    const method = (["land_mons", "water_mons", "rock_smash_mons", "fishing_mons"] as const)
+      .find((method) => (entry[method]?.mons.length ?? 0) > 0);
+    expect(method).toBeDefined();
+    const original = entry[method!]!.mons[0]!.species;
+    const replacement = original === "SPECIES_NONE" ? "SPECIES_BULBASAUR" : "SPECIES_NONE";
+    const entryPath: JsonPath = ["wild_encounter_groups", groupIndex, "encounters", 0];
+    const path = [...entryPath, method!, "mons", 0, "species"];
+    expect(editJson(src, [])).toBe(src);
+    const changed = editJson(src, [{ path, value: replacement }]);
+    expect(changed).not.toBe(src);
+    expect(editJson(changed, [{ path, value: original }])).toBe(src);
+
+    // All edits below remain in memory; the real game file is read only.
+    const key = "_pokemap_corpus_probe";
+    const inserted = insertObjectKey(src, entryPath, key, { mons: [], rate: 0 });
+    const parsed = JSON.parse(inserted);
+    expect(parsed.wild_encounter_groups[groupIndex].encounters[0][key]).toEqual({ mons: [], rate: 0 });
+    const insertedChange = editJson(inserted, [{ path, value: replacement }]);
+    expect(insertedChange).not.toBe(inserted);
+    expect(editJson(insertedChange, [{ path, value: original }])).toBe(inserted);
+    // Appending changes only bytes immediately preceding the entry's trailing gap.
+    const point = locate(src, entryPath).end;
+    const insertedPoint = locate(inserted, entryPath).end;
+    expect(inserted.slice(insertedPoint)).toBe(src.slice(point));
+    expect(readFileSync(projectPaths(root).wildEncountersJson, "utf8")).toBe(src);
+  });
+});
