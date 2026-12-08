@@ -1,0 +1,32 @@
+[
+ {
+  "name": "hub opens the scratch clone",
+  "ok": true,
+  "detail": "200"
+ },
+ {
+  "name": "Copy from lists enabled sources",
+  "ok": true,
+  "detail": "1360 enabled"
+ },
+ {
+  "name": "Add enabled for a valid form",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Undo leaves Save disabled",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Discard leaves Save disabled",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "nothing written to the trainer files",
+  "ok": true,
+  "detail": ""
+ }
+]

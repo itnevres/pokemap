@@ -1,0 +1,27 @@
+[
+ {
+  "name": "hub opens the scratch clone",
+  "ok": true,
+  "detail": "200"
+ },
+ {
+  "name": "Copy from lists enabled sources",
+  "ok": true,
+  "detail": "1360 enabled"
+ },
+ {
+  "name": "name collision disables Add",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "name collision shows a reason",
+  "ok": true,
+  "detail": "TRAINER_NONE is already used"
+ },
+ {
+  "name": "nothing written",
+  "ok": true,
+  "detail": ""
+ }
+]

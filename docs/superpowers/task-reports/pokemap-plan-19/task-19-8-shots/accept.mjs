@@ -8,11 +8,12 @@
 import { createRequire } from "node:module";
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT ?? "C:/Users/Serve/AppData/Local/npm-cache/_npx/9833c18b2d85bc59/node_modules/playwright-core");
 
 const [family, scenario, clone] = process.argv.slice(2);
-const shots = process.argv.includes("--shots") ? process.argv[process.argv.indexOf("--shots") + 1] : new URL(".", import.meta.url).pathname.replace(/^\/(\w:)/, "$1");
+const shots = process.argv.includes("--shots") ? process.argv[process.argv.indexOf("--shots") + 1] : fileURLToPath(new URL(".", import.meta.url));
 const UI = "http://localhost:5173/", API = "http://localhost:5174";
 const MAP = family === "gba" ? "NewBarkTown" : "OlivineCity";
 const NAME = scenario === "collide" ? "" : "PMTEST" + (scenario === "undo" ? "U" : "");   // display name (N7), set below per scenario
@@ -33,7 +34,7 @@ const shot = (n) => p.screenshot({ path: join(shots, `${family}-${scenario}-${n}
 p.on("dialog", d => d.accept());   // Discard Changes uses window.confirm
 
 async function openProject() {
-  const r = await fetch(`${API}/api/hub/open`, { method: "POST", body: JSON.stringify({ path: clone }) });
+  const r = await fetch(`${API}/api/hub/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: clone }) });
   check("hub opens the scratch clone", r.ok, `${r.status}`);
   await p.goto(UI);
   await p.getByRole("button", { name: MAP, exact: true }).click();
@@ -48,25 +49,29 @@ async function startAddObject(x = 300, y = 300) {
 }
 const dlg = () => p.getByRole("dialog", { name: /^Add Object/ });
 
-// TODO(19-7): the labels below follow the 19-7 plan text (Object type -> trainer; Trainer source = Use existing / New trainer;
-// Copy from, Name, Constant; party editor). Confirm them against the merged UI and adjust here, nowhere else.
-const L = { objectType: "Object type", trainerSource: "Trainer source", copyFrom: "Copy from", name: "Name", constant: "Constant" };
+// Labels as merged in 19-7 (AddEventDialog.tsx trainer fieldset, TrainerPartyEditor.tsx).
+const L = { objectType: "Object type", trainerSource: "Trainer source", copyFrom: "Copy from", name: "Trainer name", constant: "Trainer constant" };
+const field = (label) => dlg().getByLabel(label, { exact: true });
 async function chooseNewTrainer(name) {
-  await dlg().getByLabel(L.objectType).selectOption({ index: 2 });                 // the trainer option (3rd of NPC / Item ball / trainer)
+  await field(L.objectType).selectOption("trainer");
   await p.waitForTimeout(500);
-  await dlg().getByLabel(L.trainerSource).selectOption({ label: "New trainer" });
-  const copy = dlg().getByLabel(L.copyFrom);
+  await field(L.trainerSource).selectOption("new");
+  const copy = field(L.copyFrom);
   const opts = await copy.locator("option:not([disabled])").evaluateAll(o => o.map(e => e.value).filter(Boolean));
   check("Copy from lists enabled sources", opts.length > 0, `${opts.length} enabled`);
   await copy.selectOption(opts[0]);
   await p.waitForTimeout(1500);
-  if (name) await dlg().getByLabel(L.name, { exact: true }).fill(name);
+  if (name) await field(L.name).fill(name);
 }
 async function editParty() {
   // Raise the first member's level and add one member (limits N8: 1..6).
-  const level = dlg().getByLabel(/^Level/).first();
-  await level.fill("37");
-  await dlg().getByRole("button", { name: /add (party )?member/i }).click();
+  await field("Level 1").fill("37");
+  const n = await dlg().locator('[role=group][aria-label^="Member "]').count();
+  await dlg().getByRole("button", { name: "Add member", exact: true }).click();
+  check("Add member adds one member", await dlg().locator('[role=group][aria-label^="Member "]').count() === n + 1, `${n} -> ${n + 1}`);
+}
+async function fillTexts() {   // Seen / Beaten / After battle are "New" text sources: Add stays disabled until each has text
+  for (const l of ["Seen text", "Beaten text", "After battle text"]) await field(l).fill("PokeMap test line.");
 }
 async function addAndPreviewSave({ save }) {
   const add = dlg().getByRole("button", { name: "Add", exact: true });
@@ -80,7 +85,9 @@ async function addAndPreviewSave({ save }) {
   const text = await p.getByRole("dialog", { name: "Save changes" }).innerText();
   for (const f of TRAINER_FILES) check(`preview lists ${f}`, text.includes(f.split("/").pop()), "");
   await p.getByRole("dialog", { name: "Save changes" }).getByRole("button", { name: "Save Changes" }).click();
-  await p.waitForTimeout(3000); await shot("4-saved");
+  // The save is async: wait until the trainer files change on disk (up to 60 s) instead of a fixed sleep.
+  for (let i = 0; i < 120 && TRAINER_FILES.every(f => read(f) === before[f]); i++) await p.waitForTimeout(500);
+  await p.waitForTimeout(1500); await shot("4-saved");
 }
 function assertDiskInsertionsOnly(label) {
   const after = snap();
@@ -97,19 +104,19 @@ function assertDiskInsertionsOnly(label) {
 try {
   if (scenario === "create") {
     await openProject(); await startAddObject();
-    await chooseNewTrainer(NAME); await editParty(); await addAndPreviewSave({ save: true });
+    await chooseNewTrainer(NAME); await editParty(); await fillTexts(); await addAndPreviewSave({ save: true });
     const after = snap();
     check("new trainer reached disk", Object.values(after).join("").includes(NAME.toUpperCase()) || Object.values(after).join("").toLowerCase().includes(NAME.toLowerCase()));
     assertDiskInsertionsOnly("create");
     if (family === "gba") check("TRAINERS_COUNT bumped by one", /TRAINERS_COUNT\s+1397/.test(after[TRAINER_FILES[0]]));
     await p.reload(); await p.getByRole("button", { name: MAP, exact: true }).click(); await p.waitForSelector("canvas", { timeout: 120000 }); await p.waitForTimeout(1500);
-    await startAddObject(500, 500); await dlg().getByLabel(L.objectType).selectOption({ index: 2 });
-    const opts = await dlg().getByLabel("Trainer", { exact: true }).locator("option").allTextContents();
+    await startAddObject(500, 500); await field(L.objectType).selectOption("trainer");
+    const opts = await field("Trainer").locator("option").allTextContents();
     check("reload: new trainer in the Trainer select", opts.some(o => o.toUpperCase().includes(NAME.toUpperCase())), `${opts.length} options`);
     await shot("5-reloaded");
   } else if (scenario === "undo") {
     await openProject(); await startAddObject();
-    await chooseNewTrainer(NAME); await addAndPreviewSave({ save: false });
+    await chooseNewTrainer(NAME); await fillTexts(); await addAndPreviewSave({ save: false });
     await p.getByRole("button", { name: "Undo" }).click(); await p.waitForTimeout(1000); await shot("3-undone");
     check("Undo leaves Save disabled", await p.getByRole("button", { name: "Save Changes" }).isDisabled());
     await p.getByRole("button", { name: "Redo" }).click(); await p.waitForTimeout(800);
@@ -119,20 +126,21 @@ try {
     check("nothing written to the trainer files", TRAINER_FILES.every(f => after[f] === before[f]));
   } else if (scenario === "collide") {
     await openProject(); await startAddObject();
-    const existing = await (async () => { await dlg().getByLabel(L.objectType).selectOption({ index: 2 }); return dlg().getByLabel("Trainer", { exact: true }).locator("option").first().textContent(); })();
-    await chooseNewTrainer(existing.replace(/^TRAINER_/, "").slice(0, 10));
+    await field(L.objectType).selectOption("trainer");
+    const existing = await field("Trainer").locator('option:not([value=""])').first().getAttribute("value");   // GBA TRAINER_X, GBC CLASS,NAME
+    await chooseNewTrainer("PMCOLLIDE");
+    await field(L.constant).fill(family === "gba" ? existing : existing.split(",").pop());
     const add = dlg().getByRole("button", { name: "Add", exact: true });
     check("name collision disables Add", await add.isDisabled());
-    const msg = (await dlg().locator("[role=alert], .field-error, [aria-invalid=true]").allInnerTexts()).join(" | ");
+    const msg = (await dlg().locator(".add-event-dialog__problem, [role=alert]").allInnerTexts()).join(" | ");
     check("name collision shows a reason", msg.length > 0, msg.slice(0, 120)); await shot("1-collision");
     check("nothing written", TRAINER_FILES.every(f => snap()[f] === before[f]));
   } else if (scenario === "nohead") {
     await openProject(); await startAddObject();
-    await dlg().getByLabel(L.objectType).selectOption({ index: 2 });
-    const src = dlg().getByLabel(L.trainerSource);
-    const newOpt = src.locator("option", { hasText: /new/i });
-    check("New trainer is disabled at TRAINERS_COUNT == MAX", await newOpt.count() === 0 || await newOpt.first().isDisabled());
-    const txt = await dlg().innerText(); check("headroom line says 0 left", /0 (spare )?trainer ids? left|no spare/i.test(txt), txt.match(/.*left.*/i)?.[0] ?? "");
+    await field(L.objectType).selectOption("trainer");
+    const newOpt = field(L.trainerSource).locator("option[value=new]");
+    check("New trainer is disabled at TRAINERS_COUNT == MAX", await newOpt.isDisabled());
+    const txt = await dlg().innerText(); check("headroom line says no ids left", /No trainer ids left/.test(txt), txt.match(/No trainer ids left.*/)?.[0] ?? "");
     await shot("1-nohead");
     check("nothing written", TRAINER_FILES.every(f => snap()[f] === before[f]));
   } else throw new Error("unknown scenario " + scenario);
