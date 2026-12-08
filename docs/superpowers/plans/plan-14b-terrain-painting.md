@@ -28,12 +28,12 @@ Open. Spec written: [2026-12-08-pokemap-plan-14b-terrain-painting-design.md](../
 
 ## Questions
 
-Answered with recommendations, awaiting user confirmation (spec "Questions for the user"):
+Answered (spec "Questions for the user"); all but 4 are recommendations awaiting user confirmation:
 
 1. Who authors the role table: the user, in a table editor, with a 3x3 capture helper; no shipped defaults.
 2. Role set: all 47 canonical shapes available, only the centre required, nearest-role fallback.
 3. Erase paints a per-brush erase cell and converts only cells that are terrain.
-4. Cells under events are overwritten; terrain paint never edits events.
+4. Cells under events are overwritten and never edited; a stroke that covered events shows a notice with Undo when the mouse is released (user).
 5. GBA: every role stores collision and elevation, edited per role.
 6. Acceptance fixtures: GBC `johto` water and GBA `gTileset_General` ocean water, plus a path brush per subject; out-of-map neighbours count as terrain.
 
@@ -173,13 +173,13 @@ State each task's tier in the ledger (`docs/superpowers/task-reports/pokemap-pla
 
 **Interfaces:**
 - Consumes: `applyTerrain` from core by deep path (14B-2), the stroke chain (`useStrokeChain.ts`), the 14A keyboard model (`canvas/mapKeyboard.ts`: Enter applies at the cursor, Escape cancels).
-- Produces: a terrain tool variant in `ToolKind` and `GbcActiveTool`; on hover and drag the surface runs `applyTerrain` on the staged grid and draws the `changed` cells as a ghost through a sparse-cell path in the adapter; mouse and keyboard produce the same apply bodies as T15; ghost and drag state stay in the surface (14A S13).
+- Produces: a terrain tool variant in `ToolKind` and `GbcActiveTool`; at stroke end a notice "Terrain painted over N event(s)" with Undo when any changed cell holds an event (T9; events from `canvas/events.ts`, no hub change); the ghost outlines cells that hold events; on hover and drag the surface runs `applyTerrain` on the staged grid and draws the `changed` cells as a ghost through a sparse-cell path in the adapter; mouse and keyboard produce the same apply bodies as T15; ghost and drag state stay in the surface (14A S13).
 
-- [ ] **Step 1:** Failing tests: hover draws the ghost of exactly the changed cells, repairs included; a drag queues `terrain` bodies through the stroke chain and ends one stroke; keyboard Enter applies at the cursor; Escape clears; erase mode previews only terrain cells; the ghost clips at the map edge.
+- [ ] **Step 1:** Failing tests: hover draws the ghost of exactly the changed cells, repairs included; a drag queues `terrain` bodies through the stroke chain and ends one stroke; keyboard Enter applies at the cursor; Escape clears; the notice appears once at stroke end only when a changed cell holds an event, names them, and Undo reverts the stroke and dismisses it; no notice otherwise; erase mode previews only terrain cells; the ghost clips at the map edge.
 - [ ] **Step 2:** Run `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/ui/test/canvas"`. Expect fail.
 - [ ] **Step 3:** Implement the tool, the sparse ghost and the adapter data in both families.
 - [ ] **Step 4:** Re-run step 2. Expect pass.
-- [ ] **Step 5:** Mutation checks: draw the ghost from the targets only; run the preview on the pre-hover grid after a staged apply; apply on mouse-up only; skip clipping. Each must fail a named test.
+- [ ] **Step 5:** Mutation checks: show the notice on every stroke; leave repaired cells out of the event check; draw the ghost from the targets only; run the preview on the pre-hover grid after a staged apply; apply on mouse-up only; skip clipping. Each must fail a named test.
 - [ ] **Step 6:** Live check in the real app, both families, headless Playwright: paint a pond, erase its middle, undo, redo; screenshot and record the result. Run `gate`, then commit.
 
 ### Task 14B-7: Live acceptance and build check
@@ -201,7 +201,7 @@ State each task's tier in the ledger (`docs/superpowers/task-reports/pokemap-pla
 ## Acceptance
 
 - The phase-one shapes (centres, inner and outer corners, narrow sections, junctions) and erase repairs work in both families, by brushes the user builds in the table editor; shapes without a role use the nearest mapped role.
-- A stroke and its repairs are one undo step; the preview shows the changed cells before the click.
+- A stroke and its repairs are one undo step (a notice on release when it covered events); the preview shows the changed cells before the click.
 - GBA writes collision and elevation per role; GBC writes block ids only and shows collision read-only.
-- The scratch clones still build (D29). No event is edited by terrain paint.
+- The scratch clones still build (D29). No event is edited by terrain paint; a stroke over events shows the release-time notice with Undo.
 - Live acceptance (14B-7).

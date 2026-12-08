@@ -1,6 +1,6 @@
 # Plan 19 design: create new trainers
 
-Design spec for [Plan 19](../plans/plan-19-new-trainers.md). Requirements come from the plan's rulings (user, 2026-11-16), `plans/decisions.md` (D23, D24d, D24f, D25, D29, D33) and Plan 14.1's ruling A8 ([2026-11-02-pokemap-plan-14-1-add-event-design.md](2026-11-02-pokemap-plan-14-1-add-event-design.md): trainers use an existing trainer; creating one is this plan). Nobody was available to interview. The plan's two open questions are answered with the plan's own recommendations; they are marked **recommended, awaiting user confirmation** (R1, R2) and listed again under "Questions that need the user".
+Design spec for [Plan 19](../plans/archive/plan-19-new-trainers.md). Requirements come from the plan's rulings (user, 2026-11-16), `plans/decisions.md` (D23, D24d, D24f, D25, D29, D33) and Plan 14.1's ruling A8 ([2026-11-02-pokemap-plan-14-1-add-event-design.md](2026-11-02-pokemap-plan-14-1-add-event-design.md): trainers use an existing trainer; creating one is this plan). Nobody was available to interview. The plan's two open questions are answered with the plan's own recommendations; they are marked **recommended, awaiting user confirmation** (R1, R2) and listed again under "Questions that need the user".
 
 Measurements below are read-only: the GBA subject `Pokemon Game\game`, the PerfPlus checkout `pokecrystal-PerfPlus`, and the reference corpus under `Pokemon Game\refs`. Nothing was written to any of them (D29).
 

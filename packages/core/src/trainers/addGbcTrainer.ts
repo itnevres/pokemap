@@ -1,5 +1,6 @@
 import { codeLines, stripComment } from "../gbc/load/asm.js";
 import { checkPositions, readGbcClassBlocks, readGbcGroups, type GbcPartyKind } from "./gbcTrainers.js";
+import { GBC_CLASS_MAX, GBC_TRAINER_NAME_MAX } from "./trainerIds.js";
 
 const CONSTANTS_PATH = "constants/trainer_constants.asm";
 const PARTIES_PATH = "data/trainers/parties.asm";
@@ -148,8 +149,9 @@ export function addGbcTrainer(files: Readonly<Record<string, string>>, request: 
     return refuse("SOURCE_UNSUPPORTED", `Source trainer ${request.from} cannot be copied: ${source.unsupported ?? "unsupported party"}`);
   }
 
-  if (typeof request.constant !== "string" || !IDENT.test(request.constant)) {
-    return refuse("BAD_NAME", "The trainer constant must be upper case letters, digits and underscores, starting with a letter");
+  if (typeof request.constant !== "string" || !/^[A-Z0-9_]+$/.test(request.constant)
+    || request.constant.length > GBC_TRAINER_NAME_MAX || block.className.length > GBC_CLASS_MAX) {
+    return refuse("BAD_NAME", `The trainer constant must be 1..${GBC_TRAINER_NAME_MAX} upper case letters, digits and underscores, and its class at most ${GBC_CLASS_MAX} characters`);
   }
   if (typeof request.name !== "string" || !DISPLAY_NAME.test(request.name)) {
     return refuse("BAD_NAME", "The trainer name must be 1 to 10 upper case letters, digits, spaces or . ' -");

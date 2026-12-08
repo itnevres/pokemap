@@ -1,0 +1,56 @@
+##### gba collide
+PASS hub opens the scratch clone: 200
+PASS Copy from lists enabled sources: 1360 enabled
+PASS name collision disables Add
+PASS name collision shows a reason: TRAINER_NONE is already used
+PASS nothing written
+##### gbc collide
+PASS hub opens the scratch clone: 200
+PASS Copy from lists enabled sources: 520 enabled
+PASS name collision disables Add
+PASS name collision shows a reason: FALKNER1 is already used
+PASS nothing written
+##### gba nohead
+PASS hub opens the scratch clone: 200
+PASS New trainer is disabled at TRAINERS_COUNT == MAX
+PASS headroom line says no ids left: No trainer ids left: raise MAX_TRAINERS_COUNT by hand (it shifts every system and region flag)
+PASS nothing written
+##### gba undo
+PASS hub opens the scratch clone: 200
+PASS Copy from lists enabled sources: 1360 enabled
+PASS Add enabled for a valid form
+PASS Undo leaves Save disabled
+PASS Discard leaves Save disabled
+PASS nothing written to the trainer files
+##### gbc undo
+PASS hub opens the scratch clone: 200
+PASS Copy from lists enabled sources: 520 enabled
+PASS Add enabled for a valid form
+PASS Undo leaves Save disabled
+PASS Discard leaves Save disabled
+PASS nothing written to the trainer files
+##### gba create
+PASS hub opens the scratch clone: 200
+PASS Copy from lists enabled sources: 1360 enabled
+PASS Add member adds one member: 1 -> 2
+PASS Add enabled for a valid form
+PASS preview lists include/constants/opponents.h
+PASS preview lists src/data/trainers.h
+PASS preview lists src/data/trainer_parties.h
+PASS new trainer reached disk
+PASS create: include/constants/opponents.h keeps every old line (insertions only): #define TRAINERS_COUNT                      1396
+PASS create: src/data/trainers.h keeps every old line (insertions only)
+PASS create: src/data/trainer_parties.h keeps every old line (insertions only)
+PASS TRAINERS_COUNT bumped by one
+PASS reload: new trainer in the Trainer select: 1398 options
+##### gbc create
+PASS hub opens the scratch clone: 200
+PASS Copy from lists enabled sources: 520 enabled
+PASS Add member adds one member: 1 -> 2
+PASS Add enabled for a valid form
+PASS preview lists constants/trainer_constants.asm
+PASS preview lists data/trainers/parties.asm
+PASS new trainer reached disk
+PASS create: constants/trainer_constants.asm keeps every old line (insertions only)
+PASS create: data/trainers/parties.asm keeps every old line (insertions only)
+PASS reload: new trainer in the Trainer select: 543 options

@@ -1,5 +1,6 @@
 import { readGbaOpponents, readGbaParties, readGbaTrainerRows } from "./gbaTrainers.js";
 import type { Span } from "./gbaTrainers.js";
+import { GBA_TRAINER_SUFFIX_MAX } from "./trainerIds.js";
 
 export interface GbaTextFile { path: string; text: string }
 export interface AddGbaTrainerFiles {
@@ -18,7 +19,6 @@ export interface AddGbaTrainerRequest {
   constant: string;
   name: string;
   party: AddGbaMember[];
-  partyName?: string;
 }
 export type GbaRefusalCode =
   "NO_TRAINER_SLOT" | "NAME_TAKEN" | "SOURCE_UNSUPPORTED" | "BAD_PARTY" | "UNSUPPORTED_LAYOUT" | "BAD_NAME";
@@ -69,6 +69,30 @@ function designatorStart(text: string, open: number): number {
   return i;
 }
 
+/** Re-read the candidate text before exposing any successful edits to the caller. */
+export function checkGbaPostconditions(
+  before: AddGbaTrainerFiles,
+  after: AddGbaTrainerFiles,
+  derived: { constant: string; partyName: string },
+): string | undefined {
+  const oldOpponents = readGbaOpponents(before.opponents.text);
+  const opponents = readGbaOpponents(after.opponents.text);
+  const count = oldOpponents.trainersCount;
+  const max = oldOpponents.maxTrainersCount;
+  if (count === null || max === null) return "original trainer counts are missing";
+  if (opponents.trainers.find((trainer) => trainer.name === derived.constant)?.id !== count.value) {
+    return "new trainer define must equal the old TRAINERS_COUNT";
+  }
+  if (opponents.trainersCount?.value !== count.value + 1) return "TRAINERS_COUNT must increment by one";
+  if (opponents.maxTrainersCount?.value !== max.value) return "MAX_TRAINERS_COUNT must remain unchanged";
+  const row = readGbaTrainerRows(after.trainers.text).rows.find((trainer) => trainer.constant === derived.constant);
+  if (row?.fields?.partyArg !== derived.partyName) return "new trainer row must reference the new party";
+  if (!readGbaParties(after.parties.text).parties.some((party) => party.name === derived.partyName)) {
+    return "new party array is missing";
+  }
+  return undefined;
+}
+
 export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerRequest): AddGbaTrainerResult {
   if (files?.trainersParty !== undefined) {
     return refuse("UNSUPPORTED_LAYOUT", "trainers.party layouts are unsupported");
@@ -107,13 +131,13 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
     return refuse("UNSUPPORTED_LAYOUT", "The last gTrainers row must end with a comma, followed only by whitespace and a closing }; on its own line");
   }
   if (count.value + 1 > max.value) {
-    return refuse("NO_TRAINER_SLOT", `Adding a trainer uses 1 spare id; TRAINERS_COUNT is ${count.value}, MAX_TRAINERS_COUNT is ${max.value}. Raise MAX_TRAINERS_COUNT by hand for more (it shifts system and region flags); this tool never edits it.`);
+    return refuse("NO_TRAINER_SLOT", `all spare trainer ids are used (TRAINERS_COUNT is ${count.value}, MAX_TRAINERS_COUNT is ${max.value}); raising MAX_TRAINERS_COUNT shifts every system and region flag, so do it by hand`);
   }
   if (!token(request?.constant, /^TRAINER_[A-Z0-9_]+$/)
+    || request.constant.length - "TRAINER_".length > GBA_TRAINER_SUFFIX_MAX
     || typeof request?.name !== "string" || request.name.length < 1 || request.name.length > 10
-    || /["\\\r\n]/.test(request.name)
-    || (request.partyName !== undefined && !token(request.partyName, /^[A-Za-z_][A-Za-z0-9_]*$/))) {
-    return refuse("BAD_NAME", "Expected a TRAINER_ constant, a safe display name of 1..10 characters and a C party identifier");
+    || /["\\\r\na-z$]/.test(request.name)) {
+    return refuse("BAD_NAME", `Expected a TRAINER_ constant with 1..${GBA_TRAINER_SUFFIX_MAX} suffix characters and a safe upper case display name of 1..10 characters`);
   }
   const parties = readGbaParties(files.parties.text).parties;
   if (opponents.trainers.some((d) => d.name === request.constant)
@@ -122,17 +146,15 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
     || trainers.rows.some((row) => row.constant === request.constant)) {
     return refuse("NAME_TAKEN", `Trainer constant ${request.constant} is already used`);
   }
-  const partyNames = new Set(parties.map((party) => party.name));
-  let partyName = request.partyName;
-  if (partyName !== undefined) {
-    if (partyNames.has(partyName)) return refuse("NAME_TAKEN", `Party array ${partyName} is already used`);
-  } else {
-    const base = "sParty_" + request.constant.slice("TRAINER_".length).split("_")
-      .map((word) => (word[0] ?? "").toUpperCase() + word.slice(1).toLowerCase()).join("");
-    partyName = base;
-    let suffix = 2;
-    while (partyNames.has(partyName)) partyName = `${base}_${suffix++}`;
-  }
+  const partyNames = new Set([
+    ...parties.map((party) => party.name),
+    ...(files.parties.text.match(/[A-Za-z_]\w*/g) ?? []),
+  ]);
+  const base = "sParty_" + request.constant.slice("TRAINER_".length).split("_")
+    .map((word) => (word[0] ?? "").toUpperCase() + word.slice(1).toLowerCase()).join("");
+  let partyName = base;
+  let suffix = 2;
+  while (partyNames.has(partyName)) partyName = `${base}_${suffix++}`;
   if (typeof request.from !== "string") {
     return refuse("SOURCE_UNSUPPORTED", "Source trainer must be a row designator string");
   }
@@ -149,6 +171,9 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
   const sourceParty = parties.find((party) => party.name === fields.partyArg);
   if (!sourceParty || sourceParty.opaque !== null || sourceParty.kind === null) {
     return refuse("SOURCE_UNSUPPORTED", `Source party ${fields.partyArg} is missing, opaque or has an unsupported kind`);
+  }
+  if (fields.partyMacro !== sourceParty.kind) {
+    return refuse("SOURCE_UNSUPPORTED", `Source row uses ${fields.partyMacro} but party ${fields.partyArg} is a ${sourceParty.kind} array`);
   }
   const hasItem = sourceParty.kind === "ITEM_DEFAULT_MOVES" || sourceParty.kind === "ITEM_CUSTOM_MOVES";
   const hasMoves = sourceParty.kind === "NO_ITEM_CUSTOM_MOVES" || sourceParty.kind === "ITEM_CUSTOM_MOVES";
@@ -212,6 +237,12 @@ export function addGbaTrainer(files: AddGbaTrainerFiles, request: AddGbaTrainerR
   const partyText = files.parties.text;
   const eol = terminator(partyText);
   const partyAfter = partyText + (partyText.endsWith(eol) ? "" : eol) + eol + lines.join(eol) + eol;
+  const postcondition = checkGbaPostconditions(files, {
+    opponents: { path: files.opponents.path, text: oppAfter },
+    trainers: { path: files.trainers.path, text: trainerAfter },
+    parties: { path: files.parties.path, text: partyAfter },
+  }, { constant: request.constant, partyName });
+  if (postcondition !== undefined) return refuse("UNSUPPORTED_LAYOUT", `Postcondition failed: ${postcondition}`);
   return {
     ok: true,
     edits: [

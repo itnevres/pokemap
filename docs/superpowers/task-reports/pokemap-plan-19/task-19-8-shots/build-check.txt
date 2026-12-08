@@ -1,0 +1,5 @@
+## build checks
+Build check gbc at /mnt/c/Users/Serve/AppData/Local/Temp/claude/s/252731001764/scratchpad/gbc-main: pass, pokecrystal.gbc 2097152, 1 s
+PASS GBC RIVAL1: 16 parties in ROM at Rival1Group (ends at next group: True), 16 consts in trainer_constants.asm
+Build check gba at gba-main (saved clone): pass, pokemonHnS.gba 33554432, 24 s
+PASS GBA ELF symbol table has sParty_Pmtest: ['089cc984 r sParty_Pmtest']

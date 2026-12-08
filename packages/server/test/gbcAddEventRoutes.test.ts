@@ -810,9 +810,31 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC new-trainer add-event rou
     writeFileSync(`${root}/maps/Unrelated.asm`, `${request.constant}:\n`);
     const result = await edit("commit", { fingerprint: plan.fingerprint });
     expect(result.status).toBe(400);
-    expect(result.body.refusals.some((r: any) => r.code === "LABEL_TAKEN" && r.name === request.constant)).toBe(true);
+    expect(result.body.refusals.some((r: any) => r.code === "NAME_TAKEN" && r.name === request.constant)).toBe(true);
     expect(bytes()).toEqual(before);
     expect(store.has(map)).toBe(true);
+  });
+  // F08 (N8): the request boundary checks every party value against the project's own lists, not only identifier syntax.
+  const goodMember = { level: 5, species: "RATTATA" };
+  const badValues: [string, Record<string, unknown>, string][] = [
+    ["an unknown species", { ...goodMember, species: "DOES_NOT_EXIST" }, "DOES_NOT_EXIST"],
+    ["an unknown item", { ...goodMember, item: "NOT_AN_ITEM" }, "NOT_AN_ITEM"],
+    ["an unknown move", { ...goodMember, moves: ["TACKLE", "NOT_A_MOVE", "NO_MOVE", "NO_MOVE"] }, "NOT_A_MOVE"],
+  ];
+  it.each(badValues)("F08 a party with %s is refused BAD_PARTY naming the value, with no state change", async (_title, bad, value) => {
+    const before = state(), entry = store.open(map);
+    const result = await edit("event/create", form({ ...request, party: [bad] }));
+    expect(result.status).toBe(400); expect(result.body.code).toBe("BAD_PARTY");
+    expect(result.body.error).toContain(value);
+    expect(state()).toEqual(before); expect(entry.stack.canUndo()).toBe(false); expect(entry.session.isDirty).toBe(false);
+  });
+  it("F13 a client-supplied partyName is ignored by the GBC route too, whatever its type", async () => {
+    for (const partyName of ["sParty_ClientChoice", 5]) {
+      const result = await edit("event/create", form({ ...request, partyName }));
+      expect(result.status, JSON.stringify(result.body)).toBe(200);
+      expect(JSON.stringify(state())).not.toContain("sParty_ClientChoice");
+      await edit("undo", {});
+    }
   });
   const member = { level: 5, species: "RATTATA" };
   const malformed: [string, () => unknown][] = [
@@ -823,7 +845,6 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC new-trainer add-event rou
     ["from is a number", () => form({ ...request, from: 12 })],
     ["constant is missing", () => form({ from: request.from, name: request.name, party: request.party })],
     ["name is a number", () => form({ ...request, name: 5 })],
-    ["partyName is a number", () => form({ ...request, partyName: 5 })],
     ["newTrainer is null", () => form(null)],
     ["newTrainer is an array", () => form([])],
     ["newTrainer is on an npc", () => form(request, { objectType: "npc", script: { mode: "new", label: "Route29PokemapObject1", text: "HI" }, texts: undefined, flag: undefined })],
