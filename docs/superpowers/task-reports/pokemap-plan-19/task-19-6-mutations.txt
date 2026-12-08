@@ -1,0 +1,13 @@
+Task 19-6 mutation checks (plan Step 5). Each mutation applied, named tests run through lockrun, then reverted (git checkout).
+
+(a) Drop one trainer file from the create-time ownership check (addEventRoutes.ts GBA create: GBA_TRAINER_FILES -> GBA_TRAINER_FILES.slice(1)).
+    Result: FAIL "S4 newTrainer on another map is refused NOT_OWNER while map A has a staged edit on include/constants/opponents.h" (1 failed, 3 passed).
+
+(b) Write trainer files in a separate writeFilesAtomically call BEFORE the map files (core/src/write/save.ts commitSave).
+    Result: FAIL "S3 commit reaches commitSave once and stages all five files before the first rename"
+            FAIL "S3 an injected rename failure on entry 5 leaves all five files unchanged and the session still staged" (2 failed, 1 passed).
+
+(c) Rebuild the options base load on every request (optionsCache.get: `cached ??=` -> `cached =`).
+    Result: FAIL "S9 the options trainers array keeps one reference until the staged set changes, and the base list loads once" (1 failed, 2 passed).
+
+All three reverted; tree clean afterwards.
