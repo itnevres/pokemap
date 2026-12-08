@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { useEffect, useRef, type JSX } from "react";
 import type { EventOptions, NewTrainerChoice, TrainerParty } from "@pokemap/core/addEvent/types";
 import { SelectField } from "./AddEventDialog.js";
 
@@ -22,6 +22,7 @@ export function draftProblem(family: "gba" | "gbc", draft: NewTrainerDraft, opti
   if (draft.constant && !(family === "gba" ? /^TRAINER_[A-Z0-9_]+$/ : /^[A-Z][A-Z0-9_]*$/).test(draft.constant)) return family === "gba" ? "Constant must be TRAINER_ followed by A-Z, 0-9 and _" : "Constant must start with A-Z and use only A-Z, 0-9 and _";
   if (draft.constant && options.trainers.some(t => (family === "gba" ? t.id : t.id.split(",")[1]) === draft.constant)) return `${draft.constant} is already used`;
   const shape = kindShape(family, draft.kind ?? "");
+  if (draft.kind && (draft.party.length < 1 || draft.party.length > 6)) return "Party must have 1 to 6 members";
   for (const [i, member] of draft.party.entries()) {
     const n = i + 1;
     const validNumber = (v: string, min: number, max: number) => /^\d+$/.test(v) && Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max;
@@ -41,6 +42,13 @@ export function newTrainerChoice(family: "gba" | "gbc", draft: NewTrainerDraft):
 }
 export function TrainerPartyEditor({ family, options, draft, disabled, onChange, onPickSource }: { family: "gba" | "gbc"; options: EventOptions; draft: NewTrainerDraft; disabled: boolean; onChange(next: NewTrainerDraft): void; onPickSource(id: string): void }): JSX.Element {
   const shape = kindShape(family, draft.kind ?? "");
+  // Removing the focused member unmounts its button; keep focus inside the dialog's tab trap.
+  const fieldset = useRef<HTMLFieldSetElement>(null), refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    (fieldset.current?.querySelector<HTMLElement>('button[aria-label^="Remove member"]:not(:disabled)') ?? fieldset.current?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
+  }, [draft.party.length]);
   const updateMember = (index: number, patch: Partial<PartyMember>) => onChange({ ...draft, party: draft.party.map((m, i) => i === index ? { ...m, ...patch } : m) });
   const problem = draftProblem(family, draft, options);
   return <>
@@ -48,7 +56,7 @@ export function TrainerPartyEditor({ family, options, draft, disabled, onChange,
     <label>Trainer name<input aria-label="Trainer name" value={draft.name} disabled={disabled} onChange={e => { const name = e.target.value.toUpperCase(); onChange({ ...draft, name, constant: draft.constantEdited ? draft.constant : deriveConstant(family, name) }); }} /></label>
     <label>Trainer constant<input aria-label="Trainer constant" value={draft.constant} disabled={disabled} onChange={e => onChange({ ...draft, constant: e.target.value, constantEdited: true })} /></label>
     {draft.loading && <p role="status">Loading party...</p>}
-    {!draft.loading && draft.kind && <fieldset><legend>Party</legend>{draft.party.map((member, i) => {
+    {!draft.loading && draft.kind && <fieldset ref={fieldset}><legend>Party</legend>{draft.party.map((member, i) => {
       const n = i + 1;
       return <div role="group" aria-label={`Member ${n}`} key={i}>
         <SelectField label={`Species ${n}`} options={options.species} value={member.species} disabled={disabled} onChange={species => updateMember(i, { species })} />
@@ -56,7 +64,7 @@ export function TrainerPartyEditor({ family, options, draft, disabled, onChange,
         {shape.iv && <label>IV {n}<input type="number" aria-label={`IV ${n}`} value={member.iv} disabled={disabled} onChange={e => updateMember(i, { iv: e.target.value })} /></label>}
         {shape.item && <SelectField label={`Item ${n}`} options={options.items} value={member.item} disabled={disabled} onChange={item => updateMember(i, { item })} />}
         {shape.moves && [0, 1, 2, 3].map(slot => <SelectField key={slot} label={`Move ${n}.${slot + 1}`} options={options.moves} value={member.moves[slot] ?? ""} disabled={disabled} onChange={value => updateMember(i, { moves: member.moves.map((move, j) => j === slot ? value : move) })} />)}
-        <button type="button" aria-label={`Remove member ${n}`} disabled={disabled || draft.party.length <= 1} onClick={() => onChange({ ...draft, party: draft.party.filter((_, j) => j !== i) })}>Remove</button>
+        <button type="button" aria-label={`Remove member ${n}`} disabled={disabled || draft.party.length <= 1} onClick={() => { refocus.current = true; onChange({ ...draft, party: draft.party.filter((_, j) => j !== i) }); }}>Remove</button>
       </div>;
     })}<button type="button" disabled={disabled || draft.party.length >= 6 || !draft.party.length} onClick={() => { const last = draft.party.at(-1); if (last) onChange({ ...draft, party: [...draft.party, { ...last, moves: [...last.moves] }] }); }}>Add member</button></fieldset>}
     {problem && <p role="status" className="add-event-dialog__problem">{problem}</p>}

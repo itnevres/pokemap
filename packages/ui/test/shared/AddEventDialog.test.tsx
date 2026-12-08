@@ -540,6 +540,25 @@ for (const family of ["gba", "gbc"] as const) describe(`${family} AddEventDialog
     expect(form.texts?.beaten).toEqual({ mode: "new", text: "Beaten words" });
     expect(form.texts?.after).toEqual({ mode: "new", text: "After words" });
   });
+  it("a custom-kind source round-trips an edited item and moves into newTrainer", async () => {
+    const h = await openNew(newTrainerProject(family), true);
+    const moveNames = family === "gba" ? PARTY_MOVES : ["TACKLE", "BITE", "LEER", "TAIL_WHIP"];
+    change("Move 1.2", moveNames[3]!); change("Level 1", "9");
+    fireEvent.click(add()); await tick();
+    const form = h.createEvent.mock.calls[0]?.[0] as AddEventForm;
+    expect(form.newTrainer).toStrictEqual(family === "gba"
+      ? { from: "TRAINER_OLD", constant: "TRAINER_NEWONE", name: "NEWONE", party: [{ species: "SPECIES_A", lvl: 9, iv: 10, heldItem: "ITEM_POTION", moves: [moveNames[0], moveNames[3], moveNames[2], moveNames[3]] }] }
+      : { from: "YOUNGSTER,OLD", constant: "NEWONE", name: "NEWONE", party: [{ level: 9, species: "RATTATA", item: "POTION", moves: [moveNames[0], moveNames[3], moveNames[2], moveNames[3]] }] });
+  });
+  it.each([0, 7])("a source with %i members keeps Add disabled and says why", async count => {
+    const base = partyOf(srcId, false) as { members: unknown[] };
+    const body = { ...base, members: Array.from({ length: count }, () => base.members[0]) };
+    network(url => url === partyUrl(srcId) ? Promise.resolve(response(body)) : undefined, newTrainerProject(family));
+    standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer"); change("Trainer source", "new");
+    change("Copy from", srcId); await screen.findByText("Party must have 1 to 6 members");
+    change("Trainer name", "NEWONE"); change("Seen text", "S"); change("Beaten text", "B"); change("After battle text", "A");
+    expect(add().disabled).toBe(true);
+  });
   it("switching back to existing restores the existing Add rules and sends no newTrainer", async () => {
     const h = await openNew(); expect(add().disabled).toBe(false);
     change("Trainer source", "existing");

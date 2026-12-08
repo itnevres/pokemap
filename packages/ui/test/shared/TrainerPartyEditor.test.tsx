@@ -116,6 +116,12 @@ describe("draftProblem", () => {
   it.each(["gba", "gbc"] as const)("%s: a valid draft has no problem", family => {
     expect(problem(family)).toBeNull();
   });
+  it.each(["gba", "gbc"] as const)("%s: a loaded party outside 1 to 6 members is a problem", family => {
+    expect(problem(family, {}, [])).toBe("Party must have 1 to 6 members");
+    expect(problem(family, {}, Array.from({ length: 7 }, () => member(family)))).toBe("Party must have 1 to 6 members");
+    expect(problem(family, {}, Array.from({ length: 6 }, () => member(family)))).toBeNull();
+    expect(draftProblem(family, { ...emptyDraft }, project(family))).toBeNull();
+  });
   it.each(["gba", "gbc"] as const)("%s: a name outside the rule is reported first", family => {
     expect(problem(family, { name: "ROCKET_GRUNT" })).toBe(NAME_RULE);
     expect(problem(family, { name: "ABCDEFGHIJK" })).toBe(NAME_RULE);
@@ -238,6 +244,13 @@ for (const family of ["gba", "gbc"] as const) describe(`${family} TrainerPartyEd
     for (let i = 0; i < 4; i++) fireEvent.click(addMember());
     expect(members()).toHaveLength(6);
     expect(addMember().disabled).toBe(true);
+  });
+
+  it("removing the focused member keeps focus inside the Party fieldset", () => {
+    mount(family, draft(family, { party: [member(family), member(family)] }));
+    removeMember(2).focus(); fireEvent.click(removeMember(2));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.getByRole("group", { name: "Member 1" }).closest("fieldset")!.contains(document.activeElement)).toBe(true);
   });
 
   it("Remove member stops at one member", () => {
