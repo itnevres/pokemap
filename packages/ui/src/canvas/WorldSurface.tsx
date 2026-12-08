@@ -311,9 +311,7 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
     // changed (the Task 21 canvas-blanking postmortem).
   }, [canvasRef, viewport, visible, tiles.version, tiles.tileFor, view, world, adapter, inScope, conflictAcceptance.acceptedKeys]);
 
-  const { encounterCache, encounterVersion, failedCount } = useWorldEncounters(visible, {
-    fetchEncounters: adapter.fetchEncounters,
-  });
+  const { encounterCache, encounterVersion, failedCount } = useWorldEncounters(visible, adapter);
 
   // The one projection (P12-6): every overlay reads these rects.
   const rectByMap = useMemo(() => new Map(visible.map((p) => [p.map, screenRect(p, view)])), [visible, view]);
