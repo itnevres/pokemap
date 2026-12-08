@@ -4,7 +4,7 @@ Per-engine loaders for the in-game region map (GBA `src/data/region_map/`; Cryst
 
 ## Status
 
-Open. Not started; needs a measurement step and a spec first.
+Open. Not started. Spec: [2026-12-09-pokemap-plan-15a-town-map-view-design.md](../specs/2026-12-09-pokemap-plan-15a-town-map-view-design.md).
 
 ## Depends on
 
@@ -19,9 +19,9 @@ Open. Not started; needs a measurement step and a spec first.
 
 **Layout and stylesheet first (steps 15-L1 to 15-L4).** The new view is built on finished layout rules (D24a). The layout work and the stylesheet work run together; both rewrite layout rules.
 
-- **Minimum width (U1).** `styles.css` has no `@media` rule. The sidebar (280 px, line 230), the rail (272 px, line 2831) and the canvas minimum (`min-width: 480px`, line 239) overflow below 1,032 px. `DESIGN.md:226-236` specifies a 260 px tree that resizes between 240 and 420 px; neither exists. The smallest supported width is 1,024 px and the tree collapses to a toggle first; the CSS (280 px, fixed) is right, so the resize claim leaves `DESIGN.md`. The GBC toolbar overflows at 720 px (page `scrollWidth` 803), below that minimum; re-check the toolbar at 1,024 px in both families.
-- **Light theme (U4).** `[data-theme="light"]` (`styles.css:132-169`) cannot be reached; no code sets `data-theme`. Delete the block and the claim at `DESIGN.md:33`.
-- **Stylesheet tokens and split (U5).** `styles.css` is one global sheet of 3,274 lines. It has 21 raw `z-index` declarations (values 1-12 and 1000) and no scale. The shadow `0 4px 16px rgba(0, 0, 0, 0.4)` is written out at lines 922, 951, 1025, 1063, 1265, 1438 and 1526.
+- **Minimum width (U1).** `styles.css` has no `@media` rule. The sidebar (280 px, line 230), the rail (272 px, line 2831) and the canvas minimum (`min-width: 480px`, line 239) overflow below 1,032 px. `packages/ui/DESIGN.md:236-238,250` specifies a 260 px tree that resizes between 240 and 420 px; neither exists. The smallest supported width is 1,024 px and the tree collapses to a toggle first, under 1,032 px (280 + 480 + 272, tied to the declared widths by a test); the CSS (280 px, fixed) is right, so the resize claim leaves `DESIGN.md`. The GBC toolbar overflows at 720 px (page `scrollWidth` 803), below that minimum; re-check the toolbar at 1,024 px in both families.
+- **Light theme (U4).** `[data-theme="light"]` (`styles.css:132-169`) cannot be reached; no code sets `data-theme`. Delete the block (`styles.css:151-188`), its "light mode" comments, and the claim and token copy in `packages/ui/DESIGN.md` (:33 and :129-155 on).
+- **Stylesheet tokens and split (U5).** `styles.css` is one global sheet of 3,474 lines. It has 21 raw `z-index` declarations (values 1-12 and 1000) and no scale. The shadow `0 4px 16px rgba(0, 0, 0, 0.4)` is written out at lines 944, 973, 1047, 1085, 1287, 1460 and 1548.
 
   ```css
   /* before */
@@ -40,8 +40,8 @@ GBA. `region_map_sections.json` is the file that broke the build on 2026-08-18: 
 
 ## Traps and pitfalls
 
-1. **The GBA region map is five kinds of file, and the JSON is the smallest part.** In the subject: `region_map_sections.json` with its template (build input, `json_data_rules.mk:10-11`); the per-cell section grids as C arrays in `region_map_layout.h`, `_hoenn.h`, `_johto.h` and `_jk.h`; hand-written entry headers `region_map_entries_johto.h` and `_jk.h`; and the art in `graphics/pokedex/` (`region_map.png`, `.pal`, the tilemap `region_map.bin`, `johto_region_map.*`, `region_map_affine.*`). The path `graphics/pokenav/region_map*` named elsewhere does not exist there. "Section boundaries" means writing a C array, and PokeMap's only C writer splices `#define` lines (`core/src/addEvent/gbaBuild.ts:38,112-129`).
-2. **`region_map_sections_johto.json` has no build rule.** No makefile, C file or template in the subject names it. The loader's glob would build an editor for a file the game may never read; the measurement step settles whether it is live.
+1. **The GBA region map is five kinds of file, and the JSON is the smallest part.** In the subject: `region_map_sections.json` with its template (build input, `json_data_rules.mk:10-11`); the per-cell section grids as C arrays in `region_map_layout.h`, `_hoenn.h`, `_johto.h` and `_jk.h`; hand-written entry headers `region_map_entries_johto.h` and `_jk.h`; and the art in `graphics/pokedex/` (`region_map.png`, `.pal`, the tilemap `region_map.bin`, `johto_region_map.*`, `region_map_affine.*`). The art the game draws is in `graphics/pokenav/region_map/` (`map`, `map_hoenn`, `johtomap`: `.png`, `.pal`, `.bin`); `graphics/pokedex/region_map*` serves the Pokédex area screen. "Section boundaries" means writing a C array, and PokeMap's only C writer splices `#define` lines (`core/src/addEvent/gbaBuild.ts:38,112-129`).
+2. **`region_map_sections_johto.json` has no build rule.** No makefile, C file or template in the subject names it. The loader's glob would build an editor for a file the game never reads; the loader marks each file `built`, `included` or `unreferenced` from the build rules and `#include` lines.
 3. **Crystal has no section boundaries.** A landmark is a point and a name (`data/maps/landmarks.asm:1-12`); a fly point is a landmark and spawn pair (`data/maps/flypoints.asm:1-12`); the tilemaps are `gfx/pokegear/johto.bin` and `kanto.bin`, 361 bytes each, over `town_map.png` and `town_map_palette_map.asm`. D14's first tool has no GBC counterpart. The interview rules what GBC gets (landmark position and name), so no task discovers it.
 4. **A fourth view compiles without being handled.** `Mode` is `"map" | "world" | "dungeon"` (`ui/src/shell/adapter.ts:10`) and the shell switches on it with ternaries (`shell/FamilyApp.tsx:257-273`), so a new mode falls into the dungeon branch silently. The adapters gate their hooks on it (`gba/adapter.tsx:30-31`, `gbc/adapter.tsx:30-32`) and `FamilyRuntime` has one render slot per mode (`adapter.ts:76-78`). The first UI task adds an exhaustive check.
 5. **Count `z-index` declarations, not grep lines.** `styles.css` has 21 `z-index` declarations; a plain grep finds 25 `z-index:` matches and 34 lines that mention `z-index`, because comments count too. Recount on the day. The split changes what `packages/ui/test/styles.test.ts` parses, so that test changes with it.
@@ -66,19 +66,22 @@ Provisional phases:
 - 15-L2 delete the light theme block and the `DESIGN.md:33` claim (Low; verify `packages/ui/test/styles.test.ts`).
 - 15-L3 shadow token and z-index scale (`packages/ui/src/styles.css`, `packages/ui/test/styles.test.ts`; Low; verify `packages/ui/test/styles.test.ts` and live).
 - 15-L4 split the sheet by area (`packages/ui/src/styles/*.css`, the import site, `packages/ui/test/styles.test.ts`; Medium; verify `packages/ui/test/styles.test.ts`, the UI build and live). After 15-L3.
-- 15-0 measure both formats in both subjects and the reference engines, written into the spec (docs). It includes which of `heal_locations.json` and `src/data/heal_locations.h` the GBA game reads (Plan 5 trap 9).
-- 15-1 GBA loaders, key-preserving (High, parsing).
-- 15-2 GBC loaders (High, parsing).
+- 15-0 the three residual checks the spec lists (regenerate the entries header in a scratch clone and build; the GBC tile-id sources; the town map palette colours). The spec holds the measurement of both formats, including that the GBA game reads `src/data/heal_locations.h`, not the JSON (Plan 5 trap 9).
+- 15-1a GBA sections: types, discovery, liveness, template key, JSON lists, key-preserving (High, parsing).
+- 15-1b GBA grids, entry tables, art pairing, findings (High, parsing).
+- 15-2a GBC landmarks and fly points (High, parsing).
+- 15-2b GBC tilemaps, tile sources, palette, page PNG (High, parsing).
 - 15-3 read routes, one module (Medium).
-- 15-4 the fourth view, read-only, both families (High, shell).
+- 15-4a the fourth mode and its exhaustive check (Medium, shell).
+- 15-4b the read-only view, both families (High, shell).
 
-A conductor hands off after 15-4.
+A conductor hands off after 15-L4 and 15-2b, and after 15-4b.
 
 ## Acceptance
 
 - The shell works at 1,024 px in both families: the tree collapses to a toggle first and the toolbar fits (15-L1).
 - The light theme block and its `DESIGN.md:33` claim are gone, and the resize claim has left `DESIGN.md` (15-L1, 15-L2).
 - `packages/ui/test/styles.test.ts` passes on the token scale and on the split sheet, the UI builds, and a live check looks unchanged (15-L3, 15-L4).
-- The spec records the measurement of both formats in both subjects and the reference engines (15-0).
-- The loaders read every region map file of both subjects and the reference engines and record the key each one uses.
+- The spec records the measurement of both formats in both subjects and the reference engines, and the ledger answers its three residual checks (15-0).
+- The loaders read every region map JSON, template, grid and entry table of both subjects and the reference engines and record the key each one uses; a file of an unsupported shape is listed by name with a reason.
 - The read-only view opens in both families, and the shell handles the new mode exhaustively (trap 4).
