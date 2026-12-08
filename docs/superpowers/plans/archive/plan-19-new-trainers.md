@@ -4,9 +4,9 @@ Create a trainer and its party from the Add Object popup, in both families (user
 
 ## Status
 
-TODO(19-9 close): Complete once Tasks 19-7 to 19-9 are merged. Spec: [2026-12-06-pokemap-plan-19-new-trainers-design.md](../../specs/2026-12-06-pokemap-plan-19-new-trainers-design.md) (measurements, rulings N1-N14, verification).
+Status: complete (Tasks 19-1 to 19-9 merged). Spec: [2026-12-06-pokemap-plan-19-new-trainers-design.md](../../specs/2026-12-06-pokemap-plan-19-new-trainers-design.md) (measurements, rulings N1-N14, verification).
 
-Merged PRs: #100, #101, #102, #103, #104, #105, #106 (Tasks 19-1 to 19-6); TODO 19-7 PR; TODO 19-8 PR (build check and live acceptance report); TODO 19-9 PR (final review and fixes). Task reports and ledgers: `docs/superpowers/task-reports/pokemap-plan-19/`.
+Merged PRs: #100, #101, #102, #103, #104, #105, #106 (Tasks 19-1 to 19-6); #110 (19-7); #109 (19-8 build check and live acceptance report, 19-9 final review and fixes). Task reports and ledgers: `docs/superpowers/task-reports/pokemap-plan-19/`.
 
 ## Depends on
 
