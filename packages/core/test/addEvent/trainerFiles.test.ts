@@ -69,11 +69,11 @@ describe("trainer file lists", () => {
 describe("stagedTrainerRefs gba", () => {
   it("lists a trainer define added to opponents.h, id and label both the define name", () => {
     expect(stagedTrainerRefs("gba", [{ path: OPP_PATH, before: OPP_BEFORE, after: OPP_ONE }]))
-      .toEqual([{ id: "TRAINER_TEST_ONE", label: "TRAINER_TEST_ONE" }]);
+      .toEqual([{ id: "TRAINER_TEST_ONE", label: "TRAINER_TEST_ONE", copyable: { reason: expect.stringContaining("unsaved") } }]);
   });
   it("lists two staged trainers in the order their defines appear in the file", () => {
     expect(stagedTrainerRefs("gba", [{ path: OPP_PATH, before: OPP_BEFORE, after: OPP_TWO }]))
-      .toEqual([{ id: "TRAINER_TEST_ONE", label: "TRAINER_TEST_ONE" }, { id: "TRAINER_TEST_TWO", label: "TRAINER_TEST_TWO" }]);
+      .toEqual([{ id: "TRAINER_TEST_ONE", label: "TRAINER_TEST_ONE", copyable: { reason: expect.stringContaining("unsaved") } }, { id: "TRAINER_TEST_TWO", label: "TRAINER_TEST_TWO", copyable: { reason: expect.stringContaining("unsaved") } }]);
   });
   it("lists nothing for no edits, an unchanged opponents.h entry, or a TRAINERS_COUNT line that is not a trainer", () => {
     expect(stagedTrainerRefs("gba", [])).toEqual([]);
@@ -87,7 +87,7 @@ describe("stagedTrainerRefs gba", () => {
     const flags = { path: OTHER_PATH, before: "#define FLAG_A 1\n", after: "#define FLAG_A 1\n#define TRAINER_NOT_REAL 9\n" };
     expect(stagedTrainerRefs("gba", [flags])).toEqual([]);
     expect(stagedTrainerRefs("gba", [flags, { path: OPP_PATH, before: OPP_BEFORE, after: OPP_ONE }]))
-      .toEqual([{ id: "TRAINER_TEST_ONE", label: "TRAINER_TEST_ONE" }]);
+      .toEqual([{ id: "TRAINER_TEST_ONE", label: "TRAINER_TEST_ONE", copyable: { reason: expect.stringContaining("unsaved") } }]);
   });
   it("ignores a define that is not a TRAINER_ constant (MAX_TRAINERS_COUNT, TRAINERS_COUNT)", () => {
     const after = OPP_BEFORE + "#define MAX_TRAINERS_COUNT_X 9\n";
@@ -99,16 +99,16 @@ describe("stagedTrainerRefs gbc", () => {
   const PATH = "constants/trainer_constants.asm";
   it("lists a const appended to a class as CLASS,NAME for both id and label", () => {
     expect(stagedTrainerRefs("gbc", [{ path: PATH, before: GBC_BEFORE, after: GBC_ONE }]))
-      .toEqual([{ id: "YOUNGSTER,NEWBIE_ONE", label: "YOUNGSTER,NEWBIE_ONE" }]);
+      .toEqual([{ id: "YOUNGSTER,NEWBIE_ONE", label: "YOUNGSTER,NEWBIE_ONE", copyable: { reason: expect.stringContaining("unsaved") } }]);
   });
   it("lists two trainers staged in one class in file order", () => {
     expect(stagedTrainerRefs("gbc", [{ path: PATH, before: GBC_BEFORE, after: GBC_TWO_SAME_CLASS }]))
-      .toEqual([{ id: "YOUNGSTER,NEWBIE_ONE", label: "YOUNGSTER,NEWBIE_ONE" }, { id: "YOUNGSTER,NEWBIE_TWO", label: "YOUNGSTER,NEWBIE_TWO" }]);
+      .toEqual([{ id: "YOUNGSTER,NEWBIE_ONE", label: "YOUNGSTER,NEWBIE_ONE", copyable: { reason: expect.stringContaining("unsaved") } }, { id: "YOUNGSTER,NEWBIE_TWO", label: "YOUNGSTER,NEWBIE_TWO", copyable: { reason: expect.stringContaining("unsaved") } }]);
   });
   it("lists trainers staged in two classes, each under its own class, in class order", () => {
     expect(stagedTrainerRefs("gbc", [{ path: PATH, before: GBC_BEFORE, after: GBC_TWO_CLASSES }]))
-      .toEqual([{ id: "FALKNER,NEWBIE_FIRST_CLASS", label: "FALKNER,NEWBIE_FIRST_CLASS" },
-        { id: "YOUNGSTER,NEWBIE_ONE", label: "YOUNGSTER,NEWBIE_ONE" }]);
+      .toEqual([{ id: "FALKNER,NEWBIE_FIRST_CLASS", label: "FALKNER,NEWBIE_FIRST_CLASS", copyable: { reason: expect.stringContaining("unsaved") } },
+        { id: "YOUNGSTER,NEWBIE_ONE", label: "YOUNGSTER,NEWBIE_ONE", copyable: { reason: expect.stringContaining("unsaved") } }]);
   });
   it("lists nothing for no edits, an unchanged entry, or only a parties.asm edit", () => {
     expect(stagedTrainerRefs("gbc", [])).toEqual([]);
@@ -122,7 +122,7 @@ describe("stagedTrainerRefs gbc", () => {
   it("matches the entry by path whether it is relative or absolute, and ignores a same-named file elsewhere", () => {
     const abs = "C:/work/game/constants/trainer_constants.asm";
     expect(stagedTrainerRefs("gbc", [{ path: abs, before: GBC_BEFORE, after: GBC_ONE }]))
-      .toEqual([{ id: "YOUNGSTER,NEWBIE_ONE", label: "YOUNGSTER,NEWBIE_ONE" }]);
+      .toEqual([{ id: "YOUNGSTER,NEWBIE_ONE", label: "YOUNGSTER,NEWBIE_ONE", copyable: { reason: expect.stringContaining("unsaved") } }]);
     expect(stagedTrainerRefs("gbc", [{ path: "other/trainer_constants.asm", before: GBC_BEFORE, after: GBC_ONE }])).toEqual([]);
   });
 });

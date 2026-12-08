@@ -761,7 +761,7 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC new-trainer add-event rou
     const listed = async () => ((await req("/api/event-options")).body.trainers as { id: string; label: string }[]).filter(t => t.id === id);
     expect(await listed()).toEqual([]);
     await create();
-    expect(await listed()).toEqual([{ id, label: id }]);
+    expect(await listed()).toEqual([{ id, label: id, copyable: { reason: expect.stringContaining("unsaved") } }]);
     expect((await req(`/api/event-options/${other}`)).status).toBe(200);
     const placed = { kind: "object", objectType: "trainer", x: 1, y: 1, fields: { sprite: "SPRITE_YOUNGSTER", trainer: id },
       flag: { mode: "existing", name: "EVENT_BEAT_YOUNGSTER_JOEY" }, texts: form().texts };
