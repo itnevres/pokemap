@@ -8,7 +8,7 @@ Open. Not started. Run `superpowers:brainstorming` first, then work from the Sub
 
 ## Depends on
 
-- Plan 14C (rows 2c, 8b: the project refresh) and Plan H batches H2 and H3 (rows 2b, 3a, 3b, 8a). Tasks 2 and 3 run after Plan 14C (D24f).
+- Plan 14C (rows 2c, 8b: the project refresh) and Plan H batches H2 and H3 (rows 2b, 3a, 3b, 3f, 8a). Tasks 2 and 3 run after Plan 14C (D24f).
 - Plan H Task G (traps 4, 8).
 - Invariants I1-I8 ([Plan 0](archive/plan-00-gba-roadmap.md)) bind every task.
 
@@ -39,6 +39,7 @@ Open. Not started. Run `superpowers:brainstorming` first, then work from the Sub
 
 **Rulings (D24f, D27):**
 - Tasks 2 and 3 run as one plan for both families, after Plan 14C.
+- GBC Task 3 covers every encounter table under `data/wild/` (user, 2026-12-08).
 - PokeMap edits tile pixels and palette colours itself (rows 6a, 7a, 7b). The pixel editor and the two writers are shared with Plan 15b's town-map art (D26); whichever of the two plans starts first builds them.
 - The FireRed fields are built (row 7c). Their acceptance runs on a scratch copy of the pokefirered reference engine.
 - Deleting a layout is in scope while maps cannot be deleted (row 8e).
@@ -46,8 +47,7 @@ Open. Not started. Run `superpowers:brainstorming` first, then work from the Sub
 - **The layout editor stays in scope (user, 2026-11-21):** "changing size, border, and tilesets of a map is a huge part of this tool and must be kept. Add a warning outlining what changing it will change/lose of something will be lost when launching the layout editor". Changing a map's `layout`, its size, its border and its tilesets are rows 8a-8d, 8f and 8g; the warning is row 8h (traps 3, 16).
 
 **Open, for the interview:**
-1. Task 3: whether GBC fishing groups, swarms and headbutt trees are editable in the first version. Recommendation: grass and water only; fishing shown read-only with its "shared by N maps" count.
-2. Task 8: on a resize, which edge grows, what fills the new cells, and what happens to events left outside. Recommendation: a chosen anchor, the layout's most used block, and a refusal that lists the events.
+1. Task 8: on a resize, which edge grows, what fills the new cells, and what happens to events left outside. Recommendation: a chosen anchor, the layout's most used block, and a refusal that lists the events.
 
 ## Subtasks
 
@@ -56,14 +56,18 @@ The table is the breakdown the brainstorming interview starts from; a row may be
 | Id | What | Files | Tier | Verify (`npx vitest run --no-file-parallelism …`) | After |
 |---|---|---|---|---|---|
 | 2a | Header option lists from project constants, both families | new `packages/core/src/header/{gbaOptions,gbcOptions}.ts` and tests, reusing `addEvent/sources.ts` | Medium | `packages/core/test/header` | - |
-| 2b | GBA header edit: operation, route, undo snapshot | new `packages/core/src/edit/header.ts`; the GBA edit-route module Plan H Task I leaves; tests | High (session and save) | `packages/core/test/edit packages/server` | Plan H H3 |
-| 2c | GBC header: lossless `maps.asm` line patcher, save entry under the owner rule, project refresh | new `packages/core/src/gbc/write/mapsPatch.ts`; `packages/core/src/gbc/write/save.ts`, `packages/server/src/gbcEditRoutes.ts`; tests | High (subject writes) | `packages/core/test/gbc packages/server` | Plan 14C |
+| 2b | GBA header edit: operation, route, undo snapshot | new `packages/core/src/edit/header.ts`; `packages/core/src/load/maps.ts` (a `header` record of the ten scalars); the GBA edit-route module Plan H Task I leaves; tests | High (session and save) | `packages/core/test/edit packages/server` | Plan H H3 |
+| 2c | GBC header: lossless `maps.asm` line patcher, save entry under the owner rule, project refresh | new `packages/core/src/gbc/write/mapsPatch.ts`; `packages/core/src/gbc/write/{save,guards}.ts`, `packages/core/src/gbc/project.ts` (in-place header refresh), `packages/server/src/gbcEditRoutes.ts`; tests | High (subject writes) | `packages/core/test/gbc packages/server` | Plan 14C |
 | 2d | Header panel, shared, with family field specs | new `packages/ui/src/shared/HeaderPanel.tsx`, `gba/headerFields.ts`, `gbc/headerFields.ts`; `shell/adapter.ts` | Medium | `packages/ui/test/shared` | 2b, 2c |
-| 3a | GBA encounter edits as splices into `wild_encounters.json`, under the owner rule | new `packages/core/src/edit/encounters.ts`; `packages/core/src/write/save.ts`; tests | High (subject writes) | `packages/core/test/edit packages/core/test/write` | Plan H H2 |
-| 3b | GBC grass and water patchers, lossless | new `packages/core/src/gbc/write/wildPatch.ts`; `packages/core/src/gbc/write/save.ts`; tests | High (subject writes) | `packages/core/test/gbc` | Plan H H2 |
-| 3c | Routes, ownership and cache invalidation, both hubs | the two edit-route modules, `packages/server/src/blockEditOwnership.ts` or a sibling; tests | High (save ownership) | `packages/server` | 3a, 3b |
+| 3a | GBA encounter edits as splices into `wild_encounters.json`, under the owner rule | new `packages/core/src/edit/encounters.ts`; `packages/core/src/write/{save,jsonEdit}.ts` (an `insertObjectKey` primitive for adding a method); tests | High (subject writes) | `packages/core/test/edit packages/core/test/write` | Plan H H2 |
+| 3b | GBC grass, water and swarm-grass patchers, lossless | new `packages/core/src/gbc/write/wildPatch.ts`; `packages/core/src/gbc/write/{save,guards}.ts`; tests | High (subject writes) | `packages/core/test/gbc` | Plan H H2 |
+| 3c | Routes, ownership and cache invalidation, both hubs, for every table in 3a, 3b, 3f, 3g and 3h | the two edit-route modules, `packages/server/src/blockEditOwnership.ts` or a sibling (one owner check for every shared file), `packages/core/src/project.ts` and `packages/core/src/gbc/project.ts` (cache forget methods); tests | High (save ownership) | `packages/server` | 3a, 3b, 3f, 3g, 3h |
 | 3d | Linked signs and the Indicator read the staged table | `packages/server/src/signRefresh.ts`; tests | High (save ownership) | `packages/server` | 3c |
 | 3e | Encounter editor, shared: variants, rods, live percentages from `speciesChances` and the GBC atlas | new `packages/ui/src/shared/EncounterEditor.tsx` with family specs; `shell/adapter.ts` | Medium | `packages/ui/test/shared` | 3c |
+| 3f | GBC fishing: rod lists with cumulative thresholds, group chance and time-of-day fish in `data/wild/fish.asm`, lossless | new `packages/core/src/gbc/write/fishPatch.ts`; `packages/core/src/gbc/write/save.ts`; tests | High (subject writes) | `packages/core/test/gbc` | Plan H H2 |
+| 3g | GBC headbutt trees: `treemons.asm` lists and each map's set in `treemon_maps.asm`, lossless | new `packages/core/src/gbc/write/treemonPatch.ts`; `packages/core/src/gbc/write/save.ts`; tests | High (subject writes) | `packages/core/test/gbc` | 3f |
+| 3h | GBC roam graph (`roammon_maps.asm`) and bug-catching contest table (`bug_contest_mons.asm`), lossless; their readers | new `packages/core/src/gbc/write/miscWildPatch.ts`; `packages/core/src/gbc/load/encounters.ts`, `packages/core/src/gbc/model/types.ts`; tests | High (subject writes) | `packages/core/test/gbc` | 3g |
+| 3i | GBC special-table dialog: fishing, headbutt, roam, contest, with "used by N" lines | new `packages/ui/src/shared/WildTablesDialog.tsx`; `shell/adapter.ts` | Medium | `packages/ui/test/shared` | 3e |
 | 6a | Indexed PNG writer at the source depth (4-bit tile sheets, and the 8-bit town-map art for Plan 15b) and JASC `.pal` writer; rule per trap 11 | new `packages/core/src/write/{indexedPng,pal}.ts` and tests | High (subject writes) | `packages/core/test/write` | - |
 | 7a, 7b | Tile-pixel editor; palette editor with 5-bit quantising, both shared with Plan 15b's town-map art and offered in both families (issue #54 asks to open other indexed PNGs in it later) | needs its own spec and interview (tools, undo, how a sheet edit is staged and owned, GBC's 2-bit sheets and palette files) | High (subject writes, save ownership) | - | 6a |
 | 7c | FireRed terrain and encounter-type fields in the block editor's field spec, from the profile masks | `packages/core/src/config/engine.ts`, `packages/core/src/blockEdit/gbaPatch.ts`, the GBA block-editor spec in `packages/ui/src/gba/`; tests on a scratch copy of the pokefirered reference | High (subject writes) | `packages/core/test/blockEdit` | - |
@@ -89,7 +93,9 @@ New files only; the files each row modifies are in its row.
 | `packages/core/src/gbc/write/mapsPatch.ts` | Lossless GBC `maps.asm` line patcher | 2c |
 | `packages/ui/src/shared/HeaderPanel.tsx`, `packages/ui/src/gba/headerFields.ts`, `packages/ui/src/gbc/headerFields.ts` | Shared header panel and its family field specs | 2d |
 | `packages/core/src/edit/encounters.ts` | GBA encounter edits as splices into `wild_encounters.json` | 3a |
-| `packages/core/src/gbc/write/wildPatch.ts` | Lossless GBC grass and water patchers | 3b |
+| `packages/core/src/gbc/write/wildPatch.ts` | Lossless GBC grass, water and swarm-grass patchers | 3b |
+| `packages/core/src/gbc/write/{fishPatch,treemonPatch,miscWildPatch}.ts` | Lossless GBC fishing, headbutt, roam-graph and contest patchers | 3f, 3g, 3h |
+| `packages/ui/src/shared/WildTablesDialog.tsx` | GBC fishing, headbutt, roam and contest tabs | 3i |
 | `packages/ui/src/shared/EncounterEditor.tsx` | Shared encounter editor with family specs | 3e |
 | `packages/core/src/write/{indexedPng,pal}.ts` | Indexed `tiles.png` and JASC `.pal` writing. The `.bin` writers are `core/src/blockEdit/gbaPatch.ts` | 6a |
 | `packages/core/src/edit/tileset.ts` (provisional) | Tile-pixel and palette edits; their own spec names the final files. Metatile composition and attributes are in `core/src/blockEdit/` | 7a, 7b |
@@ -100,13 +106,13 @@ New files only; the files each row modifies are in its row.
 
 ### Task 2 requirements: map header editing
 
-- Every scalar field in `map.json`: `music`, `weather`, `map_type`, `region_map_section`, `requires_flash`, `allow_cycling`, `allow_escaping`, `allow_running`, `show_map_name`, `battle_scene`. GBC: the header fields of the map's `maps.asm` line (trap 4).
+- Every scalar field in `map.json`: `music`, `weather`, `map_type`, `region_map_section`, `requires_flash`, `allow_cycling`, `allow_escaping`, `allow_running`, `show_map_name`, `battle_scene`. GBC: the header fields of the map's `maps.asm` line except the tileset, which the layout editor owns (row 8f; trap 4).
 - Constant-valued fields become dropdowns populated by parsing the real constant headers (`include/constants/map_types.h`, `songs.h`, `weather.h`), so the list matches the project rather than a bundled guess. A hack that adds a new weather gets it in the dropdown for free.
-- Engine-specific fields appear only where the profile supports them, and are **never added to a map that lacked them** — the `jsonEdit` refusal already enforces this, and there is a test that tries.
+- Engine-specific fields appear only where the profile supports them, and are **never added to a map that lacked them** — the `jsonEdit` refusal already enforces this, and there is a test that tries. `floor_number`, absent from the subject's maps, is therefore never offered.
 
 ### Task 3 requirements: wild encounter editing
 
-- Edit species, min and max level per slot, and the `encounter_rate` per method.
+- Edit species, min and max level per slot, and the `encounter_rate` per method. GBC: the grass, water and swarm tables, the fishing groups and time-of-day fish, the headbutt tree sets and each map's set, the roam map graph and the bug-catching contest table are all editable; a table other maps share names them before the first edit ("used by N maps"), and no table gains or loses rows.
 - **Edit each variant separately.** A map may have several tables (day, night, two more; nine for `MAP_ALTERING_CAVE`), distinguished only by `base_label`. The editor selects among them explicitly and never merges them — writing a day edit into the night table would be silent data loss.
 - **Fishing edits are scoped to a rod.** Its ten slots are three distributions (Old 2, Good 3, Super 5), each summing to 100. The editor shows rod boundaries and per-rod percentages, because a slot's number means nothing without knowing which rod it belongs to.
 - **The percentage is shown live beside every slot**, from the same `speciesChances` used by the atlas. Editing slot 0 of `land_mons` should visibly say 20%, because slot position is the single most misunderstood part of this data. Slot 0 of `fishing_mons` says 70% *of Old Rod*, never 70% outright.
@@ -150,7 +156,7 @@ Demonstrated, not asserted:
 2. The 5-engine write corpus still passes at zero bytes changed, and it covers each file kind this plan writes.
 
 - [ ] The `gate` skill passes, and the corpus gate covers each file kind this plan writes
-- [ ] Tasks 2, 3 and 8 (rows 2a-2d, 3a-3e, 8a-8h): each ends with a live check on scratch clones in both families
+- [ ] Tasks 2, 3 and 8 (rows 2a-2d, 3a-3i, 8a-8h): each ends with a live check on scratch clones in both families
 - [ ] Row 6a: an unchanged `tiles.png` or `.pal` is not written; a written one decodes to exactly the intended pixels and palette at the source depth (trap 11)
 - [ ] Rows 7a, 7b: edit a tile's pixels or a palette colour; every map using that tileset updates, and the save dialog named them beforehand
 - [ ] Row 7c: the FireRed fields' acceptance passes on a scratch copy of the pokefirered reference
