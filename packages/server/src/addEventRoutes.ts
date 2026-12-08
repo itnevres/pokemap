@@ -85,7 +85,8 @@ function requireHeaderOwnership(store: Store, mapName: string, path: string, cod
     const s = entry.session;
     const edits = "eventsText" in s ? s.constEdits ?? [] : s.scriptReplaces ?? [];
     if (edits.some(edit => resolve(store.root, edit.path) === target)) {
-      throw new AddEventRefusal(code, `${other} has an unsaved edit in ${path}; save or undo it there first`, path);
+      throw new AddEventRefusal(code, code === "NOT_OWNER" ? `${other} has an unsaved edit in ${path}; save or undo it there first`
+        : `${other} has an unsaved new constant in this file; save or undo it there first`, path);
     }
   }
 }

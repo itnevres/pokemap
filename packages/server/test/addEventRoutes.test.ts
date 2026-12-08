@@ -784,7 +784,9 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA new-trainer add-event routes ove
     for (const e of expected.edits) {
       const after = readFileSync(e.path, "utf8");
       expect(after, e.path).toBe(e.after);
-      expect(isSubsequence(e.before.split(/\r?\n/), after.split(/\r?\n/)), e.path).toBe(true);
+      // Only the one TRAINERS_COUNT value may change in an existing line (N2).
+      const norm = (t: string) => t.split(/\r?\n/).map(l => l.replace(/^(\s*#\s*define\s+TRAINERS_COUNT\s+)\d+/, "$1N"));
+      expect(isSubsequence(norm(e.before), norm(after)), e.path).toBe(true);
     }
     expect(readFileSync(mapFile(), "utf8")).not.toBe(before[0]);
     expect(readFileSync(mapFile(), "utf8")).toContain("Route101_EventScript_PokemapObject1");
