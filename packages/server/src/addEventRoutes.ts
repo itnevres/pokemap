@@ -11,6 +11,7 @@ import { AddEventRefusal, type AddEventForm, type EventOptions, type MapEventOpt
 import { loadGbaEventOptions, freeGbaSlots, gbaDefineValues, gbaWarpBehavior } from "@pokemap/core/addEvent/gbaOptions";
 import { loadGbcEventOptions, gbcTileWarpCapable } from "@pokemap/core/addEvent/gbcOptions";
 import { buildEntryPointIndex, entryPointsFor, type EntryPointIndex } from "@pokemap/core/addEvent/entryPoints";
+import { GBA_TRAINER_FILES, GBC_TRAINER_FILES, stagedTrainerRefs } from "@pokemap/core/addEvent/trainerFiles";
 import { buildGbaAddEvent } from "@pokemap/core/addEvent/gbaBuild";
 import { buildGbcAddEvent } from "@pokemap/core/addEvent/gbcBuild";
 import { copyGbaScriptBody } from "@pokemap/core/addEvent/gbaCopy";
@@ -77,14 +78,14 @@ export function nameCheckFor(store: Store, family: "gba" | "gbc", mapName: strin
 
 /** Whole-file constants edits have one owner. A second map must wait rather
  * than stage an edit whose baseline or numeric slots will become stale. */
-function requireHeaderOwnership(store: Store, mapName: string, path: string, code: "NO_FLAG_SLOT" | "NO_VAR_SLOT") {
+function requireHeaderOwnership(store: Store, mapName: string, path: string, code: "NO_FLAG_SLOT" | "NO_VAR_SLOT" | "NOT_OWNER") {
   const target = resolve(store.root, path);
   for (const [other, entry] of store.entries()) {
     if (other === mapName) continue;
     const s = entry.session;
     const edits = "eventsText" in s ? s.constEdits ?? [] : s.scriptReplaces ?? [];
     if (edits.some(edit => resolve(store.root, edit.path) === target)) {
-      throw new AddEventRefusal(code, `${other} has an unsaved new constant in this file; save or undo it there first`, path);
+      throw new AddEventRefusal(code, `${other} has an unsaved edit in ${path}; save or undo it there first`, path);
     }
   }
 }
@@ -112,6 +113,16 @@ function formOf(value: unknown, width: number, height: number): AddEventForm {
     const v = value[key];
     if (v !== undefined && (!obj(v) || !["existing", "new"].includes(v.mode as string) || typeof v.name !== "string")) return fail();
   }
+  if (value.newTrainer !== undefined) {
+    const t = value.newTrainer;
+    const plain = (v: unknown): v is Record<string, unknown> => obj(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+    if (value.kind !== "object" || value.objectType !== "trainer" || !plain(t)
+      || typeof t.from !== "string" || typeof t.constant !== "string" || typeof t.name !== "string"
+      || (t.partyName !== undefined && typeof t.partyName !== "string") || !Array.isArray(t.party)
+      || !t.party.every(member => plain(member) && Object.entries(member).every(([key, v]) =>
+        typeof v === "string" || typeof v === "number" || (key === "heldItem" && v === null)
+        || (key === "moves" && Array.isArray(v) && v.every(move => typeof move === "string"))))) return fail();
+  }
   const s = value.script;
   if (s !== undefined && (!obj(s) || !["existing", "new", "copy"].includes(s.mode as string) || typeof s.label !== "string"
     || (s.mode === "new" && typeof s.text !== "string")
@@ -134,6 +145,9 @@ function ownNewNames(store: Store, mapName?: string): string[] {
 function optionsCache(root: string, family: "gba" | "gbc", store: Store) {
   let cached: EventOptions | undefined;
   let entryPoints: EntryPointIndex | undefined;
+  let trainerKey: string | undefined;
+  let trainerBase: EventOptions | undefined;
+  let trainers: EventOptions["trainers"] = [];
   const slots: Partial<Record<"FLAG" | "VAR", string[]>> = {};
   return {
     invalidate: () => { cached = undefined; entryPoints = undefined; delete slots.FLAG; delete slots.VAR; },
@@ -141,8 +155,19 @@ function optionsCache(root: string, family: "gba" | "gbc", store: Store) {
     slots: (kind: "FLAG" | "VAR") => slots[kind] ??= freeGbaSlots(root, kind),
     get: (mapName?: string): EventOptions => {
       cached ??= family === "gba" ? loadGbaEventOptions(root) : loadGbcEventOptions(root);
+      const staged = store.entries().flatMap(([, entry]) => {
+        const session = entry.session;
+        return stagedTrainerRefs(family, "eventsText" in session ? session.constEdits ?? [] : session.scriptReplaces ?? []);
+      });
+      const key = JSON.stringify([...new Set(staged.map(ref => ref.id))].sort());
+      if (trainerBase !== cached || trainerKey !== key) {
+        const seen = new Set(cached.trainers.map(ref => ref.id));
+        trainers = [...cached.trainers];
+        for (const ref of staged) if (!seen.has(ref.id)) { seen.add(ref.id); trainers.push(ref); }
+        trainerBase = cached; trainerKey = key;
+      }
       const names = new Set(ownNewNames(store, mapName));
-      return { ...cached, flags: [...new Set([...cached.flags, ...[...names].filter(n => n.startsWith(family === "gba" ? "FLAG_" : "EVENT_"))])],
+      return { ...cached, trainers, flags: [...new Set([...cached.flags, ...[...names].filter(n => n.startsWith(family === "gba" ? "FLAG_" : "EVENT_"))])],
         vars: [...new Set([...cached.vars, ...[...names].filter(n => n.startsWith("VAR_"))])] };
     },
   };
@@ -193,9 +218,10 @@ function stagedGbaTexts(store: GbaStore): string[] {
 }
 
 function requireStagedHeaderOwnership(store: Store, mapName: string, candidate: EditSession | GbcEditSession) {
-  const headers: [string, "NO_FLAG_SLOT" | "NO_VAR_SLOT"][] = "eventsText" in candidate
+  const headers: [string, "NO_FLAG_SLOT" | "NO_VAR_SLOT" | "NOT_OWNER"][] = "eventsText" in candidate
     ? [["constants/event_flags.asm", "NO_FLAG_SLOT"]]
     : [["include/constants/flags.h", "NO_FLAG_SLOT"], ["include/constants/vars.h", "NO_VAR_SLOT"]];
+  headers.push(...("eventsText" in candidate ? GBC_TRAINER_FILES : GBA_TRAINER_FILES).map(path => [path, "NOT_OWNER"] as [string, "NOT_OWNER"]));
   const edits = "eventsText" in candidate ? candidate.constEdits ?? [] : candidate.scriptReplaces ?? [];
   for (const [path, code] of headers) if (edits.some(edit => resolve(store.root, edit.path) === resolve(store.root, path))) {
     requireHeaderOwnership(store, mapName, path, code);
@@ -288,6 +314,7 @@ export function createGbaAddEventRoutes(project: Project, store: GbaStore, hooks
         requireHeaderOwnership(store, name, "include/constants/flags.h", "NO_FLAG_SLOT");
       }
       if (form.varName?.mode === "new" && form.kind === "coord") requireHeaderOwnership(store, name, "include/constants/vars.h", "NO_VAR_SLOT");
+      if (form.newTrainer) for (const rel of GBA_TRAINER_FILES) requireHeaderOwnership(store, name, rel, "NOT_OWNER");
       const path = project.paths.mapScriptsInc(name);
       const built = buildGbaAddEvent(candidate.map, existsSync(path) ? stagedText(name) : null, form, {
         options: cache.get(name), mapOptions: mapOptions(name), root, mapName: name, stagedTexts: stagedGbaTexts(store),
@@ -363,12 +390,14 @@ export function createGbcAddEventRoutes(proj: GbcProject, store: GbcStore, hooks
       if (form.flag?.mode === "new" && (form.kind === "object" || form.kind === "bg" && ["BGEVENT_ITEM", "BGEVENT_IFSET", "BGEVENT_IFNOTSET"].includes(form.fields.bgType!))) {
         requireHeaderOwnership(store, name, "constants/event_flags.asm", "NO_FLAG_SLOT");
       }
+      if (form.newTrainer) for (const rel of GBC_TRAINER_FILES) requireHeaderOwnership(store, name, rel, "NOT_OWNER");
       const built = buildGbcAddEvent(candidate.eventsText, name, form, { options: cache.get(name), mapOptions: mapOptions(name),
         destinationWarpCount: mapConst => {
           const target = proj.maps.find(map => map.constName === mapConst);
           if (!target) throw new AddEventRefusal("BAD_OPTION", `unknown destination ${mapConst}`);
           return parseMapEvents(stagedText(target.name), target.name).warps.length;
         },
+        ...(form.newTrainer ? { trainerDisk: Object.fromEntries([...GBC_TRAINER_FILES, "data/trainers/party_pointers.asm"].filter(rel => existsSync(join(root, rel))).map(rel => [rel, read(join(root, rel))])) } : {}),
         mapConsts: new Set(proj.maps.map(m => m.constName)), eventFlagsDisk: read(`${root}/constants/event_flags.asm`),
         constEdits: candidate.constEdits ?? [], check: check(name), charmap: parseGbcCharmap(read(`${root}/constants/charmap.asm`)) });
       candidate.eventsText = built.text; candidate.events = parseMapEvents(built.text, name);
