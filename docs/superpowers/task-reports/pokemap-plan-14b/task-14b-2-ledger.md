@@ -20,3 +20,18 @@ Tier: **High** (shared engine; hand-derived oracle grids; chunking-independence 
 | M6 | masks from the pre-stroke grid (targets not terrain) | 12 tests, incl. "a 3x3 pond ...", "an L-shaped stroke ...", the path cases |
 | M7 | repair rewrites extra members | "an extra member counts as terrain ... never rewrites it", property "paint never changes a cell that is not terrain ..." (2) |
 | M8 | erased cell stays terrain for its neighbours | "erasing the middle of a 5x5 pond ...", "erasing the middle of a straight run ...", property "any chunking ..." (3) |
+
+## Reviews (Codex `gpt-6-astra` hit its usage limit until 3:58 PM; Opus-tier fallback `high-risk-reviewer` per the delegate skill, separate passes)
+
+- Spec review (Opus): **APPROVED**, 1 should-fix + 3 nits. Re-derived every grid in `apply.test.ts` by hand: all correct. Chunking independence (T15) argued sound. Report: `task-14b-2-review-spec-opus.md`.
+- Quality review (Opus): FINDINGS, 1 should-fix + 5 nits. Report: `task-14b-2-review-quality-opus.md`.
+
+## Fix round (conductor, inline: about 25 changed lines in one file plus tests; a brief would cost more, logged per delegate section 9)
+
+- Perf (should-fix): `changed` now built from the affected set only, sorted, and the terrain `Set` of the whole grid replaced by a predicate (`isTerrainAfter`); one O(N) copy remains, like `paintCells`.
+- Fractional or NaN targets are skipped; targets past the end of a short `blocks` array are skipped (no holey output); role keys must be canonical decimal text (`"0x10"` and `" 255"` ignored); `idAt(i)!` assertion removed; doc comment on the export; redundant `canonicalMask` call removed.
+- Spec should-fix: new test "an erase target that is not terrain triggers no repair ...". Nits: test for the erase id listed as an extra member, full-grid expectation for erasing an extra-member cell (by hand: (3,2) mask 17 -> 31 -> 14, (2,3) mask 68 -> 124 -> 11), GBA erase cell without collision/elevation, whole-number and short-array tests, non-canonical key test. 74 tests pass, `tsc` clean.
+
+## Mutation checks after the fix round (new code; every one fails named tests)
+
+Original M1-M8 re-run against the refactored `apply.ts` as R1-R8 (R1 repair only targets: 5 fail; R2 out-of-map not terrain: 2; R3 erase over non-terrain: 3; R4 rewrite non-terrain neighbours: 22; R5 collision on GBC: 1; R6 masks from the pre-stroke grid: 12; R7 repair rewrites extra members: 2; R8 erased cell stays terrain: 4), plus new N1-N7: N1 erase repairs around non-terrain targets ("an erase target that is not terrain triggers no repair ..."), N2 erase id as extra member ("the erase block is never terrain ..."), N3 GBA writes missing collision ("GBA: an erase cell without collision ..."), N4 lenient role keys ("a role key that is not canonical decimal text ..."), N5 fractional targets ("targets that are not whole numbers ..."), N6 short blocks array ("a target past the end of a short blocks array ..."), N7 `changed` lists every affected cell (14 fail).

@@ -507,3 +507,95 @@ describe("applyTerrain purity", () => {
     expect(second.changed).toEqual([]);
   });
 });
+
+describe("applyTerrain review round (Opus spec and quality reviews of 14B-2)", () => {
+  it("an erase target that is not terrain triggers no repair of a wrong-shaped terrain cell beside it", () => {
+    // (1,1) is a stray centre block (wrong shape); erasing the land cell (2,1) next to it must not touch it.
+    const r = run({
+      before: `
+1 1 1 1
+1 10 1 1
+1 1 1 1`,
+      mode: "erase",
+      targets: [cell(2, 1)],
+    });
+    expect(picture(r.blocks, r.w)).toBe(
+      pic(`
+1 1 1 1
+1 10 1 1
+1 1 1 1`),
+    );
+    expect(r.changed).toEqual([]);
+  });
+
+  it("the erase block is never terrain, even when it is listed as an extra member", () => {
+    const brush = coreBrush("gbc", [LAND]);
+    const painted = run({ before: "1 1 1\n1 1 1\n1 1 1", mode: "paint", targets: [cell(1, 1)], brush });
+    expect(idsOf(painted.blocks)).toEqual([1, 1, 1, 1, 17, 1, 1, 1, 1]); // land neighbours are not terrain
+    const erased = applyTerrain(painted.blocks, 3, 3, brush, "erase", [cell(1, 1)]);
+    expect(idsOf(erased.blocks)).toEqual(Array(9).fill(LAND));
+  });
+
+  it("erasing an extra-member cell repairs the ring around it: three edges change shape, the rest keep theirs", () => {
+    const r = run({
+      before: `
+1 1 1 1 1
+1 18 11 15 1
+1 14 60 12 1
+1 17 13 16 1
+1 1 1 1 1`,
+      mode: "erase",
+      targets: [cell(2, 2)],
+      brush: coreBrush("gbc", [EXTRA]),
+    });
+    // (3,2) now has terrain only N and S (mask 17 -> 31 -> 14); (2,3) has only E and W (mask 68 -> 124 -> 11).
+    expect(picture(r.blocks, r.w)).toBe(
+      pic(`
+1 1 1 1 1
+1 18 11 15 1
+1 14 1 14 1
+1 17 11 16 1
+1 1 1 1 1`),
+    );
+    expect(r.changed).toEqual([cell(2, 2), cell(3, 2), cell(2, 3)]);
+  });
+
+  it("GBA: an erase cell without collision or elevation keeps the block's own", () => {
+    const brush = coreBrush("gba");
+    brush.erase = { metatileId: LAND } as typeof brush.erase;
+    const input = gbaBlocks([1, 1, 1, 1, 10, 1, 1, 1, 1]);
+    input[4] = { metatileId: 10, collision: 3, elevation: 5 };
+    const { blocks } = applyTerrain(input, 3, 3, brush, "erase", [cell(1, 1)]);
+    expect(blocks[4]).toEqual({ metatileId: LAND, collision: 3, elevation: 5 });
+  });
+
+  it("targets that are not whole numbers are skipped, not rounded onto a neighbouring cell", () => {
+    const r = run({
+      before: `
+1 1 1 1
+1 1 1 1
+1 1 1 1`,
+      mode: "paint",
+      targets: [{ x: 0, y: 0.5 }, { x: 1.5, y: 0 }, { x: Number.NaN, y: 1 }],
+    });
+    expect(idsOf(r.blocks)).toEqual(Array(12).fill(LAND));
+    expect(r.changed).toEqual([]);
+    expect(Object.keys(r.blocks)).toHaveLength(12);
+  });
+
+  it("a target past the end of a short blocks array is skipped (no holey output)", () => {
+    const input = gbcBlocks([1, 1, 1, 1]); // a 3x3 grid with only four blocks
+    const { blocks, changed } = applyTerrain(input, 3, 3, coreBrush("gbc"), "paint", [cell(2, 2)]);
+    expect(blocks).toHaveLength(4);
+    expect(changed).toEqual([]);
+  });
+
+  it("a role key that is not canonical decimal text (0x10, spaced) is ignored, so it cannot become a role", () => {
+    const brush = coreBrush("gbc");
+    brush.roles["0x10"] = { metatileId: 12 };
+    brush.roles[" 255"] = { metatileId: 13 };
+    const r = run({ before: "1 1 1\n1 1 1\n1 1 1", mode: "paint", targets: [cell(1, 1)], brush });
+    // With only the 13 real roles mapped the isolated cell is 17. Were "0x10" read as mask 16 it would win at distance 4.
+    expect(idsOf(r.blocks)[4]).toBe(17);
+  });
+});

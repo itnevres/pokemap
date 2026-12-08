@@ -1,6 +1,6 @@
 // Plan 14B-2. Pure terrain strokes: paint or erase a brush over targets, then repair the
 // neighbours whose shape the stroke changed (T5), reading out-of-map neighbours as terrain (T8).
-import { CANONICAL_MASKS, canonicalMask, E, N, NE, NW, S, SE, SW, W } from "./mask.js";
+import { CANONICAL_MASKS, E, N, NE, NW, S, SE, SW, W } from "./mask.js";
 import { resolveRole } from "./resolve.js";
 import type { RoleCell, TerrainBrush } from "./model.js";
 
@@ -22,6 +22,11 @@ function sameBlock(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(b).length && keys.every((k) => aa[k] === bb[k]);
 }
 
+/**
+ * Paint or erase `brush` over `targets` and repair the neighbours whose shape changed. Pure: returns a fresh array of
+ * fresh blocks and the cells that differ (row-major); the input is never touched. Targets that are not whole numbers
+ * inside the grid (and inside `blocks`) are skipped.
+ */
 export function applyTerrain<B extends { metatileId: number }>(
   blocks: B[], gridWidth: number, gridHeight: number,
   brush: TerrainBrush, mode: "paint" | "erase", targets: Array<{ x: number; y: number }>,
@@ -41,48 +46,41 @@ export function applyTerrain<B extends { metatileId: number }>(
     if (cell.metatileId !== erase.metatileId) roleIds.add(cell.metatileId);
   }
   const extras = new Set(brush.extraMembers.filter((id) => id !== erase.metatileId && !roleIds.has(id)));
-  const mapped = [...roleByMask.keys()].filter((m) => CANONICAL_MASKS.includes(m));
+  // Role keys are canonical decimal text ("255"); anything else ("0x10", " 255") is ignored.
+  const mapped = [...roleByMask.keys()].filter((m) => CANONICAL_MASKS.includes(m) && String(m) in brush.roles);
   const isTerrain = (i: number) => {
     const id = idAt(i);
     return id !== undefined && (roleIds.has(id) || extras.has(id));
   };
+  const isTerrainAfter = (i: number) => (mode === "paint" ? seedSet.has(i) || isTerrain(i) : !seedSet.has(i) && isTerrain(i));
 
-  // Mask of one cell against `terrain`: a bit per terrain (or out-of-map, T8) neighbour, then canonicalMask.
-  const roleCellFor = (x: number, y: number, terrain: Set<number>): RoleCell => {
+  // Mask of one cell: a bit per neighbour that is terrain after the stroke (or outside the map, T8); `resolveRole` canonicalises.
+  const roleCellFor = (x: number, y: number): RoleCell => {
     let raw = 0;
     for (const [dx, dy, bit] of OFFSETS) {
-      if (!inBounds(x + dx, y + dy) || terrain.has((y + dy) * w + x + dx)) raw |= bit;
+      if (!inBounds(x + dx, y + dy) || isTerrainAfter((y + dy) * w + x + dx)) raw |= bit;
     }
-    return roleByMask.get(resolveRole(canonicalMask(raw), mapped))!;
+    return roleByMask.get(resolveRole(raw, mapped))!;
   };
 
-  // Valid targets: in bounds, de-duplicated.
+  // Valid targets: whole numbers in bounds and inside `blocks`, de-duplicated.
   const seen = new Set<number>();
   const valid: number[] = [];
   for (const t of targets) {
-    if (!inBounds(t.x, t.y)) continue;
+    if (!Number.isInteger(t.x) || !Number.isInteger(t.y) || !inBounds(t.x, t.y)) continue;
     const i = t.y * w + t.x;
-    if (!seen.has(i)) {
+    if (i < blocks.length && !seen.has(i)) {
       seen.add(i);
       valid.push(i);
     }
   }
 
-  // The post-stroke terrain set, fixed up front: pre-stroke member terrain plus P (paint) or minus E (erase).
-  const terrain = new Set<number>();
-  for (let i = 0; i < w * h; i++) if (isTerrain(i)) terrain.add(i);
-  let seeds: number[];
-  if (mode === "paint") {
-    for (const i of valid) terrain.add(i);
-    seeds = valid;
-  } else {
-    seeds = valid.filter((i) => terrain.has(i)); // T4: only terrain targets erase
-    if (seeds.length === 0) return { blocks: out, changed: [] };
-    for (const i of seeds) terrain.delete(i);
-  }
+  // Seeds: paint writes every target; erase (T4) only the targets that are terrain. No seed, nothing to repair.
+  const seeds = mode === "paint" ? valid : valid.filter(isTerrain);
+  const seedSet = new Set(seeds);
+  if (seeds.length === 0) return { blocks: out, changed: [] };
 
   // Affected: the seeds plus their in-bounds 8-neighbourhoods -- this is what keeps repair local.
-  const seedSet = new Set(seeds);
   const affected = new Set<number>(seeds);
   for (const i of seeds) {
     const x = i % w;
@@ -107,16 +105,15 @@ export function applyTerrain<B extends { metatileId: number }>(
   for (const i of affected) {
     const x = i % w;
     const y = Math.floor(i / w);
-    if (seedSet.has(i)) write(i, mode === "paint" ? roleCellFor(x, y, terrain) : erase);
-    else if (roleIds.has(idAt(i)!)) write(i, roleCellFor(x, y, terrain)); // T5: repairs rewrite role blocks only
+    const id = idAt(i);
+    if (seedSet.has(i)) write(i, mode === "paint" ? roleCellFor(x, y) : erase);
+    else if (id !== undefined && roleIds.has(id)) write(i, roleCellFor(x, y)); // T5: repairs rewrite role blocks only
   }
 
-  const changed: Array<{ x: number; y: number }> = [];
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (!sameBlock(blocks[i], out[i])) changed.push({ x, y });
-    }
-  }
+  // Only affected cells can differ, so scan just those, in row-major order.
+  const changed = [...affected]
+    .sort((a, b) => a - b)
+    .filter((i) => !sameBlock(blocks[i], out[i]))
+    .map((i) => ({ x: i % w, y: Math.floor(i / w) }));
   return { blocks: out, changed };
 }
