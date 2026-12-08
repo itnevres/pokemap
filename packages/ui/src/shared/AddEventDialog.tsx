@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import type { AddEventForm, CopyPreview, EventKind, EventOptions, MapEventOptions, NameChoice, ObjectType, TextChoice } from "@pokemap/core/addEvent/types";
 import type { AddEventContext, AddEventFieldAdapter, FieldSpec } from "../shell/adapter.js";
 import { useEventOptions, type EventOptionsQuery } from "./useEventOptions.js";
+import { TrainerPartyEditor, draftFromParty, draftProblem, emptyDraft, newTrainerChoice } from "./TrainerPartyEditor.js";
 import { useVisit } from "./useVisit.js";
 import { trapDialogFocus, useRestoreFocus } from "./dialogFocus.js";
 
@@ -137,7 +138,7 @@ export function AddEventDialog(props: AddEventDialogProps) {
   </div>;
 }
 
-export function SelectField({ label, options, value, onChange, disabled, optionLabel }: { label: string; options: string[]; value: string; onChange(value: string): void; disabled: boolean; optionLabel?(value: string): string }) {
+export function SelectField({ label, options, value, onChange, disabled, optionLabel, optionDisabled }: { label: string; options: string[]; value: string; onChange(value: string): void; disabled: boolean; optionLabel?(value: string): string; optionDisabled?(value: string): boolean }) {
   const [query, setQuery] = useState("");
   if (!options.length) return <label>{label}<input aria-label={label} disabled={disabled} value={value} onChange={e => onChange(e.target.value)} /></label>;
   const matches = options.filter(option => (optionLabel?.(option) ?? option).toLowerCase().includes(query.toLowerCase()));
@@ -148,7 +149,7 @@ export function SelectField({ label, options, value, onChange, disabled, optionL
     }} /></label>}
     <label>{label}<select aria-label={label} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
       <option value="">Choose...</option>
-      {matches.map(option => <option key={option} value={option}>{optionLabel?.(option) ?? option}</option>)}
+      {matches.map(option => <option key={option} value={option} disabled={optionDisabled?.(option)}>{optionLabel?.(option) ?? option}</option>)}
     </select></label>
   </div>;
 }
@@ -161,6 +162,7 @@ function EventForm(props: AddEventDialogProps & { api: OptionsApi; ctx: AddEvent
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [previewing, setPreviewing] = useState<Record<string, boolean>>({});
+  const [trainerDraft, setTrainerDraft] = useState(emptyDraft);
   const [copied, setCopied] = useState<CopyPreview | null>(null);
   const sequence = useRef<Record<string, number>>({});
   const alive = useRef(true);
@@ -172,11 +174,12 @@ function EventForm(props: AddEventDialogProps & { api: OptionsApi; ctx: AddEvent
   const set = (key: string, value: string) => { setValues(v => ({ ...v, [key]: value })); setError(null); };
   const changeType = (type: ObjectType) => {
     sequence.current = Object.fromEntries(Object.entries(sequence.current).map(([key, n]) => [key, n + 1]));
-    setPreviewing({}); setCopied(null); setObjectType(type); setValues({ ...adapter.addEventDefaults(kind, type, ctx), ...props.initialFields }); setError(null);
+    setTrainerDraft(emptyDraft); setPreviewing({}); setCopied(null); setObjectType(type); setValues({ ...adapter.addEventDefaults(kind, type, ctx), ...props.initialFields }); setError(null);
   };
   const retire = (key: string) => { sequence.current[key] = (sequence.current[key] ?? 0) + 1; setPreviewing(v => ({ ...v, [key]: false })); };
   const changeMode = (key: string, mode: string) => {
     retire(key);
+    if (key === "trainer") setTrainerDraft(emptyDraft);
     setValues(v => ({ ...v, [`${key}Mode`]: mode, [`${key}From`]: "",
       ...(mode === "new" && key !== "flag" && key !== "varName" ? { [`${key}Text`]: "", ...(key === "script" ? { scriptBody: "" } : {}) } : {}),
     }));
@@ -202,6 +205,22 @@ function EventForm(props: AddEventDialogProps & { api: OptionsApi; ctx: AddEvent
     } catch (e) { if (valid() && !stale(e)) setError(errorText(e)); }
     finally { if (valid()) setPreviewing(v => ({ ...v, [key]: false })); }
   };
+  const pickTrainer = async (from: string) => {
+    const ticket = (sequence.current.trainer ?? 0) + 1; sequence.current.trainer = ticket;
+    setError(null);
+    setTrainerDraft(d => ({ ...d, from, kind: null, party: [], loading: !!from }));
+    if (!from) return;
+    const valid = () => current() && sequence.current.trainer === ticket;
+    try {
+      const result = await api.party(from);
+      if (valid()) setTrainerDraft(d => ({ ...d, ...draftFromParty(result), loading: false }));
+    } catch (e) {
+      if (valid()) {
+        setTrainerDraft(d => ({ ...d, from: "", kind: null, party: [], loading: false }));
+        if (!stale(e)) setError(errorText(e));
+      }
+    }
+  };
   // load() itself drops responses from older queries. Keep Add disabled until this destination's query settles.
   useEffect(() => {
     if (kind !== "warp") return;
@@ -217,6 +236,9 @@ function EventForm(props: AddEventDialogProps & { api: OptionsApi; ctx: AddEvent
 
   const required = (field: FieldSpec): boolean => {
     const key = field.key, value = values[key] ?? "";
+    if (key === "trainer") return values.trainerMode === "new"
+      ? !!trainerDraft.from && !trainerDraft.loading && !!trainerDraft.kind && trainerDraft.party.length > 0 && !!trainerDraft.name && !!trainerDraft.constant && !draftProblem(adapter.family, trainerDraft, ctx.options)
+      : !!value && (field.options?.length ? field.options.includes(value) : adapter.family === "gbc" ? /^[A-Za-z_]\w*,[A-Za-z_]\w*$/.test(value) : identifier.test(value));
     if (field.kind !== "source") {
       if ((key === "objectConst" || key === "elevation") && !value) return true;
       if (!value.trim()) return false;
@@ -240,8 +262,12 @@ function EventForm(props: AddEventDialogProps & { api: OptionsApi; ctx: AddEvent
     if (props.busyRef.current || invalid) return;
     props.busyRef.current = true; setBusy(true); props.onBusyChange?.(true); setError(null);
     const form: AddEventForm = { kind, x: props.x, y: props.y, ...(kind === "object" ? { objectType } : {}), fields: {} };
-    for (const f of fields) if (f.kind !== "source" && values[f.key] !== "" && values[f.key] !== undefined) form.fields[f.key] = values[f.key]!;
+    for (const f of fields) if (f.kind !== "source" && !(f.key === "trainer" && values.trainerMode === "new") && values[f.key] !== "" && values[f.key] !== undefined) form.fields[f.key] = values[f.key]!;
     const nameChoice = (key: string): NameChoice => values[`${key}Mode`] === "new" ? { mode: "new", name: values[`${key}Name`]! } : { mode: "existing", name: values[key]! };
+    if (kind === "object" && objectType === "trainer") {
+      if (values.trainerMode === "new") form.newTrainer = newTrainerChoice(adapter.family, trainerDraft);
+      else form.fields.trainer = values.trainer ?? "";
+    }
     if (fields.some(f => f.key === "flag")) form.flag = nameChoice("flag");
     if (fields.some(f => f.key === "varName")) form.varName = nameChoice("varName");
     if (fields.some(f => f.key === "script")) {
@@ -264,6 +290,11 @@ function EventForm(props: AddEventDialogProps & { api: OptionsApi; ctx: AddEvent
   const textarea = (key: string, label: string) => <label>{label}<textarea aria-label={label} value={values[key] ?? ""} disabled={busy} onChange={e => set(key, e.target.value)} /></label>;
   const source = (f: FieldSpec) => {
     const mode = values[`${f.key}Mode`] ?? "new", name = f.key === "flag" || f.key === "varName";
+    if (f.key === "trainer") return <fieldset key={f.key} className="add-event-dialog__source"><legend>Trainer</legend>
+      <label>Trainer source<select aria-label="Trainer source" value={mode} disabled={busy} onChange={e => changeMode("trainer", e.target.value)}><option value="existing">Use existing</option><option value="new" disabled={adapter.family === "gba" && ctx.options.trainerHeadroom === 0}>New trainer</option></select></label>
+      {adapter.family === "gba" && ctx.options.trainerHeadroom !== undefined && <p role="status">{ctx.options.trainerHeadroom === 0 ? "No trainer ids left: raise MAX_TRAINERS_COUNT by hand (it shifts every system and region flag)" : `${ctx.options.trainerHeadroom} trainer id${ctx.options.trainerHeadroom === 1 ? "" : "s"} left`}</p>}
+      {mode === "existing" ? renderSelect(f) : <TrainerPartyEditor family={adapter.family} options={ctx.options} draft={trainerDraft} disabled={busy} onChange={setTrainerDraft} onPickSource={id => { void pickTrainer(id); }} />}
+    </fieldset>;
     return <fieldset key={f.key} className="add-event-dialog__source"><legend>{f.label}</legend>
       <label>{f.label} source<select aria-label={`${f.label} source`} value={mode} disabled={busy} onChange={e => changeMode(f.key, e.target.value)}>
         {f.modes?.map(m => <option value={m} key={m}>{m === "existing" ? "Use existing" : m === "copy" ? "Copy from" : "New"}</option>)}
@@ -282,8 +313,8 @@ function EventForm(props: AddEventDialogProps & { api: OptionsApi; ctx: AddEvent
     </fieldset>;
   };
   return <form onSubmit={e => { e.preventDefault(); void submit(); }}>
-    {kind === "object" && <label>Object type<select aria-label="Object type" value={objectType} disabled={busy} onChange={e => changeType(e.target.value as ObjectType)}><option value="npc">NPC</option><option value="itemball">Item ball</option><option value="trainer">Existing trainer</option></select></label>}
-    <div className="add-event-dialog__fields">{fields.map(f => f.kind === "source" ? source(f) : <div key={f.key}>
+    {kind === "object" && <label>Object type<select aria-label="Object type" value={objectType} disabled={busy} onChange={e => changeType(e.target.value as ObjectType)}><option value="npc">NPC</option><option value="itemball">Item ball</option><option value="trainer">Trainer</option></select></label>}
+    <div className="add-event-dialog__fields">{fields.map(f => f.kind === "source" || f.key === "trainer" ? source(f) : <div key={f.key}>
       {f.kind === "select" ? renderSelect(f) : f.kind === "multiline" ? textarea(f.key, f.label) : <label>{f.label}<input aria-label={f.label} type={f.kind === "number" ? "number" : "text"} value={values[f.key] ?? ""} disabled={busy} onChange={e => set(f.key, e.target.value)} /></label>}
     </div>)}</div>
     {kind === "warp" && destinationReady && <>
