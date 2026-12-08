@@ -2,17 +2,19 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { codeLines, parseConstDefs, stripComment } from "../gbc/load/asm.js";
 import { constCounter, gbcEventGap } from "../gbc/load/constCounter.js";
+import { errorMessage } from "../errorMessage.js";
 import { copyableOf, guardedSources, optionName, read, textFiles } from "./sources.js";
 import { groupPointers } from "../trainers/addGbcTrainer.js";
 import { checkPositions, readGbcClassBlocks, readGbcGroups } from "../trainers/gbcTrainers.js";
 import { TrainerSources, type EventOptions, type TrainerRef } from "./types.js";
 
 /** Party member pickers (N10): the constants before `NUM_POKEMON` / `NUM_ATTACKS`, so the egg and unrelated blocks stay out.
- * Throws naming the file when one is missing. */
-export function gbcPartyLists(root: string): { species: string[]; moves: string[] } {
+ * A missing or unreadable list file does not throw (the options payload must still load for NPC and warp dialogs):
+ * both lists are then empty and `newTrainerBlocked` names the file. */
+export function gbcPartyLists(root: string): { species: string[]; moves: string[]; newTrainerBlocked?: string } {
   const names = (file: string, end: string) => {
     const path = join(root, "constants", file);
-    if (!existsSync(path)) throw new Error(`${root}: constants/${file}: missing (party editor lists)`);
+    if (!existsSync(path)) throw new Error(`constants/${file}: missing (party editor lists)`);
     const out: string[] = [];
     let found = false;
     for (const l of codeLines(read(path))) {
@@ -21,10 +23,22 @@ export function gbcPartyLists(root: string): { species: string[]; moves: string[
       const m = /^\s*const\s+([A-Za-z_]\w*)\s*$/.exec(code);
       if (m && optionName(m[1]!)) out.push(m[1]!);
     }
-    if (!found || out.length === 0) throw new Error(`${root}: constants/${file}: no constants before ${end}`);
+    if (!found || out.length === 0) throw new Error(`constants/${file}: no constants before ${end}`);
     return [...new Set(out)];
   };
-  return { species: names("pokemon_constants.asm", "NUM_POKEMON"), moves: names("move_constants.asm", "NUM_ATTACKS") };
+  try {
+    return { species: names("pokemon_constants.asm", "NUM_POKEMON"), moves: names("move_constants.asm", "NUM_ATTACKS") };
+  } catch (error) {
+    return { species: [], moves: [], newTrainerBlocked: `Species and move lists cannot be read: ${errorMessage(error)}` };
+  }
+}
+
+/** N3: why "New trainer" cannot work in this project (a trainer constants, parties or pointer file is missing), or undefined. */
+export function gbcNewTrainerBlocked(root: string): string | undefined {
+  for (const file of ["constants/trainer_constants.asm", "data/trainers/parties.asm", "data/trainers/party_pointers.asm"]) {
+    if (!existsSync(join(root, file))) return `Missing ${file}: this project does not keep trainers in the supported layout`;
+  }
+  return undefined;
 }
 
 /** What each trainer's party is, or why it cannot be a copy source (N4): the same checks `addGbcTrainer` makes
@@ -75,6 +89,8 @@ export function loadGbcEventOptions(root: string): EventOptions {
   const withPrefix = (prefix: string) => names.filter(n => n.startsWith(prefix));
   const trainers: TrainerRef[] = [];
   const sources = guardedSources(() => gbcTrainerSources(root));
+  const lists = gbcPartyLists(root);
+  const blocked = gbcNewTrainerBlocked(root) ?? lists.newTrainerBlocked;
   let trainerClass = "";
   for (const l of codeLines(source("trainer_constants.asm"))) {
     const s = stripComment(l.text);
@@ -98,7 +114,8 @@ export function loadGbcEventOptions(root: string): EventOptions {
   return { family: "gbc", sprites: constCounter(source("sprite_constants.asm"), join(root, "constants/sprite_constants.asm")).map(c => c.name).filter(n => n.startsWith("SPRITE_") && optionName(n)), movements: withPrefix("SPRITEMOVEDATA_"), flags,
     vars: [], items, trainers, bgTypes: withPrefix("BGEVENT_").filter(n => n !== "BGEVENT_COPY"),
     facings: [], secretBases: [], palettes: ["0", ...withPrefix("PAL_NPC_")], maps, objectCap: 15,
-    freeFlagSlots: gbcEventGap(source("event_flags.asm"), join(root, "constants/event_flags.asm"))?.remaining ?? 0, freeVarSlots: 0, ...gbcPartyLists(root) };
+    freeFlagSlots: gbcEventGap(source("event_flags.asm"), join(root, "constants/event_flags.asm"))?.remaining ?? 0, freeVarSlots: 0, species: lists.species, moves: lists.moves,
+    ...(blocked !== undefined ? { newTrainerBlocked: blocked } : {}) };
 }
 
 /** home/map.asm:234-235 calls CheckWarpCollision; engine/overworld/tile_events.asm:1-16

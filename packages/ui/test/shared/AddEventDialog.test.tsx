@@ -621,6 +621,12 @@ for (const family of ["gba", "gbc"] as const) describe(`${family} AddEventDialog
     expect(screen.getByText("No trainer ids left: raise MAX_TRAINERS_COUNT by hand (it shifts every system and region flag)")).toBeTruthy();
     expect(modeOption("new").disabled).toBe(true); expect(modeOption("existing").disabled).toBe(false);
   });
+  it("a project whose layout cannot add trainers disables the New trainer option and shows the named reason", async () => {
+    const reason = "Missing src/data/trainer_parties.h: this project does not keep trainers in the supported layout";
+    network(undefined, newTrainerProject(family, { newTrainerBlocked: reason })); standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer");
+    expect(screen.getByText(`New trainer is unavailable: ${reason}`)).toBeTruthy();
+    expect(modeOption("new").disabled).toBe(true); expect(modeOption("existing").disabled).toBe(false);
+  });
   if (family === "gba") it("GBA without a headroom value shows no headroom line", async () => {
     network(undefined, newTrainerProject(family, { trainerHeadroom: undefined })); standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer");
     expect(screen.queryByText(/trainer ids? left|No trainer ids left/)).toBeNull();

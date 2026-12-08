@@ -1,0 +1,22 @@
+[
+ {
+  "name": "hub opens the scratch clone",
+  "ok": true,
+  "detail": "200"
+ },
+ {
+  "name": "New trainer is disabled at TRAINERS_COUNT == MAX",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "headroom line says no ids left",
+  "ok": true,
+  "detail": "No trainer ids left: raise MAX_TRAINERS_COUNT by hand (it shifts every system and region flag)"
+ },
+ {
+  "name": "nothing written",
+  "ok": true,
+  "detail": ""
+ }
+]

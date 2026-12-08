@@ -23,6 +23,8 @@ export interface EventOptions {
   species: string[]; moves: string[];
   /** GBA only (N6): `MAX_TRAINERS_COUNT - TRAINERS_COUNT`, less the staged new trainers. Absent when opponents.h gives no plain decimal pair. */
   trainerHeadroom?: number;
+  /** N3: why "New trainer" is unavailable in this project (unsupported layout, unreadable counts or species/move lists). Absent when supported. */
+  newTrainerBlocked?: string;
 }
 export interface MapEventOptions {
   entryPoints: string[]; localScripts: string[]; localTexts: string[]; scenes: string[];
