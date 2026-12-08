@@ -27,7 +27,7 @@ export function useLensOverlays({
   rectByMap: Map<string, Rect>;
   levelByMap: readonly { mapName?: string | null; averageLevel: number }[];
   emptyMapNames: ReadonlySet<string>;
-  encounterCache: Map<string, EncounterEntry | null>;
+  encounterCache: ReadonlyMap<string, EncounterEntry | null>;
   encounterVersion: number;
 }): UseLensOverlaysResult {
   const levelColorByMap = useMemo(() => themedLevelColorMap(levelByMap), [levelByMap]);

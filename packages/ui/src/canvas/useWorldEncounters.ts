@@ -4,7 +4,7 @@ import type { EncounterEntry } from "./worldSurfaceAdapter.js";
 export const FAILED_ENCOUNTERS: EncounterEntry = { summaries: [], methodTint: null };
 
 export interface UseWorldEncountersResult {
-  encounterCache: Map<string, EncounterEntry | null>;
+  encounterCache: ReadonlyMap<string, EncounterEntry | null>;
   encounterVersion: number;
   failedCount: number;
 }

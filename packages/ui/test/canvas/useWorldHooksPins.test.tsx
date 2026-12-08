@@ -6,6 +6,8 @@ import { themedLevelColorMap } from "../../src/canvas/worldColours.js";
 import type { EncounterEntry } from "../../src/canvas/worldSurfaceAdapter.js";
 
 const entry = (methodTint: string | null): EncounterEntry => ({ summaries: [], methodTint });
+// Hoisted so the encounter version is the only input that changes between renders.
+const NO_LEVELS: readonly { mapName?: string | null; averageLevel: number }[] = [];
 
 describe("useWorldEncounters pins", () => {
   it("fetches a map at most once: a new visible array with the same map does not refetch (resolved)", async () => {
@@ -108,7 +110,7 @@ describe("useLensOverlays pins", () => {
     ]);
     const { result, rerender } = renderHook(
       ({ version }) =>
-        useLensOverlays({ lens: "method", visible, rectByMap, levelByMap: [], emptyMapNames, encounterCache, encounterVersion: version }),
+        useLensOverlays({ lens: "method", visible, rectByMap, levelByMap: NO_LEVELS, emptyMapNames, encounterCache, encounterVersion: version }),
       { initialProps: { version: 0 } },
     );
     expect(result.current.lensEntries).toEqual([{ map: "A", rect: rectA, color: "#abcdef" }]);
@@ -125,7 +127,7 @@ describe("useLensOverlays pins", () => {
   it("method lens skips a map still loading (null entry) or absent from the cache", () => {
     const encounterCache = new Map<string, EncounterEntry | null>([["A", null]]);
     const { result } = renderHook(() =>
-      useLensOverlays({ lens: "method", visible, rectByMap, levelByMap: [], emptyMapNames, encounterCache, encounterVersion: 0 }),
+      useLensOverlays({ lens: "method", visible, rectByMap, levelByMap: NO_LEVELS, emptyMapNames, encounterCache, encounterVersion: 0 }),
     );
     expect(result.current.lensEntries).toEqual([]);
   });

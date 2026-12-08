@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "@pokemap/core/errorMessage";
 import { smallTilesAt, warpPoint } from "./worldView.js";
-import type { SurfacePlacement, SurfaceWarp } from "./worldSurfaceAdapter.js";
+import type { WireConflict } from "@pokemap/core/world/conflictAcceptance";
+import type { SurfacePlacement, SurfaceWarp, SurfaceWorld, WorldSurfaceAdapter } from "./worldSurfaceAdapter.js";
+import type { View } from "./view.js";
 
 export interface UseWorldWarpsResult {
   failedWarps: ReadonlyMap<string, string>;
@@ -9,8 +11,7 @@ export interface UseWorldWarpsResult {
   setUnresolvedWarp: (map: string | null) => void;
   clearWarpErrors: () => void;
   warpVersion: number;
-  warpCache: Map<string, readonly SurfaceWarp[] | null>;
-  warpEpoch: number;
+  warpCache: ReadonlyMap<string, readonly SurfaceWarp[] | null>;
   warpMarkerEntries: Array<{ key: string; sx: number; sy: number; warp: SurfaceWarp }>;
 }
 
@@ -18,7 +19,7 @@ export interface UseWorldWarpsResult {
  * The warp fetch seam: cache state, the tile-version invalidation block, the fetch effect,
  * the cleanup effect and the warp-marker memo.
  */
-export function useWorldWarps({
+export function useWorldWarps<P extends SurfacePlacement, C extends WireConflict, W extends SurfaceWorld<P, C>>({
   adapter,
   world,
   visible,
@@ -29,10 +30,10 @@ export function useWorldWarps({
   mapFilter,
   tileVersions,
 }: {
-  adapter: { fetchWarps?(map: string, world: unknown): Promise<readonly SurfaceWarp[]>; nativePx: number; warpOffset?: number };
-  world: { placements: ReadonlyMap<string, { map: string }> } | null;
-  visible: readonly SurfacePlacement[];
-  view: { zoom: number; pan: { x: number; y: number } };
+  adapter: Pick<WorldSurfaceAdapter<P, C, W>, "fetchWarps" | "nativePx" | "warpOffset">;
+  world: W | null;
+  visible: readonly P[];
+  view: View;
   viewport: { w: number; h: number };
   warpsOn: boolean;
   linesOn: boolean;
@@ -134,7 +135,6 @@ export function useWorldWarps({
     clearWarpErrors,
     warpVersion,
     warpCache: warpCache.current,
-    warpEpoch,
     warpMarkerEntries,
   };
 }

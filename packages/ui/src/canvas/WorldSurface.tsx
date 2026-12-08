@@ -11,7 +11,7 @@ import { useFitShortcut } from "../shared/useFitShortcut.js";
 import { useWorldContext } from "../shared/useWorldContext.js";
 import { WorldContextOverlayMount } from "../shared/WorldContextOverlay.js";
 import { createPlacementLedger } from "../shared/placementLedger.js";
-import { LensOverlay, useLensOverlayEntries } from "../shared/LensOverlay.js";
+import { LensOverlay } from "../shared/LensOverlay.js";
 import { SpotlightOverlay } from "../shared/SpotlightOverlay.js";
 import { EncounterFetchAlert, WorldLensControl, WorldLensLegend } from "../shared/WorldLensControls.js";
 import { ConflictErrorToast, ConflictLegendItems, ConflictTooltip } from "../shared/WorldConflictOverlays.js";
@@ -47,7 +47,7 @@ import {
 } from "./worldView.js";
 import type { View } from "./view.js";
 import { arrowStep, keyPanned } from "./mapKeyboard.js";
-import type { EncounterEntry, SurfacePlacement, SurfaceWarp, SurfaceWorld, WorldSurfaceAdapter,
+import type { SurfacePlacement, SurfaceWorld, WorldSurfaceAdapter,
   WorldStatus, WorldOverlay } from "./worldSurfaceAdapter.js";
 import { errorMessage } from "@pokemap/core/errorMessage";
 
@@ -468,7 +468,6 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
     clearWarpErrors,
     warpVersion,
     warpCache,
-    warpEpoch,
     warpMarkerEntries,
   } = useWorldWarps({
     adapter,
