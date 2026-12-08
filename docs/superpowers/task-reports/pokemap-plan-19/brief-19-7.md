@@ -68,3 +68,7 @@ export function TrainerPartyEditor(props: { family: "gba" | "gbc"; options: Even
 
 `TrainerPartyEditor` renders items 1-6 above (the mode select and the headroom line live in the dialog). It is controlled: it never owns the draft. Member editing calls `onChange` with a new draft; typing in the name updates `constant` through `deriveConstant` unless `constantEdited`; typing in the constant sets `constantEdited: true`. For a GBA member without a held item/moves, `item` is `""` and `moves` is `["","","",""]`.
 Tests: `packages/ui/test/shared/TrainerPartyEditor.test.tsx` (new), cases added to `packages/ui/test/shared/AddEventDialog.test.tsx`.
+
+## Implementer notes
+
+The failing tests are already committed and are the oracle: `packages/ui/test/shared/TrainerPartyEditor.test.tsx` and the new cases at the end of `packages/ui/test/shared/AddEventDialog.test.tsx`. Read them first; where this brief and a test disagree on a detail, the test wins, and say so in your report. Do not edit any test. Verify command (the orchestrator runs it): `python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest run --no-file-parallelism packages/ui/test/shared/AddEventDialog.test.tsx packages/ui/test/shared/TrainerPartyEditor.test.tsx"`. Existing dialog tests must stay green. Style only if needed: reuse existing `add-event-dialog__*` classes; a small rule for `.add-event-dialog__problem` in the UI stylesheet that already holds `.add-event-dialog__select` is fine.
