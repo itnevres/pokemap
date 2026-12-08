@@ -45,6 +45,23 @@ const add = () => screen.getByRole("button", { name: "Add" }) as HTMLButtonEleme
 const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const tick = async () => { await act(async () => { await Promise.resolve(); }); };
 
+const partyUrl = (id: string) => `/api/trainer-party/${encodeURIComponent(id)}`;
+const PARTY_MOVES = ["MOVE_TACKLE", "MOVE_BITE", "MOVE_LEER", "MOVE_TAIL_WHIP"];
+/** A copy source's party: a plain kind (no item, no moves) or the custom kind (item and four moves). */
+function partyFor(family: "gba" | "gbc", id: string, custom: boolean, species = family === "gba" ? "SPECIES_A" : "RATTATA") {
+  if (family === "gba") return { family, id, kind: custom ? "ITEM_CUSTOM_MOVES" : "NO_ITEM_DEFAULT_MOVES", members: [custom ? { species, lvl: 5, iv: 10, heldItem: "ITEM_POTION", moves: PARTY_MOVES } : { species, lvl: 5, iv: 10 }] };
+  return { family, id, kind: custom ? "ITEM_MOVES" : "NORMAL", members: [custom ? { level: 5, species, item: "POTION", moves: ["TACKLE", "BITE", "LEER", "TAIL_WHIP"] } : { level: 5, species }] };
+}
+/** Trainers: one plain source, one unsupported (copyable {reason}); GBA headroom 5 unless overridden. */
+function newTrainerProject(family: "gba" | "gbc", extra: Partial<EventOptions> = {}): EventOptions {
+  const gba = family === "gba";
+  return { ...options(family), species: gba ? ["SPECIES_A", "SPECIES_B"] : ["RATTATA", "PIDGEY"], moves: gba ? PARTY_MOVES : ["TACKLE", "BITE", "LEER", "TAIL_WHIP"],
+    trainers: gba
+      ? [{ id: "TRAINER_RICK", label: "Rick" }, { id: "TRAINER_OLD", label: "Old" }, { id: "TRAINER_BAD", label: "Bad", copyable: { reason: "unsaved" } }]
+      : [{ id: "YOUNGSTER,JOEY1", label: "Joey" }, { id: "YOUNGSTER,OLD", label: "Old" }, { id: "YOUNGSTER,BAD", label: "Bad", copyable: { reason: "unsaved" } }],
+    trainerHeadroom: 5, ...extra };
+}
+
 for (const family of ["gba", "gbc"] as const) describe(`${family} AddEventDialog`, () => {
   function network(extra?: (url: string, init?: RequestInit) => Promise<Response> | undefined, project = options(family)) {
     const fetcher = vi.fn((input: string | URL | Request, init?: RequestInit): Promise<Response> => {
@@ -427,4 +444,170 @@ for (const family of ["gba", "gbc"] as const) describe(`${family} AddEventDialog
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
   it("Save notes retain the unsaved one-way warp warning", async () => { const h = await openWorkspace("warp"); fireEvent.click(add()); await act(async () => { h.pending.resolve(response(createdBody("warp"))); }); render(<SaveDialog mapName="A" onCommitted={vi.fn()} onCancel={vi.fn()} />); expect(await screen.findByText("B has no warp back to A; add one there")).toBeTruthy(); expect(h.fetcher.mock.calls.some(([url]) => String(url) === "/api/event-options/A?dest=B")).toBe(true); });
+  const srcId = family === "gba" ? "TRAINER_OLD" : "YOUNGSTER,OLD";
+  const existingDefault = family === "gba" ? "TRAINER_RICK" : "YOUNGSTER,JOEY1";
+  const partyOf = (id: string, custom: boolean, species?: string) => partyFor(family, id, custom, species);
+  const modeOption = (value: string) => [...(screen.getByLabelText("Trainer source") as HTMLSelectElement).options].find(o => o.value === value)!;
+  /** Trainer object in New mode, copy source picked and loaded, name and texts filled: Add enabled. */
+  async function openNew(project: EventOptions = newTrainerProject(family), custom = false) {
+    network(url => url === partyUrl(srcId) ? Promise.resolve(response(partyOf(srcId, custom))) : undefined, project);
+    const h = standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer"); change("Trainer source", "new");
+    change("Copy from", srcId); await screen.findByLabelText("Level 1");
+    change("Trainer name", "NEWONE"); change("Seen text", "Seen words"); change("Beaten text", "Beaten words"); change("After battle text", "After words");
+    return h;
+  }
+  it("shows the Trainer source select only for trainer objects", async () => {
+    network(); const h = standalone(); await screen.findByLabelText("Object type");
+    expect(screen.queryByLabelText("Trainer source")).toBeNull();
+    change("Object type", "npc"); expect(screen.queryByLabelText("Trainer source")).toBeNull();
+    change("Object type", "itemball"); expect(screen.queryByLabelText("Trainer source")).toBeNull();
+    change("Object type", "trainer"); expect(screen.getByLabelText("Trainer source")).toBeTruthy();
+    h.host.unmount();
+    for (const kind of ["warp", "coord", "bg"] as const) {
+      const other = standalone(kind); await screen.findByRole("button", { name: "Add" });
+      expect(screen.queryByLabelText("Trainer source")).toBeNull(); other.host.unmount();
+    }
+  });
+  it("default mode is existing: the plain Trainer select, labelled Trainer, with Use existing and New trainer", async () => {
+    network(); standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer");
+    const type = screen.getByLabelText("Object type") as HTMLSelectElement;
+    expect([...type.options].find(o => o.value === "trainer")!.textContent).toBe("Trainer");
+    const source = screen.getByLabelText("Trainer source") as HTMLSelectElement;
+    expect(source.value).toBe("existing");
+    expect([...source.options].map(o => o.textContent)).toEqual(["Use existing", "New trainer"]);
+    expect((screen.getByLabelText("Trainer") as HTMLSelectElement).tagName).toBe("SELECT");
+    expect(screen.queryByLabelText("Copy from")).toBeNull();
+  });
+  it("an unsupported copy source is disabled with its reason and a copyable one is not", async () => {
+    network(undefined, newTrainerProject(family)); standalone(); await screen.findByLabelText("Object type");
+    change("Object type", "trainer"); change("Trainer source", "new");
+    const copy = screen.getByLabelText("Copy from") as HTMLSelectElement;
+    const bad = [...copy.options].find(o => o.textContent === "Bad (unsupported: unsaved)");
+    expect(bad!.disabled).toBe(true); expect(bad!.value).toBe(family === "gba" ? "TRAINER_BAD" : "YOUNGSTER,BAD");
+    const ok = [...copy.options].find(o => o.value === srcId);
+    expect(ok!.disabled).toBe(false); expect(ok!.textContent).toBe("Old");
+  });
+  it.each([false, true])("picking a source fetches its party and shows the member fields for its kind (custom %s)", async custom => {
+    const requested: string[] = [];
+    network(url => { if (url === partyUrl(srcId)) { requested.push(url); return Promise.resolve(response(partyOf(srcId, custom))); } return undefined; }, newTrainerProject(family));
+    standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer"); change("Trainer source", "new");
+    change("Copy from", srcId); await screen.findByLabelText("Level 1");
+    expect(requested).toContain(partyUrl(srcId));
+    expect(screen.queryByLabelText("IV 1") !== null).toBe(family === "gba");
+    expect(screen.queryByLabelText("Item 1") !== null).toBe(custom);
+    expect(screen.queryByLabelText("Move 1.1") !== null).toBe(custom);
+  });
+  it("Add stays disabled until the party has loaded, a name is set and no problem remains", async () => {
+    const party = deferred<Response>();
+    network(url => url === partyUrl(srcId) ? party.promise : undefined, newTrainerProject(family));
+    standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer"); change("Trainer source", "new");
+    change("Seen text", "Seen words"); change("Beaten text", "Beaten words"); change("After battle text", "After words");
+    change("Copy from", srcId); await tick();
+    expect(screen.getByText("Loading party...")).toBeTruthy();
+    expect(add().disabled).toBe(true);
+    await act(async () => { party.resolve(response(partyOf(srcId, false))); });
+    expect(add().disabled).toBe(true);
+    change("Trainer name", "NEWONE"); expect(add().disabled).toBe(false);
+    change("Level 1", "0"); expect(add().disabled).toBe(true);
+    change("Level 1", "5"); expect(add().disabled).toBe(false);
+  });
+  it("an invalid name disables Add and shows the name rule", async () => {
+    await openNew(); expect(add().disabled).toBe(false);
+    change("Trainer name", "ROCKET_GRUNT"); expect(add().disabled).toBe(true);
+    expect(screen.getByText("Name must be 1 to 10 characters: A-Z, 0-9, space, . ' -")).toBeTruthy();
+  });
+  it("a constant equal to an existing trainer disables Add and shows the collision", async () => {
+    await openNew(); const taken = family === "gba" ? "TRAINER_OLD" : "OLD";
+    change("Trainer constant", taken); expect(add().disabled).toBe(true);
+    expect(screen.getByText(`${taken} is already used`)).toBeTruthy();
+  });
+  it("a level outside 1 to 100 disables Add and shows the level rule", async () => {
+    await openNew(); change("Level 1", "101"); expect(add().disabled).toBe(true);
+    expect(screen.getByText("Member 1: level must be 1 to 100")).toBeTruthy();
+  });
+  it("a valid new trainer submits form.newTrainer in the family shape with the edited party and no trainer field", async () => {
+    const h = await openNew();
+    change("Species 1", family === "gba" ? "SPECIES_B" : "PIDGEY"); change("Level 1", "7");
+    expect(add().disabled).toBe(false); fireEvent.click(add()); await tick();
+    expect(h.createEvent).toHaveBeenCalledTimes(1);
+    const form = h.createEvent.mock.calls[0]?.[0] as AddEventForm;
+    expect(form.newTrainer).toStrictEqual(family === "gba"
+      ? { from: "TRAINER_OLD", constant: "TRAINER_NEWONE", name: "NEWONE", party: [{ species: "SPECIES_B", lvl: 7, iv: 10 }] }
+      : { from: "YOUNGSTER,OLD", constant: "NEWONE", name: "NEWONE", party: [{ level: 7, species: "PIDGEY" }] });
+    expect(form.fields.trainer).toBeUndefined();
+    expect(form.kind).toBe("object"); expect(form.objectType).toBe("trainer");
+    expect(form.texts?.seen).toEqual({ mode: "new", text: "Seen words" });
+    expect(form.texts?.beaten).toEqual({ mode: "new", text: "Beaten words" });
+    expect(form.texts?.after).toEqual({ mode: "new", text: "After words" });
+  });
+  it("switching back to existing restores the existing Add rules and sends no newTrainer", async () => {
+    const h = await openNew(); expect(add().disabled).toBe(false);
+    change("Trainer source", "existing");
+    expect(screen.queryByLabelText("Copy from")).toBeNull();
+    expect((screen.getByLabelText("Trainer") as HTMLSelectElement).value).toBe(existingDefault);
+    expect(add().disabled).toBe(false); fireEvent.click(add()); await tick();
+    const form = h.createEvent.mock.calls[0]?.[0] as AddEventForm;
+    expect(form.newTrainer).toBeUndefined(); expect(form.fields.trainer).toBe(existingDefault);
+  });
+  it("switching back to existing and then to new starts with an empty draft", async () => {
+    await openNew(); change("Trainer source", "existing"); change("Trainer source", "new");
+    expect((screen.getByLabelText("Trainer name") as HTMLInputElement).value).toBe(""); expect((screen.getByLabelText("Copy from") as HTMLSelectElement).value).toBe("");
+    expect(screen.queryByLabelText("Level 1")).toBeNull(); expect(add().disabled).toBe(true);
+  });
+  it("changing Object type away from trainer and back returns to existing mode", async () => {
+    network(); standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer"); change("Trainer source", "new");
+    expect(screen.getByLabelText("Copy from")).toBeTruthy();
+    change("Object type", "npc"); change("Object type", "trainer");
+    expect((screen.getByLabelText("Trainer source") as HTMLSelectElement).value).toBe("existing");
+    expect(screen.queryByLabelText("Copy from")).toBeNull();
+  });
+  it("a party response that arrives after another source was picked is ignored", async () => {
+    const first = deferred<Response>(); const second = deferred<Response>();
+    const firstId = family === "gba" ? "TRAINER_RICK" : "YOUNGSTER,JOEY1";
+    const firstSpecies = family === "gba" ? "SPECIES_B" : "PIDGEY";
+    const secondSpecies = family === "gba" ? "SPECIES_A" : "RATTATA";
+    network(url => url === partyUrl(firstId) ? first.promise : url === partyUrl(srcId) ? second.promise : undefined, newTrainerProject(family));
+    standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer"); change("Trainer source", "new");
+    change("Copy from", firstId); change("Copy from", srcId);
+    await act(async () => { second.resolve(response(partyOf(srcId, false, secondSpecies))); });
+    await screen.findByLabelText("Level 1");
+    await act(async () => { first.resolve(response(partyOf(firstId, true, firstSpecies))); });
+    expect((screen.getByLabelText("Copy from") as HTMLSelectElement).value).toBe(srcId);
+    expect((screen.getByLabelText("Species 1") as HTMLSelectElement).value).toBe(secondSpecies);
+    expect(screen.queryByLabelText("Item 1")).toBeNull();
+    expect(screen.queryByLabelText("Move 1.1")).toBeNull();
+  });
+  it("a failed party fetch shows its error in the alert and leaves the source unselected and Add disabled", async () => {
+    network(url => url === partyUrl(srcId) ? Promise.resolve(response({ error: "x cannot be copied", reason: "r" }, 409)) : undefined, newTrainerProject(family));
+    standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer"); change("Trainer source", "new");
+    change("Trainer name", "NEWONE"); change("Seen text", "Seen words"); change("Beaten text", "Beaten words"); change("After battle text", "After words");
+    change("Copy from", srcId);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("x cannot be copied");
+    expect((screen.getByLabelText("Copy from") as HTMLSelectElement).value).toBe("");
+    expect(screen.queryByLabelText("Level 1")).toBeNull();
+    expect(add().disabled).toBe(true);
+  });
+  if (family === "gba") it("GBA shows the spare trainer ids in both modes", async () => {
+    network(undefined, newTrainerProject(family, { trainerHeadroom: 5 })); standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer");
+    expect(screen.getByText("5 trainer ids left")).toBeTruthy();
+    change("Trainer source", "new"); expect(screen.getByText("5 trainer ids left")).toBeTruthy();
+  });
+  if (family === "gba") it("GBA shows the singular for one spare trainer id", async () => {
+    network(undefined, newTrainerProject(family, { trainerHeadroom: 1 })); standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer");
+    expect(screen.getByText("1 trainer id left")).toBeTruthy();
+  });
+  if (family === "gba") it("GBA with no spare ids disables the New trainer option and says why", async () => {
+    network(undefined, newTrainerProject(family, { trainerHeadroom: 0 })); standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer");
+    expect(screen.getByText("No trainer ids left: raise MAX_TRAINERS_COUNT by hand (it shifts every system and region flag)")).toBeTruthy();
+    expect(modeOption("new").disabled).toBe(true); expect(modeOption("existing").disabled).toBe(false);
+  });
+  if (family === "gba") it("GBA without a headroom value shows no headroom line", async () => {
+    network(undefined, newTrainerProject(family, { trainerHeadroom: undefined })); standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer");
+    expect(screen.queryByText(/trainer ids? left|No trainer ids left/)).toBeNull();
+  });
+  if (family === "gbc") it("GBC shows no headroom line even with a value", async () => {
+    network(undefined, newTrainerProject(family, { trainerHeadroom: 5 })); standalone(); await screen.findByLabelText("Object type"); change("Object type", "trainer");
+    expect(screen.queryByText(/trainer ids? left|No trainer ids left/)).toBeNull();
+  });
 });
