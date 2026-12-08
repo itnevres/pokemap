@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { WireConflict } from "@pokemap/core/world/conflictAcceptance";
-import { drawDiamond, themedLevelColorMap } from "./worldColours.js";
+import { drawDiamond } from "./worldColours.js";
 import { SpeciesSpotlight } from "../components/SpeciesSpotlight.js";
 import type { MapView } from "../components/mapView.js";
 import type { LensId } from "../components/LensPanel.js";
@@ -23,6 +23,9 @@ import { DungeonAutoLayoutSwitch, WorldToolbarSwitch } from "../world/DungeonAut
 import { useStage } from "./useStage.js";
 import { useWorldDrag, type WorldDragMove } from "./useWorldDrag.js";
 import { useWorldTiles } from "./useWorldTiles.js";
+import { useWorldEncounters } from "./useWorldEncounters.js";
+import { useWorldWarps } from "./useWorldWarps.js";
+import { useLensOverlays } from "./useLensOverlays.js";
 import {
   LOD_SCALE,
   WHEEL_FACTOR,
@@ -37,8 +40,8 @@ import {
   worldZoomRange,
   screenToWorld,
   worldToScreen,
-  warpPoint,
   warpHit,
+  warpPoint,
   hitPlacement,
   zoomWorldAboutPivot,
 } from "./worldView.js";
@@ -56,7 +59,6 @@ type Hit = { mapName?: string; percent: number; minLevel: number; maxLevel: numb
 type Badge = { x: number; y: number; key: string; map: string; accepted: boolean; text: string };
 
 const JUMP_HIGHLIGHT_MS = 2000;
-const FAILED_ENCOUNTERS: EncounterEntry = { summaries: [], methodTint: null };
 const sizeOf = <P extends SurfacePlacement>(p: P) => p;
 
 function screenRect(p: SurfacePlacement, view: View): Rect {
@@ -309,29 +311,9 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
     // changed (the Task 21 canvas-blanking postmortem).
   }, [canvasRef, viewport, visible, tiles.version, tiles.tileFor, view, world, adapter, inScope, conflictAcceptance.acceptedKeys]);
 
-  // Encounters per visible map, at most once ever (not keyed on cacheKey). The placeholder (null) is written
-  // synchronously so an effect re-run never refetches. A failure is counted (disclosed, not silently "no
-  // encounters") and stored as loaded-empty so the map never retries in a loop.
-  const encounterCache = useRef(new Map<string, EncounterEntry | null>());
-  const [encounterVersion, setEncounterVersion] = useState(0);
-  const [failedCount, setFailedCount] = useState(0);
-  useEffect(() => {
-    for (const p of visible) {
-      if (encounterCache.current.has(p.map)) continue;
-      encounterCache.current.set(p.map, null);
-      adapter.fetchEncounters(p.map).then(
-        (entry) => {
-          encounterCache.current.set(p.map, entry);
-          setEncounterVersion((v) => v + 1);
-        },
-        () => {
-          encounterCache.current.set(p.map, FAILED_ENCOUNTERS);
-          setFailedCount((n) => n + 1);
-          setEncounterVersion((v) => v + 1);
-        },
-      );
-    }
-  }, [visible, adapter]);
+  const { encounterCache, encounterVersion, failedCount } = useWorldEncounters(visible, {
+    fetchEncounters: adapter.fetchEncounters,
+  });
 
   // The one projection (P12-6): every overlay reads these rects.
   const rectByMap = useMemo(() => new Map(visible.map((p) => [p.map, screenRect(p, view)])), [visible, view]);
@@ -345,27 +327,24 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
     const rects = neighbours.map((p) => ({ x: p.x, y: p.y, width: p.width, height: p.height }));
     return new Map(neighbours.map((p, i) => [p.map, pickBorderSide(rects[i]!, rects, adapter.border.band)]));
   }, [drawn, world, inScope, adapter.borderNeighbours, adapter.border.band]);
-  // `summaries` is undefined while loading, [] once a fetch failed. `encounterVersion` is not read: it is the
-  // cache-bust for `encounterCache`, a ref (the lens entries take it for the same reason).
+  // `summaries` is undefined while loading, [] once a fetch failed. `encounterVersion` is the cache-bust for
+  // `encounterCache` (the lens entries take it for the same reason).
   const borderEntries = useMemo(() => visible.map((p) => ({
     map: p.map,
     rect: rectByMap.get(p.map)!,
     side: sideByMap.get(p.map) ?? "left" as const,
-    summaries: encounterCache.current.get(p.map)?.summaries,
+    summaries: encounterCache.get(p.map)?.summaries,
   })), [visible, rectByMap, sideByMap, encounterVersion]);
 
   const [lens, setLens] = useState<LensId | null>(null);
   const [spotlightHits, setSpotlightHits] = useState<Hit[] | null>(null);
-  const levelColorByMap = useMemo(() => themedLevelColorMap(coverage.levelByMap), [coverage.levelByMap]);
-  const methodTintFor = useCallback((map: string) => encounterCache.current.get(map)?.methodTint ?? null, []);
-  const rectFor = useCallback((p: P) => rectByMap.get(p.map)!, [rectByMap]);
-  const lensEntries = useLensOverlayEntries({
+  const { lensEntries } = useLensOverlays({
     lens,
     visible,
-    rectFor,
-    levelColorByMap,
+    rectByMap,
+    levelByMap: coverage.levelByMap,
     emptyMapNames: coverage.emptyMapNames,
-    methodTintFor,
+    encounterCache,
     encounterVersion,
   });
   // The best-percent hit per map.
@@ -484,94 +463,26 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
 
   const [warpsOn, setWarpsOn] = useState(false);
   const [linesOn, setLinesOn] = useState(false);
-  const [failedWarps, setFailedWarps] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const [unresolvedWarp, setUnresolvedWarp] = useState<string | null>(null);
-  const [warpVersion, setWarpVersion] = useState(0);
-  const warpCache = useRef(new Map<string, readonly SurfaceWarp[] | null>());
-  const warpRequests = useRef(new Map<string, object>());
-  // Seeded at mount: a keyed remount with saved versions evicts nothing, while a map's first save (absent -> 1) does.
-  const seenWarpTileVersions = useRef(new Map(Object.entries(tileVersions ?? {})));
-  const [warpEpoch, setWarpEpoch] = useState(0);
-  const clearWarpErrors = () => {
-    setFailedWarps(new Map());
-    setUnresolvedWarp(null);
-  };
-  useLayoutEffect(() => {
-    let changed = false;
-    for (const [name, version] of Object.entries(tileVersions ?? {})) {
-      const seen = seenWarpTileVersions.current;
-      if (seen.get(name) !== version) {
-        warpCache.current.delete(name);
-        warpRequests.current.delete(name);
-        changed = true;
-      }
-      seen.set(name, version);
-    }
-    if (changed) {
-      // Drop graphics before paint and refetch even when the view is stationary. Other maps keep their cache/token.
-      setWarpVersion((v) => v + 1);
-      setWarpEpoch((v) => v + 1);
-    }
-  }, [tileVersions]);
-  // Sample current adapter/world only when the scope or view changes. Error renders, new adapter objects and a
-  // warpVersion bump are not retry triggers: deleting a failed entry must never create a fetch/error render loop.
-  const warpInputs = useRef({ adapter, world });
-  useLayoutEffect(() => { warpInputs.current = { adapter, world }; });
-  const warpNames = new Set<string>();
-  if (warpsOn && !smallTilesAt(view.zoom, adapter.nativePx)) visible.forEach((p) => warpNames.add(p.map));
-  if (mapFilter && linesOn) mapFilter.forEach((name) => {
-    if (world?.placements.has(name)) warpNames.add(name);
+  const {
+    failedWarps,
+    unresolvedWarp,
+    setUnresolvedWarp,
+    clearWarpErrors,
+    warpVersion,
+    warpCache,
+    warpEpoch,
+    warpMarkerEntries,
+  } = useWorldWarps({
+    adapter,
+    world,
+    visible,
+    view,
+    viewport,
+    warpsOn,
+    linesOn,
+    mapFilter,
+    tileVersions,
   });
-  const warpScope = JSON.stringify([...warpNames].sort());
-  useEffect(() => {
-    const current = warpInputs.current;
-    if (!current.world || !current.adapter.fetchWarps) return;
-    const names = JSON.parse(warpScope) as string[];
-    for (const name of names) {
-      if (warpCache.current.has(name)) continue;
-      const request = {};
-      warpCache.current.set(name, null);
-      warpRequests.current.set(name, request);
-      // Promise.resolve also routes a synchronous adapter failure into the same observable alert and retry policy.
-      void Promise.resolve().then(() => {
-        if (warpRequests.current.get(name) !== request) return null;
-        return current.adapter.fetchWarps!(name, current.world!);
-      }).then((warps) => {
-        if (warpRequests.current.get(name) !== request || warps === null) return;
-        warpRequests.current.delete(name);
-        warpCache.current.set(name, warps);
-        setFailedWarps((previous) => {
-          if (!previous.has(name)) return previous;
-          const next = new Map(previous);
-          next.delete(name);
-          return next;
-        });
-        setWarpVersion((v) => v + 1);
-      }).catch((cause: unknown) => {
-        if (warpRequests.current.get(name) !== request) return;
-        warpRequests.current.delete(name);
-        warpCache.current.delete(name);
-        const message = errorMessage(cause);
-        // Re-insert so the map's latest failure is last: the alert names the newest failure still failing.
-        setFailedWarps((previous) => {
-          const next = new Map(previous);
-          next.delete(name);
-          return next.set(name, message);
-        });
-      });
-    }
-  }, [warpScope, view, warpsOn, linesOn, mapFilter, viewport.w, viewport.h, warpEpoch]);
-  useEffect(() => () => {
-    for (const name of warpRequests.current.keys()) warpCache.current.delete(name);
-    warpRequests.current.clear();
-  }, []);
-  const warpMarkerEntries = useMemo(() => {
-    if (!warpsOn || smallTilesAt(view.zoom, adapter.nativePx)) return [];
-    return visible.flatMap((p) => (warpCache.current.get(p.map) ?? []).map((warp, index) => {
-      const point = warpPoint(p, warp.point, adapter.warpOffset ?? 1, view);
-      return { key: `${p.map}:${index}`, sx: point.x, sy: point.y, warp };
-    }));
-  }, [warpsOn, visible, view, adapter.nativePx, adapter.warpOffset, warpVersion]);
   const connectionLines = useMemo(() => {
     if (!mapFilter || !linesOn || !world) return [];
     const style = typeof getComputedStyle === "function" ? getComputedStyle(document.documentElement) : null;
@@ -591,10 +502,10 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
     for (const source of [...mapFilter].sort()) {
       const p = world.placements.get(source);
       if (!p) continue;
-      (warpCache.current.get(source) ?? []).forEach((warp, index) => {
+      (warpCache.get(source) ?? []).forEach((warp, index) => {
         const destination = adapter.resolveWarp
-          ? adapter.resolveWarp(warp, warpCache.current, world)
-          : warp.resolveDestination ? warp.resolveDestination(warpCache.current) : warp.destination;
+          ? adapter.resolveWarp(warp, warpCache, world)
+          : warp.resolveDestination ? warp.resolveDestination(warpCache) : warp.destination;
         if (!destination || !mapFilter.has(destination.map)) return;
         const dest = world.placements.get(destination.map);
         if (!dest) return;
