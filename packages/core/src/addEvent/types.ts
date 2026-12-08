@@ -21,6 +21,8 @@ export interface EventOptions {
   objectCap: number; freeFlagSlots: number; freeVarSlots: number;
   /** Party member pickers (N10): `SPECIES_*` / `MOVE_*` on GBA, the bare constants on GBC. */
   species: string[]; moves: string[];
+  /** GBA only (N6): `MAX_TRAINERS_COUNT - TRAINERS_COUNT`, less the staged new trainers. Absent when opponents.h gives no plain decimal pair. */
+  trainerHeadroom?: number;
 }
 export interface MapEventOptions {
   entryPoints: string[]; localScripts: string[]; localTexts: string[]; scenes: string[];
