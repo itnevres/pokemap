@@ -1,0 +1,7 @@
+- **High — `packages/server/src/addEventRoutes.ts:161`**: The overlay makes map A’s unsaved trainer selectable in map B without tracking the dependency. Create a trainer in A, place it as an existing trainer in B, then discard A and save B. B’s save checks newly defined names, not referenced trainer definitions, so it writes a script referencing a nonexistent constant. Saving B before A also writes an incomplete project.
+
+- **High — `packages/server/src/addEventRoutes.ts:329` and `:407`**: Trainer names enter the event’s deletion ownership record, but trainer-file edits do not. Create a trainer object, then delete that pending object: `dropOwnedScripts`/`dropOwnedGbcAdd` removes its trainer names from `session.newNames` while retaining the trainer definitions in staged file replacements. If an unrelated source file subsequently defines that constant, plan/commit no longer checks the collision and can save duplicate definitions.
+
+- **Medium — `packages/server/src/addEventRoutes.ts:123`**: Validation rejects `moves: null`, although `AddGbaMember` explicitly permits it and `addGbaTrainer` accepts it for default-move parties. The GBA reader also returns `moves: null` for these parties. Submitting a copied default-move party with `{ species: "SPECIES_RATTATA", lvl: 5, iv: 0, heldItem: null, moves: null }` therefore receives HTTP 400 before reaching the patcher.
+
+QUALITY FINDINGS (3)

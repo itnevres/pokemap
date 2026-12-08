@@ -1,0 +1,5 @@
+- **High — `packages/core/src/addEvent/gbcBuild.ts:223` and `gbaBuild.ts:266`: trainer names bypass local collision checks.** Set `fields.label` and `newTrainer.constant` to the same unused uppercase identifier (`TRAINER_POKEMAP_X` works for both families). The label is claimed first; the trainer constant is then pushed directly into `newNames`. Create, plan and commit checks exclude the candidate’s own definitions, allowing conflicting script-label and trainer-constant definitions to be saved. Existing tests use distinct names and miss this scenario.
+
+- **Medium — `packages/server/test/addEventRoutes.test.ts:899`: the GBA S9 assertion fails for the implemented overlay.** It expects exactly `{ id, label }`, but `stagedTrainerRefs` also returns `copyable: { reason: ... }`. With the GBA corpus available, this equality fails before the test verifies cross-map placement and removal after undo. The corresponding GBC assertion includes the metadata.
+
+SPEC FINDINGS (2)

@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { addGbaTrainer, type AddGbaTrainerRequest } from "../trainers/addGbaTrainer.js";
+import { GBA_TRAINER_FILES } from "./trainerFiles.js";
 import { projectPaths } from "../config/paths.js";
 import { addEvent } from "../edit/events.js";
 import type { MapData } from "../load/maps.js";
@@ -32,7 +34,7 @@ export function defaultGbaLabels(mapName: string, kind: EventKind, check: NameCh
 
 /** Build a complete candidate; never mutates the map, the context or the session. */
 export function buildGbaAddEvent(map: MapData, scriptsInc: string | null, form: AddEventForm, ctx: GbaAddCtx): {
-  value: Record<string, unknown>; scriptAppends: ScriptAppend[]; scriptReplaces: ScriptReplace[]; newNames: string[];
+  value: Record<string, unknown>; scriptAppends: ScriptAppend[]; scriptReplaces: ScriptReplace[]; newNames: string[]; trainerNames?: string[];
   /** Header renames this add made (`from` was the free `_UNUSED_` define, `to` the new name). */
   slots: { path: string; from: string; to: string }[];
   created: { kind: EventKind; index: number };
@@ -44,7 +46,7 @@ export function buildGbaAddEvent(map: MapData, scriptsInc: string | null, form: 
   };
   const paths = projectPaths(ctx.root);
   const abs = (rel: string) => `${paths.root}/${rel}`;
-  const newNames: string[] = [];
+  const newNames: string[] = [], trainerNames: string[] = [];
   const slots: { path: string; from: string; to: string }[] = [];
   const scriptReplaces = ctx.scriptReplaces.map(r => ({ ...r }));
   const headerText = (rel: string): string => {
@@ -197,6 +199,7 @@ export function buildGbaAddEvent(map: MapData, scriptsInc: string | null, form: 
   };
 
   try {
+    if (form.newTrainer && (form.kind !== "object" || form.objectType !== "trainer")) fail("BAD_OPTION", "new trainer requires a trainer object");
     if (ctx.options.family !== "gba") fail("BAD_OPTION", "GBA options required");
     if (new Set(scriptReplaces.map(r => r.path)).size !== scriptReplaces.length) fail("BAD_OPTION", "duplicate constants replacement path");
     if (!(form.kind in KIND_NAME)) fail("BAD_OPTION", `unknown kind ${form.kind}`);
@@ -249,7 +252,20 @@ export function buildGbaAddEvent(map: MapData, scriptsInc: string | null, form: 
           emit(target, `\tfinditem ${option(f.item, ctx.options.items, "item")}\n\tend`, true);
         } else {
           flagName = flag(false);
-          const trainer = option(f.trainer, ctx.options.trainers.map(t => t.id), "trainer");
+          let trainer: string;
+          if (form.newTrainer) {
+            const file = (rel: string) => ({ path: abs(rel), text: headerText(rel) });
+            const partyPath = abs("src/data/trainers.party");
+            const result = addGbaTrainer({ opponents: file(GBA_TRAINER_FILES[0]), trainers: file(GBA_TRAINER_FILES[1]),
+              parties: file(GBA_TRAINER_FILES[2]), ...(existsSync(partyPath) ? { trainersParty: partyPath } : {}) }, form.newTrainer as AddGbaTrainerRequest);
+            if (!result.ok) return fail(result.code, result.message);
+            for (const next of result.edits) {
+              const existing = scriptReplaces.find(e => e.path === next.path);
+              if (existing) existing.after = next.after; else scriptReplaces.push(next);
+            }
+            for (const n of [result.define, result.partyName]) if (newNames.includes(n)) fail("NAME_TAKEN", `name ${n} is already used by this add`);
+            newNames.push(result.define, result.partyName); trainerNames.push(result.define, result.partyName); trainer = result.define;
+          } else trainer = option(f.trainer, ctx.options.trainers.map(t => t.id), "trainer");
           sight = String(number(f.sightRange, "3", "sight range", 0, 255));
           if (!form.texts) fail("BAD_OPTION", "intro, defeated and post-battle texts are required");
           const [seen, beaten, after] = TRAINER_TEXTS.map(s => claim(`${textLabelOf(target)}${s}`));
@@ -266,7 +282,7 @@ export function buildGbaAddEvent(map: MapData, scriptsInc: string | null, form: 
     }
     const eol = scriptsInc?.includes("\r\n") ? "\r\n" : "\n";
     const scriptAppends = blocks.length ? [{ path: paths.mapScriptsInc(ctx.mapName), text: blocks.join("\n").replace(/\n/g, eol) }] : [];
-    return { value, scriptAppends, scriptReplaces, newNames, slots, created: { kind: form.kind, index: addEvent(map, form.kind, value).insertOp.index } };
+    return { value, scriptAppends, scriptReplaces, newNames, trainerNames, slots, created: { kind: form.kind, index: addEvent(map, form.kind, value).insertOp.index } };
   } catch (error) {
     if (error instanceof AddEventRefusal) {
       // Refusals from the shared copy grammar on a synthetic body still name this map's scripts.inc.

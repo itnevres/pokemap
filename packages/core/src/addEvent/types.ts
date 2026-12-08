@@ -1,3 +1,6 @@
+import type { AddGbaTrainerRequest } from "../trainers/addGbaTrainer.js";
+import type { AddGbcTrainerRequest } from "../trainers/addGbcTrainer.js";
+
 export type EventKind = "object" | "warp" | "coord" | "bg";
 export type ObjectType = "npc" | "itemball" | "trainer";
 /** `copyable` is set by the option loaders (N4): `true`, or why this trainer cannot be a copy source. */
@@ -34,14 +37,16 @@ export type ScriptChoice = { mode: "existing"; label: string }
   | { mode: "new"; label: string; text: string };
 export type TextChoice = { mode: "copy"; from: string; text: string } | { mode: "new"; text: string };
 export type NameChoice = { mode: "existing"; name: string } | { mode: "new"; name: string };
+export type NewTrainerChoice = AddGbaTrainerRequest | AddGbcTrainerRequest;
 export interface AddEventForm {
   kind: EventKind; x: number; y: number; objectType?: ObjectType;
-  fields: Record<string, string>; script?: ScriptChoice;
+  fields: Record<string, string>; script?: ScriptChoice; newTrainer?: NewTrainerChoice;
   texts?: Record<"seen" | "beaten" | "after", TextChoice>; flag?: NameChoice; varName?: NameChoice;
 }
 export type RefusalCode = "NAME_INVALID" | "LABEL_TAKEN" | "OBJECT_CAP" | "NO_SCENES"
   | "NO_FLAG_SLOT" | "NO_VAR_SLOT" | "NO_SCRIPTS_INC" | "COPY_UNBOUNDED"
-  | "COPY_FALLTHROUGH" | "COPY_FOREIGN_LOCAL" | "COPY_NOT_SCRIPT" | "BAD_OPTION";
+  | "COPY_FALLTHROUGH" | "COPY_FOREIGN_LOCAL" | "COPY_NOT_SCRIPT" | "BAD_OPTION"
+  | "NOT_OWNER" | "NO_TRAINER_SLOT" | "NAME_TAKEN" | "SOURCE_UNSUPPORTED" | "BAD_PARTY" | "UNSUPPORTED_LAYOUT" | "BAD_NAME" | "INCONSISTENT_CLASS";
 export class AddEventRefusal extends Error {
   constructor(public code: RefusalCode, message: string, public path?: string) {
     super(message); this.name = "AddEventRefusal";

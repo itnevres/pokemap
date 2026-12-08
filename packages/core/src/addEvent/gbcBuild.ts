@@ -1,3 +1,5 @@
+import { addGbcTrainer, type AddGbcTrainerRequest } from "../trainers/addGbcTrainer.js";
+import { GBC_TRAINER_FILES } from "./trainerFiles.js";
 import { codeLines, escapeRegExp, scanCalls } from "../gbc/load/asm.js";
 import { gbcEventGap } from "../gbc/load/constCounter.js";
 import { objectConstDefLine, parseMapEvents } from "../gbc/load/events.js";
@@ -15,7 +17,7 @@ import { errorMessage } from "../errorMessage.js";
 
 export type GbcAddCtx = { options: EventOptions; mapOptions: MapEventOptions; mapConsts: Set<string>;
   eventFlagsDisk: string; constEdits: FileReplace[]; check: NameCheck; charmap: Charmap;
-  destinationWarpCount?: (mapConst: string) => number };
+  destinationWarpCount?: (mapConst: string) => number; trainerDisk?: Record<string, string> };
 
 /** Lowest unused default, including generated companion labels. */
 export function defaultGbcLabel(mapName: string, kind: EventKind, check: NameCheck): string {
@@ -28,7 +30,7 @@ export function defaultGbcLabel(mapName: string, kind: EventKind, check: NameChe
 
 /** Build a complete candidate; never mutates context, text, or the session. */
 export function buildGbcAddEvent(text: string, mapName: string, form: AddEventForm, ctx: GbcAddCtx): {
-  text: string; events: GbcMapEvents; constEdits: FileReplace[]; newNames: string[]; created: { kind: EventKind; index: number };
+  text: string; events: GbcMapEvents; constEdits: FileReplace[]; newNames: string[]; trainerNames?: string[]; created: { kind: EventKind; index: number };
   /** What this add owns, for the delete that drops it (Plan H B4); `null` for a warp. */
   owned: Omit<OwnedGbcAdd, "newNames"> | null;
 } {
@@ -36,7 +38,7 @@ export function buildGbcAddEvent(text: string, mapName: string, form: AddEventFo
   const fail = (code: RefusalCode, message: string, file = path): never => {
     throw new AddEventRefusal(code, `${mapName}: ${file}: ${message}`, file);
   };
-  const newNames: string[] = [];
+  const newNames: string[] = [], trainerNames: string[] = [];
   const flagConsts: string[] = [];
   const constEdits = ctx.constEdits.map(e => ({ ...e }));
   // Macro-generated definitions missed by the symbol index cannot be checked
@@ -159,6 +161,7 @@ export function buildGbcAddEvent(text: string, mapName: string, form: AddEventFo
   };
 
   try {
+    if (form.newTrainer && (form.kind !== "object" || form.objectType !== "trainer")) fail("BAD_OPTION", "new trainer requires a trainer object");
     if (ctx.options.family !== "gbc") fail("BAD_OPTION", "GBC options required");
     if (new Set(constEdits.map(e => e.path)).size !== constEdits.length) fail("BAD_OPTION", "duplicate constants replacement path");
     const events = parseMapEvents(text, mapName);
@@ -203,13 +206,32 @@ export function buildGbcAddEvent(text: string, mapName: string, form: AddEventFo
         target = claim(f.label ?? defaultLabel());
         if (kind === "itemball") emit(target, `\titemball ${option(f.item, ctx.options.items, "item")}`);
         else {
-          const trainer = ctx.options.trainers.find(t => t.id === f.trainer);
-          if (!trainer || !/^[A-Za-z_]\w*,[A-Za-z_]\w*$/.test(trainer.id)) fail("BAD_OPTION", `invalid trainer ${f.trainer}`);
+          let trainerId: string;
+          if (form.newTrainer) {
+            if (!ctx.trainerDisk) return fail("BAD_OPTION", "trainer files are required");
+            const files = { ...ctx.trainerDisk };
+            for (const rel of GBC_TRAINER_FILES) {
+              const edit = constEdits.find(e => e.path === rel);
+              if (edit) files[rel] = edit.after;
+            }
+            const result = addGbcTrainer(files, form.newTrainer as AddGbcTrainerRequest);
+            if (!result.ok) return fail(result.code, result.message);
+            for (const next of result.edits) {
+              const existing = constEdits.find(e => e.path === next.path);
+              if (existing) existing.after = next.after; else constEdits.push(next);
+            }
+            if (newNames.includes(form.newTrainer.constant)) fail("NAME_TAKEN", `name ${form.newTrainer.constant} is already used by this add`);
+            newNames.push(form.newTrainer.constant); trainerNames.push(form.newTrainer.constant); trainerId = result.newId;
+          } else {
+            const trainer = ctx.options.trainers.find(t => t.id === f.trainer);
+            if (!trainer || !/^[A-Za-z_]\w*,[A-Za-z_]\w*$/.test(trainer.id)) return fail("BAD_OPTION", `invalid trainer ${f.trainer}`);
+            trainerId = trainer.id;
+          }
           if (!form.texts) fail("BAD_OPTION", "seen, beaten and after texts are required");
           const seen = claim(`${target}SeenText`), beaten = claim(`${target}BeatenText`);
           const after = claim(`${target}After`), afterText = claim(`${target}AfterText`);
           // PerfPlus Route30.asm:40 and macros/scripts/maps.asm:134-145.
-          emit(target, `\ttrainer ${trainer!.id.split(",").join(", ")}, ${event}, ${seen}, ${beaten}, 0, ${after}`);
+          emit(target, `\ttrainer ${trainerId.split(",").join(", ")}, ${event}, ${seen}, ${beaten}, 0, ${after}`);
           emit(after, `\tendifjustbattled\n\tjumptext ${afterText}`);
           for (const [label, choice] of [[seen, form.texts!.seen], [beaten, form.texts!.beaten], [afterText, form.texts!.after]] as const) emit(label, textBody(choice));
         }
@@ -236,7 +258,7 @@ export function buildGbcAddEvent(text: string, mapName: string, form: AddEventFo
     }
     const owned = form.kind === "warp" ? null : { kind: form.kind as "object" | "coord" | "bg", script: form.kind === "object" ? args![11]! : args![3]!,
       eventFlag: form.kind === "object" ? args![12]! : "", blocks: [...blocks], consts: flagConsts.map(name => ({ path: "constants/event_flags.asm", name })) };
-    return { ...result, constEdits, newNames, created: { kind: form.kind, index }, owned };
+    return { ...result, constEdits, newNames, trainerNames, created: { kind: form.kind, index }, owned };
   } catch (error) {
     if (error instanceof AddEventRefusal) {
       if (error.path !== path && error.path !== "constants/event_flags.asm") fail(error.code, error.message);
