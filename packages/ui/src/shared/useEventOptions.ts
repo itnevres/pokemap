@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CopyPreview, EventOptions, MapEventOptions, TextPreview } from "@pokemap/core/addEvent/types";
+import type { CopyPreview, EventOptions, MapEventOptions, TextPreview, TrainerParty } from "@pokemap/core/addEvent/types";
 import type { Visit } from "./useVisit.js";
 
 // Instances are project-scoped by the shell's family:root:generation key. No cache survives a reload.
@@ -76,10 +76,16 @@ export function useEventOptions(mapName: string | null, visit: Visit) {
   }, [request]);
   const copy = useCallback((label: string) => preview<CopyPreview>("copy", label), [preview]);
   const text = useCallback((label: string) => preview<TextPreview>("text", label), [preview]);
+  const party = useCallback((id: string): Promise<TrainerParty> => {
+    const { mapName: name, visit: ticket } = owner.current;
+    const epoch = generation.current;
+    if (name === null) return Promise.reject(new Error("No map selected"));
+    return request<TrainerParty>(`/api/trainer-party/${encodeURIComponent(id)}`, () => ticket.isCurrent() && generation.current === epoch);
+  }, [request]);
   // Merged once per (project, map) pair: consumers re-run load() when project identity changes, so a fresh object per
   // load would loop forever while the map has staged flags/vars.
   const merged = useMemo(() => !view.project || !(view.map?.stagedFlags?.length || view.map?.stagedVars?.length) ? view.project : { ...view.project,
     flags: [...new Set([...view.project.flags, ...(view.map.stagedFlags ?? [])])],
     vars: [...new Set([...view.project.vars, ...(view.map.stagedVars ?? [])])] }, [view.project, view.map]);
-  return { project: view.isCurrent() ? merged : undefined, map: view.isCurrent() ? view.map : undefined, load, copy, text, invalidate };
+  return { project: view.isCurrent() ? merged : undefined, map: view.isCurrent() ? view.map : undefined, load, copy, text, party, invalidate };
 }

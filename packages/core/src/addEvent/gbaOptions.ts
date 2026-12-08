@@ -3,7 +3,7 @@ import { join, normalize } from "node:path";
 import { parseMapGroups } from "../load/maps.js";
 import { projectPaths } from "../config/paths.js";
 import { cDefines, copyableOf, guardedSources, optionName, read, textFiles } from "./sources.js";
-import { readGbaParties, readGbaTrainerRows, type GbaParty } from "../trainers/gbaTrainers.js";
+import { readGbaOpponents, readGbaParties, readGbaTrainerRows, type GbaParty } from "../trainers/gbaTrainers.js";
 import { TrainerSources, type EventOptions, type GbaBehaviors, type TrainerParty } from "./types.js";
 
 /** Integer `+ - * %` with parentheses and unary signs; undefined for anything else. */
@@ -168,6 +168,14 @@ export function gbaTrainerSources(root: string): TrainerSources {
   return out;
 }
 
+/** N6: spare trainer ids on disk. Omitted (not 0) when the pair is unreadable, so the dialog never claims a headroom it cannot know. */
+export function trainerHeadroomOf(root: string): { trainerHeadroom?: number } {
+  try {
+    const { trainersCount, maxTrainersCount } = readGbaOpponents(read(join(root, "include/constants/opponents.h")));
+    return trainersCount && maxTrainersCount ? { trainerHeadroom: Math.max(0, maxTrainersCount.value - trainersCount.value) } : {};
+  } catch { return {}; }
+}
+
 export function loadGbaEventOptions(root: string): EventOptions {
   const defs = textFiles(join(root, "include/constants"), [".h"]).flatMap(p => cDefines(read(p)));
   const names = (prefix: string) => [...new Set(defs.map(d => d.name).filter(n => n.startsWith(prefix) && optionName(n)))];
@@ -202,7 +210,7 @@ export function loadGbaEventOptions(root: string): EventOptions {
       .map(d => d.name).filter(n => n.startsWith("TRAINER_") && optionName(n)).map(id => ({ id, label: id, copyable: copyableOf(sources, id) })),
     bgTypes: ["sign", "hidden_item", "secret_base"], facings: names("BG_EVENT_PLAYER_FACING_"),
     secretBases: baseDefs.filter(d => baseIds.has(d.name)).map(d => d.name), palettes: [], maps, objectCap: Number(cap.value),
-    freeFlagSlots: slots.FLAG.length, freeVarSlots: slots.VAR.length, ...gbaPartyLists(root),
+    freeFlagSlots: slots.FLAG.length, freeVarSlots: slots.VAR.length, ...gbaPartyLists(root), ...trainerHeadroomOf(root),
   };
 }
 

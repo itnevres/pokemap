@@ -168,7 +168,8 @@ function optionsCache(root: string, family: "gba" | "gbc", store: Store) {
         trainerBase = cached; trainerKey = key;
       }
       const names = new Set(ownNewNames(store, mapName));
-      return { ...cached, trainers, flags: [...new Set([...cached.flags, ...[...names].filter(n => n.startsWith(family === "gba" ? "FLAG_" : "EVENT_"))])],
+      const headroom = cached.trainerHeadroom === undefined ? {} : { trainerHeadroom: Math.max(0, cached.trainerHeadroom - new Set(staged.map(ref => ref.id)).size) };
+      return { ...cached, ...headroom, trainers, flags: [...new Set([...cached.flags, ...[...names].filter(n => n.startsWith(family === "gba" ? "FLAG_" : "EVENT_"))])],
         vars: [...new Set([...cached.vars, ...[...names].filter(n => n.startsWith("VAR_"))])] };
     },
   };

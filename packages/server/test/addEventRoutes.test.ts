@@ -894,8 +894,11 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA new-trainer add-event routes ove
   it("S9 a trainer staged in map A is listed exactly once in the project options and map B can place it as an existing trainer", async () => {
     const define = oracle().define;
     const listed = async () => ((await req("/api/event-options")).body.trainers as { id: string; label: string }[]).filter(t => t.id === define);
+    const room = async () => (await req("/api/event-options")).body.trainerHeadroom as number;
     expect(await listed()).toEqual([]);
+    const spare = await room(); expect(spare).toBeGreaterThan(0);
     await create();
+    expect(await room()).toBe(spare - 1);
     expect(await listed()).toEqual([{ id: define, label: define, copyable: { reason: expect.stringContaining("unsaved") } }]);
     expect((await req(`/api/event-options/${other}`)).status).toBe(200);
     const placed = { kind: "object", objectType: "trainer", x: 1, y: 1, fields: { sprite: "OBJ_EVENT_GFX_YOUNGSTER", trainer: define },
@@ -904,7 +907,7 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA new-trainer add-event routes ove
     expect(store.open(other).session.scriptAppends!.map(a => a.text).join("\n")).toContain(`trainerbattle_single ${define}, `);
     expect((await edit("undo", {}, other)).status).toBe(200);
     expect((await edit("undo", {})).status).toBe(200);
-    expect(await listed()).toEqual([]);
+    expect(await listed()).toEqual([]); expect(await room()).toBe(spare);
   });
   it("S9 the options trainers array keeps one reference until the staged set changes, and the base list loads once", async () => {
     const spy = vi.spyOn(eventOptions, "loadGbaEventOptions");
