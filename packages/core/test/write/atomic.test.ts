@@ -490,5 +490,12 @@ describe("writeFilesAtomically", () => {
       expect(existsSync(join(dir, "a", "b"))).toBe(false);
       expect(tempsUnder(dir)).toEqual([]);
     });
+    it("never creates the root folder itself", () => {
+      const root = join(dir, "missing-root");
+      const file: AtomicEntry = { path: join(root, "sub", "f.txt"), before: null, after: Buffer.from("x") };
+      expect(() => writeFilesAtomically([file], root)).toThrow();
+      expect(existsSync(root)).toBe(false);
+      expect(tempsUnder(dir)).toEqual([]);
+    });
   });
 });

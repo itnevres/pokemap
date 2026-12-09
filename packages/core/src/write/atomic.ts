@@ -59,10 +59,12 @@ export function writeFilesAtomically(entries: AtomicEntry[], root: string, io: A
     // Create missing parent folders inside root, top-down (shallowest first), one level at a time.
     // root itself is never created. Record what this call actually created so it can be rolled back.
     const resolvedRoot = resolve(root);
+    operation = "Failed to check folders";
     const wanted = new Set<string>();
     for (const entry of entries) {
       let cursor = dirname(resolve(entry.path));
-      while (cursor !== resolvedRoot) {
+      // Same containment test as the guard above, so a case-only difference on Windows cannot climb past root.
+      while (relative(resolvedRoot, cursor) !== "") {
         if (!io.existsSync(cursor)) wanted.add(cursor);
         const parent = dirname(cursor);
         if (parent === cursor) break;
@@ -138,13 +140,12 @@ export function writeFilesAtomically(entries: AtomicEntry[], root: string, io: A
         if (errorCode(cleanupError) !== "ENOENT") messages.push(`temp not removed: ${temp} (delete it)`);
       }
     }
-    // Roll back folders this call created, deepest first. A folder that cannot be removed is left and listed.
-    const depth = (path: string) => path.split(sep).length;
-    for (const path of [...created].sort((a, b) => depth(b) - depth(a))) {
+    // Roll back folders this call created, deepest first (creation order is shallowest first). A folder that cannot be removed is left and listed.
+    for (const path of [...created].reverse()) {
       try {
         removeDir(path);
-      } catch {
-        messages.push(`folder not removed: ${path} (delete it)`);
+      } catch (removeError) {
+        if (errorCode(removeError) !== "ENOENT") messages.push(`folder not removed: ${path} (left in place; delete it if nothing else needs it)`);
       }
     }
     throw new Error(messages.join("; "));
