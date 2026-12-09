@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { writeFilesAtomically, type AtomicEntry, type AtomicIo } from "./atomic.js";
 import type { Project } from "../project.js";
+import { applyEncounterEdits, type EncounterEdits } from "../edit/encounters.js";
 import type { Block, Layout } from "../model/types.js";
 import type { MapData } from "../load/maps.js";
 import { guardLayoutSave, guardMapSave, type Refusal } from "./guards.js";
@@ -82,6 +83,7 @@ export function applyScriptAppend(text: string, append: ScriptAppend): string {
  * projection the server sends back after each edit op.
  */
 export interface EditSession {
+  encounterEdits?: EncounterEdits;
   tilesetEdits?: TilesetFileEdit[];
   mapName: string;
   layout: Layout;
@@ -180,6 +182,16 @@ export interface SavePlan {
  *  `planSave` computed moments earlier. */
 function collectRefusals(proj: Project, session: EditSession): Refusal[] {
   return [
+    ...((): Refusal[] => {
+      const e = session.encounterEdits;
+      if (!e || e.edits.length + e.inserts.length === 0) return [];
+      const path = proj.paths.wildEncountersJson;
+      try {
+        if (readFileSync(path, "utf8") === e.originalJson) return [];
+      } catch { /* Unreadable encounter sources must also refuse. */ }
+      return [{ code: "encounters-changed-on-disk", subject: path, path,
+        message: `${path} changed on disk or cannot be read.`, fix: "Reopen the map before saving." }];
+    })(),
     ...guardLayoutSave(proj, session.layout, session.blocks, session.border),
     ...guardMapSave(proj, session.layout, session.originalMap, session.map, session.originalBlocks, session.blocks),
     ...(session.scriptReplaces ?? []).flatMap((replace): Refusal[] => {
@@ -241,6 +253,12 @@ export function planSave(
     });
   }
 
+  const encounters = session.encounterEdits;
+  if (encounters && applyEncounterEdits(encounters) !== encounters.originalJson) {
+    changes.push({ path: proj.paths.wildEncountersJson, kind: "json",
+      summary: `wild_encounters.json -- ${pluralize(encounters.edits.length + encounters.inserts.length, "encounter edit")}` });
+  }
+
   for (const path of new Set((session.scriptReplaces ?? []).map((replace) => replace.path))) {
     const basename = path.split(/[\\/]/).pop() ?? path;
     const summary = basename === "scripts.inc"
@@ -297,6 +315,11 @@ export function prepareSave(proj: Project, session: EditSession, _opts?: { check
   if (borderPlan) add(borderPlan.path, borderPlan.bytes);
   const jsonText = applyJsonOps(session);
   if (jsonText !== session.originalMapJson) add(proj.paths.mapJson(session.mapName), Buffer.from(jsonText, "utf8"));
+
+  if (session.encounterEdits) {
+    const text = applyEncounterEdits(session.encounterEdits);
+    if (text !== session.encounterEdits.originalJson) add(proj.paths.wildEncountersJson, Buffer.from(text, "utf8"));
+  }
 
   const scripts = new Map<string, AtomicEntry>();
   for (const replace of session.scriptReplaces ?? []) {
