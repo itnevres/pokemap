@@ -92,6 +92,7 @@ function stubProject(root: string): Project {
     forgetMap: unused("forgetMap"),
     mapNames: () => ["Test"],
     encounters: unused("encounters"),
+    forgetEncounters: unused("forgetEncounters"),
   };
 }
 

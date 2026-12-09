@@ -27,6 +27,7 @@ import { createSymbolIndexCache } from "./projectSymbols.js";
 import { brokenPathBody } from "./brokenComponents.js";
 import { effectiveGbaScripts } from "./signRefresh.js";
 import { snapshotOf, snapshotCommand, type createEditSessionStore } from "./editSessions.js";
+import { sharedFileOwner } from "./sharedFileOwnership.js";
 import { gbcSnapshotOf, type createGbcEditSessionStore } from "./gbcEditSessions.js";
 import { errorMessage } from "@pokemap/core/errorMessage";
 
@@ -79,15 +80,10 @@ export function nameCheckFor(store: Store, family: "gba" | "gbc", mapName: strin
 /** Whole-file constants edits have one owner. A second map must wait rather
  * than stage an edit whose baseline or numeric slots will become stale. */
 function requireHeaderOwnership(store: Store, mapName: string, path: string, code: "NO_FLAG_SLOT" | "NO_VAR_SLOT" | "NOT_OWNER") {
-  const target = resolve(store.root, path);
-  for (const [other, entry] of store.entries()) {
-    if (other === mapName) continue;
-    const s = entry.session;
-    const edits = "eventsText" in s ? s.constEdits ?? [] : s.scriptReplaces ?? [];
-    if (edits.some(edit => resolve(store.root, edit.path) === target)) {
-      throw new AddEventRefusal(code, code === "NOT_OWNER" ? `${other} has an unsaved edit in ${path}; save or undo it there first`
-        : `${other} has an unsaved new constant in this file; save or undo it there first`, path);
-    }
+  const other = sharedFileOwner(store.entries(), store.root, mapName, path);
+  if (other !== undefined) {
+    throw new AddEventRefusal(code, code === "NOT_OWNER" ? `${other} has an unsaved edit in ${path}; save or undo it there first`
+      : `${other} has an unsaved new constant in this file; save or undo it there first`, path);
   }
 }
 

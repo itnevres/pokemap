@@ -36,6 +36,7 @@ function stubProject(overrides: Partial<Project>): Project {
     forgetMap: unused("forgetMap"),
     mapNames: () => [],
     encounters: unused("encounters"),
+    forgetEncounters: unused("forgetEncounters"),
     ...overrides,
   };
 }

@@ -686,12 +686,26 @@ export function parseContestMons(text: string, file = "data/wild/bug_contest_mon
 }
 
 /** `Map<name, value>` filtered to keys starting with `prefix`, sorted by value ascending, names only -- turns a raw `parseConstDefs` map into the ordered array `parseFishGroups`/`parseTreemonSets` need. */
-function orderedNames(consts: Map<string, number>, prefix: string, options: { excludeZero?: boolean } = {}): string[] {
+export function orderedNames(consts: Map<string, number>, prefix: string, options: { excludeZero?: boolean } = {}): string[] {
   const { excludeZero = false } = options;
   return [...consts]
     .filter(([k, v]) => k.startsWith(prefix) && !(excludeZero && v === 0))
     .sort((a, b) => a[1] - b[1])
     .map(([k]) => k);
+}
+
+/**
+ * The `FISHGROUP_*` (enum order, `FISHGROUP_NONE` excluded) and `TREEMON_SET_*`
+ * (enum order) names exactly as `loadGbcWildData` derives them, so a caller
+ * that stages fish/treemon edits can pass the same names the loader parsed
+ * against. `overrides` maps a posix relative path to staged text.
+ */
+export function gbcWildNames(root: string, overrides?: ReadonlyMap<string, string>): { fishGroupNames: string[]; treemonSetNames: string[] } {
+  const r = norm(root);
+  const read = (p: string): string => overrides?.get(p) ?? readFileSync(`${r}/${p}`, "utf8");
+  const fishGroupNames = orderedNames(parseConstDefs(read("constants/map_data_constants.asm")), "FISHGROUP_", { excludeZero: true });
+  const treemonSetNames = orderedNames(parseConstDefs(read("constants/pokemon_data_constants.asm")), "TREEMON_SET_");
+  return { fishGroupNames, treemonSetNames };
 }
 
 /**
@@ -707,9 +721,9 @@ function orderedNames(consts: Map<string, number>, prefix: string, options: { ex
  * recoverable defect (an unknown const is malformed source, not a known
  * corpus quirk).
  */
-export function loadGbcWildData(root: string): GbcWildData {
+export function loadGbcWildData(root: string, overrides?: ReadonlyMap<string, string>): GbcWildData {
   const r = norm(root);
-  const read = (p: string): string => readFileSync(`${r}/${p}`, "utf8");
+  const read = (p: string): string => overrides?.get(p) ?? readFileSync(`${r}/${p}`, "utf8");
 
   const johtoGrass = parseGrassFile(read("data/wild/johto_grass.asm"), "data/wild/johto_grass.asm");
   const kantoGrass = parseGrassFile(read("data/wild/kanto_grass.asm"), "data/wild/kanto_grass.asm");
@@ -721,12 +735,9 @@ export function loadGbcWildData(root: string): GbcWildData {
 
   const probabilities = parseWildProbabilities(read("data/wild/probabilities.asm"), "data/wild/probabilities.asm");
 
-  const mapDataConsts = parseConstDefs(read("constants/map_data_constants.asm"));
-  const fishGroupNames = orderedNames(mapDataConsts, "FISHGROUP_", { excludeZero: true });
+  const { fishGroupNames, treemonSetNames } = gbcWildNames(r, overrides);
   const { fishGroups, timeFishGroups } = parseFishGroups(read("data/wild/fish.asm"), fishGroupNames, "data/wild/fish.asm");
 
-  const pokemonDataConsts = parseConstDefs(read("constants/pokemon_data_constants.asm"));
-  const treemonSetNames = orderedNames(pokemonDataConsts, "TREEMON_SET_");
   const treemonSets = parseTreemonSets(read("data/wild/treemons.asm"), treemonSetNames, "data/wild/treemons.asm");
 
   const treemonMapsFile = "data/wild/treemon_maps.asm";
@@ -737,7 +748,7 @@ export function loadGbcWildData(root: string): GbcWildData {
   // not parse leaves only that list empty and is reported in `defects` -- the
   // staging functions then refuse it as GENERATED_UNREADABLE.
   const loadOptional = <T>(file: string, parse: (text: string, file: string) => T[]): { rows: T[]; defects: DataDefect[] } => {
-    if (!existsSync(`${r}/${file}`)) return { rows: [], defects: [] };
+    if (!overrides?.has(file) && !existsSync(`${r}/${file}`)) return { rows: [], defects: [] };
     try {
       return { rows: parse(read(file), file), defects: [] };
     } catch (error) {

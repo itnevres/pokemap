@@ -67,6 +67,9 @@ export interface GbcProject {
    *  files read once and reused for every one of the atlas's 391-map scans,
    *  the same "load once, reuse everywhere" shape as `tileset()`/`roofs()`. */
   wild(): GbcWildData;
+  /** Drop the cached `wild()` so the next call re-reads `data/wild/*.asm`.
+   *  A save that wrote a wild file calls this. `proj.maps` is unaffected. */
+  forgetWild(): void;
   /** Lazy, cached once per root: the set of raw `COLL_*` byte values that
    *  resolve to the `WATER_TILE` category (`load/tileset.ts`'s
    *  `loadGbcWaterCollisionValues`) -- Task 12's fishing-reachability check
@@ -134,6 +137,7 @@ export function openGbcProject(root: string): GbcProject {
       }
       return paddingWidthCache;
     },
+    forgetWild: (): void => { wildCache = undefined; },
     wild: (): GbcWildData => {
       if (!wildCache) wildCache = loadGbcWildData(r);
       return wildCache;

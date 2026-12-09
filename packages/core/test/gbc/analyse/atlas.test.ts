@@ -320,6 +320,7 @@ function stubProject(root = "<stub-root-never-read-except-by-loadGbcSpeciesConst
       defects: [],
     }),
     wild: () => wildData,
+    forgetWild: () => {},
     waterCollisionValues: () => new Set([WATER_COLL]),
   });
 }
