@@ -261,6 +261,8 @@ const wildData: GbcWildData = {
   treemonSets: [treemonSetCity, treemonSetRoute, treemonSetRock],
   treemonMaps,
   rockMonMaps,
+  roamMaps: [],
+  contestMons: [],
   defects: [],
 };
 

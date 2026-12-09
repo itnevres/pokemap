@@ -382,6 +382,34 @@ export interface GbcTreemonMapEntry {
 }
 
 /**
+ * One `roam_map START, JUMP...` row from `data/wild/roammon_maps.asm`
+ * (GBC format findings §Extra, roamers). `startMap` is the row's first
+ * argument (where the roamer is today); `jumps` are every following map it
+ * may move to. The start map is part of neither `jumps` nor an edited target.
+ */
+export interface GbcRoamMapEntry {
+  startMap: string;
+  jumps: string[];
+  lineIndex: number;
+}
+
+/**
+ * One `db percent, SPECIES, min, max` row from
+ * `data/wild/bug_contest_mons.asm` (the National Park bug contest table).
+ * `percent` is `-1` on the final catch-all row and a real 0-100 chance on
+ * every earlier row. `index` is the row's 0-based position (last = catch-all).
+ */
+export interface GbcContestMon {
+  index: number;
+  /** -1 on the catch-all (last) row. */
+  percent: number;
+  species: string;
+  minLevel: number;
+  maxLevel: number;
+  lineIndex: number;
+}
+
+/**
  * The full wild-encounter corpus (GBC format findings §Extra, Wild data /
  * Fishing / Headbutt and Rock Smash; Decision 5's grown Task 8 scope):
  * grass/water tables (base + swarm, tagged not merged), slot-probability
@@ -399,6 +427,10 @@ export interface GbcWildData {
   treemonSets: GbcTreemonSet[];
   treemonMaps: GbcTreemonMapEntry[];
   rockMonMaps: GbcTreemonMapEntry[];
+  /** `data/wild/roammon_maps.asm` rows, in source order (missing file -> []). */
+  roamMaps: GbcRoamMapEntry[];
+  /** `data/wild/bug_contest_mons.asm` rows, in source order (missing file -> []). */
+  contestMons: GbcContestMon[];
   defects: DataDefect[];
 }
 
