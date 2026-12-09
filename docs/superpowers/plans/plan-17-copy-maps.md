@@ -4,7 +4,7 @@ Copy a map from one loaded game to another of the same family (D15). Everything 
 
 ## Status
 
-Open. Spec written: [2026-12-09-pokemap-plan-17-copy-maps-design.md](../specs/2026-12-09-pokemap-plan-17-copy-maps-design.md) (measurements, rulings K1-K22, verification, ten questions with recommended defaults; Q2, Q4 and Q6 are high-impact and await the user). Not started.
+Open. Spec written: [2026-12-09-pokemap-plan-17-copy-maps-design.md](../specs/2026-12-09-pokemap-plan-17-copy-maps-design.md) (measurements, rulings K1-K22, verification, questions Q1-Q10 answered, Q11 open). Not started.
 
 ## Depends on
 
@@ -33,7 +33,9 @@ Open. Spec written: [2026-12-09-pokemap-plan-17-copy-maps-design.md](../specs/20
 
 **Rulings.** GBA tilesets are copied, with the two refusals above (D31). The build check (D29) is the acceptance test.
 
-**Awaiting the user** (recommended defaults in the spec's "Open questions"; work proceeds on them): Q2 missing symbols (flag, list, require an acknowledgement), Q4 several maps (one map first, several as row 17-9), Q6 GBC tilesets with an animation (refused, as D31 does for GBA). Seven further questions are low-impact and proceed on their defaults.
+**Settled with the user (2026-12-09).** Missing symbols are flagged, listed and need an explicit acknowledgement. One map first; several maps are row 17-9. A GBC tileset with an animation links to the destination's routine when it exists; otherwise the user is told the source file and label, can copy it by hand first, and chooses strip or cancel (never silent). The other questions proceed on the spec's defaults.
+
+**Awaiting the user:** Q11, whether the same flow applies to a GBA tileset callback (D31 refuses it today; the recommended default keeps the refusal).
 
 ## Subtasks
 
@@ -45,11 +47,11 @@ Tiers and files are in the spec's table. Handoff points after 17-3 and after 17-
 - 17-4a GBA and 17-4b GBC: fill a Plan 14C created map with copied content (High, subject writes).
 - 17-4c GBA and 17-4d GBC: encounter inserters (High, subject writes).
 - 17-4e plan and commit routes with the acknowledgement gate and source digest (High, hub I/O).
-- 17-5a GBA and 17-5b GBC: tileset copy, per the ruling (High).
+- 17-5a GBA and 17-5b GBC: tileset copy, per the ruling; GBC animation link, strip or cancel (High).
 - 17-6 the copy dialog, shared (Medium).
 - 17-7 build check and live acceptance on two scratch pairs per family.
 - 17-8 final review.
-- 17-9 several maps at once (High; starts only after Q4 is answered).
+- 17-9 several maps at once (High; starts after phase one).
 
 ## Acceptance
 
