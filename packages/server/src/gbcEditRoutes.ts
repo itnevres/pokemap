@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { createGbcBlockEditRoutes } from "./blockEditRoutes.js";
+import { createEncounterRoutes } from "./encounterRoutes.js";
+import { createGbcWildOps } from "./gbcWildOps.js";
+import { loadGbcSpeciesConstants } from "@pokemap/core/gbc/analyse/atlas";
 import { syncTilesetOverlay, type OverlayState } from "./tilesetOverlay.js";
 import { requireTilesetOwnership, refuseUnsavedBlockRefs, savedMetatileCount } from "./blockEditOwnership.js";
 import { checkTilesetBaselines } from "@pokemap/core/blockEdit/save";
@@ -94,7 +97,7 @@ const KINDS: readonly string[] = ["warp", "coord", "bg", "object"];
 const kindOf = (o: Obj): GbcEventKind =>
   KINDS.includes(o.kind as string) ? (o.kind as GbcEventKind) : bad(`"kind" must be one of ${KINDS.join(", ")}, got ${show(o.kind)}`);
 
-export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void; clearTilesetCaches?(): void; symbols?: ReturnType<typeof createSymbolIndexCache> } & AddEventHooks) {
+export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void; clearTilesetCaches?(): void; symbols?: ReturnType<typeof createSymbolIndexCache>; speciesList?(): readonly string[] } & AddEventHooks) {
   const store = createGbcEditSessionStore(proj);
   const overlayState: OverlayState = {
     instance: randomUUID(), version: 0, applied: new Map(), clearCaches: () => hooks.clearTilesetCaches?.(),
@@ -129,6 +132,12 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
     sessionBody: name => sessionBody(store.open(name)), hasMap: name => mapNames.has(name),
   });
   const mapConsts = new Set(proj.maps.map((m) => m.constName));
+  // Plan 3 row 3c: GET|POST /api/edit/<name>/encounters (the shared module; GBC wild ops behind it).
+  const encounterEdits = createEncounterRoutes({
+    store, mapExists: name => mapNames.has(name), syncOverlay,
+    ops: createGbcWildOps(proj, hooks.speciesList ?? (() => loadGbcSpeciesConstants(proj.root))),
+    sessionBody: (_name, entry) => sessionBody(entry),
+  });
 
   /**
    * The prev-snapshot / core-op / push-undo-command sequence shared by event
@@ -490,6 +499,7 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
     /** Returns true when it claimed the request (the response is sent now or later); false means fall through. */
     handle(req: IncomingMessage, url: URL, send: Send): boolean {
       if (blockEdits.handle(req, url, send)) return true;
+      if (encounterEdits.handle(req, url, send)) return true;
       if (req.method === "GET") {
         // Options and indicator suggestions also read tileset behavior/collision.
         syncOverlay();

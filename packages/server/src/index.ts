@@ -78,6 +78,8 @@ export type ProjectHandler =
       family: "gbc"; project: GbcProject; info: ProjectInfo;
       handle(req: IncomingMessage, res: ServerResponse): void;
       dirtyMaps(): string[]; dispose(): void;
+      /** The names of the cache hooks a commit runs (Plan 3 E10); tests assert each cache is registered. */
+      commitHookNames?(): string[];
       warmUp(names?: string[]): Promise<WarmResult>;
     };
 

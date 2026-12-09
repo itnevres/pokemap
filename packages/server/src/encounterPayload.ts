@@ -55,3 +55,5 @@ export interface EncountersPayload {
   /** Reserved for source defects. */
   defects: never[];
 }
+
+export type * from "./gbcWildPayload.js";
