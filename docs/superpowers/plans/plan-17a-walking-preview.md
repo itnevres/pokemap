@@ -4,7 +4,7 @@ A shared 2D player walking preview using each engine's movement/collision rules 
 
 ## Status
 
-Open. Not started; needs a spec first.
+Open. Spec written: [2026-12-09-pokemap-plan-17a-walking-preview-design.md](../specs/2026-12-09-pokemap-plan-17a-walking-preview-design.md) (measurements, rulings W1-W14 and R-G/R-C rule lists, verification, questions with defaults). Not started.
 
 ## Depends on
 
@@ -17,7 +17,7 @@ Open. Not started; needs a spec first.
 
 ## Traps and pitfalls
 
-1. **The walk grid differs by family.** GBA collision and elevation are per cell in the blockdata and the behaviour comes from the metatile (the map payload already resolves it per block, `server/src/index.ts:407-414`). GBC collision is four quadrants per block from the tileset's `*_collision.asm`, so the player steps on a grid twice as fine as the block grid (LESSONS, GBA / Porymap Quirks: "GBC event steps divide by two into block units").
+1. **The walk grid differs by family.** GBA collision and elevation are per cell in the blockdata and the behaviour comes from the metatile (the map payload already resolves it per block, `server/src/gbaReadRoutes.ts:57-106`). GBC collision is four quadrants per block from the tileset's `*_collision.asm`, so the player steps on a grid twice as fine as the block grid (LESSONS, GBA / Porymap Quirks: "GBC event steps divide by two into block units").
 2. **The fixtures are the oracle, and they are hand-derived.** That is a High trigger. Follow the encounter atlas: every rule cites the engine source by file and line (RESUME, GBC facts: "every probability is derived from engine asm"). The sources are PerfPlus `engine/overworld/player_movement.asm` with `constants/collision_constants.asm` and `data/collision/collision_permissions.asm`, and the GBA engine's player-avatar and object-movement code.
 3. **A plausible stepper passes a casual look.** GBA elevation has special values and bridges; ledges are one-way; water needs Surf. The spec lists each rule as supported or shown as unsupported, and the acceptance names a map in each subject for each supported rule.
 4. **An animated preview does not fit the redraw-on-change surfaces.** Player position kept in shell state re-renders everything under it (LESSONS, React). The preview draws on its own overlay canvas from a ref.
@@ -26,22 +26,26 @@ Open. Not started; needs a spec first.
 
 ## Questions
 
-**Open, for the spec interview:** which player states can be switched (walking, running, bike, Surf); whether object events block the player; whether a warp is followed or only shown; Map view only, or the world view too; an animated step or an instant move. Recommendation for the first version: walking and Surf, objects block, warps shown and not followed, Map view only, instant move.
+Eleven questions, each with a recommended default, are in the spec's "Open questions". Four need the user: where it runs (Map view only), what a connection crossing does (switch the open map), which data it walks on (the map as edited, unsaved paint included) and what an unsupported cell does (refuse and name the rule). Recommendation for the first version: walking and Surf, objects block with a toggle, warps shown and opened by a button, Map view only, instant move.
 
 ## Subtasks
 
-Provisional phases:
+Tiers, files and verification are in the spec's table. Handoff points after 17A-3 and after 17A-5a.
 
-- 17A-1 the rule list with citations and the fixtures, per family (High, oracle).
-- 17A-2 a pure GBA stepper in core (High).
-- 17A-3 a pure GBC stepper (High).
+- 17A-1 the rule table with citations, the measured gaps and the hand-derived fixtures, per family (High, oracle).
+- 17A-2 a pure GBA stepper and world builder in core (High).
+- 17A-3 a pure GBC stepper and world builder (High).
 - 17A-4 crossing a connection, both families (High).
-- 17A-5 the preview mode on the map surface (High, canvas core).
+- 17A-5a the read-only walk route (High).
+- 17A-5b the Walk mode on the map surface: key ownership, overlay from a ref, click to place, crossing hand-off (High, canvas core).
+- 17A-5c toolbar button, panel and status line, both families (Medium).
 - 17A-6 live acceptance.
 - 17A-7 final review.
+- 17A-8 cliffs painted by Plan 14B's later phase (High; only after that phase has merged).
 
 ## Acceptance
 
-- Walkable and blocked terrain, supported ledges and elevation, and crossings agree with independently checked engine fixtures in both families.
-- Representative terrain and map seams are verified, including the later cliff phase when supported.
+- Walkable and blocked terrain, directional blocks, supported ledges and elevation, Surf, object blocking and crossings agree with independently checked, cited engine fixtures in both families.
+- Every unsupported rule is listed, drawn and refused by name.
+- Representative terrain and map seams are verified, each supported rule on a map named in each subject, including the later cliff phase when supported.
 - Live acceptance (17A-6).
