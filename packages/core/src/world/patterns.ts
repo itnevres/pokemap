@@ -33,16 +33,16 @@ export interface PatternLibraryFile {
   patterns: SavedPattern[];
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isIntegerIn(value: unknown, min: number, max: number): value is number {
+export function isIntegerIn(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
 
 /** A plain JSON value: null, boolean, finite number, string, array, or object of such. */
-function isJsonValue(value: unknown): boolean {
+export function isJsonValue(value: unknown): boolean {
   if (value === null) return true;
   switch (typeof value) {
     case "boolean":
@@ -58,7 +58,7 @@ function isJsonValue(value: unknown): boolean {
   }
 }
 
-function hasExactlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+export function hasExactlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   const own = Object.keys(value);
   return own.length === keys.length && keys.every((key) => own.includes(key));
 }
@@ -152,18 +152,19 @@ export type PatternCompatibility =
  * Whether a saved pattern can be stamped onto the currently open map.
  * Pure: canonicalises copies of the paths and never mutates its inputs.
  */
-export function isPatternCompatible(
-  pattern: SavedPattern,
+export function isTilesetTieCompatible(
+  tie: { family: "gba" | "gbc"; tilesetFiles: string[]; split?: unknown },
   openTilesetFiles: string[],
   openSplit: unknown,
+  noun: string = "pattern",
 ): PatternCompatibility {
-  const wanted = pattern.tilesetFiles.map(canonicalTilesetPath);
+  const wanted = tie.tilesetFiles.map(canonicalTilesetPath);
   const open = openTilesetFiles.map(canonicalTilesetPath);
 
   if (wanted.length !== open.length) {
     return {
       compatible: false,
-      reason: `This pattern needs ${wanted.length} tileset file${wanted.length === 1 ? "" : "s"} but the open map has ${open.length}.`,
+      reason: `This ${noun} needs ${wanted.length} tileset file${wanted.length === 1 ? "" : "s"} but the open map has ${open.length}.`,
     };
   }
 
@@ -172,18 +173,26 @@ export function isPatternCompatible(
     const label = i === 0 ? "primary tileset" : i === 1 ? "secondary tileset" : `tileset file ${i}`;
     return {
       compatible: false,
-      reason: `The ${label} differs: this pattern was captured with "${wanted[i]}" but the open map uses "${open[i]}".`,
+      reason: `The ${label} differs: this ${noun} was captured with "${wanted[i]}" but the open map uses "${open[i]}".`,
     };
   }
 
-  if (pattern.family === "gba") {
-    if (openSplit === undefined || openSplit === null || !jsonEqual(openSplit, pattern.split)) {
+  if (tie.family === "gba") {
+    if (openSplit === undefined || openSplit === null || !jsonEqual(openSplit, tie.split)) {
       return {
         compatible: false,
-        reason: "The layout split differs from the one this pattern was captured under.",
+        reason: `The layout split differs from the one this ${noun} was captured under.`,
       };
     }
   }
 
   return { compatible: true };
+}
+
+export function isPatternCompatible(
+  pattern: SavedPattern,
+  openTilesetFiles: string[],
+  openSplit: unknown,
+): PatternCompatibility {
+  return isTilesetTieCompatible(pattern, openTilesetFiles, openSplit, "pattern");
 }
