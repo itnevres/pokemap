@@ -8,8 +8,8 @@ import {
   validateBrush,
   isBrushCompatible,
   type TerrainLibraryFile,
-  type TerrainBrush,
 } from "@pokemap/core/terrain/library";
+import type { TerrainBrush } from "@pokemap/core/terrain/model";
 import { writeFilesAtomically } from "@pokemap/core/write/atomic";
 import { errorMessage } from "@pokemap/core/errorMessage";
 import { decodeSegment, jsonBody } from "./http.js";
