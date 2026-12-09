@@ -108,6 +108,7 @@ export function loadBrushForMap(
   id: string,
   ctx: { family: "gba" | "gbc"; openTilesetFiles: string[]; split: unknown; blockCount?: number },
 ): TerrainLoad {
+  // A corrupt library is reported as a result; a plain I/O failure (unreadable file) throws, so the apply routes catch it.
   let brushes: TerrainBrush[];
   try {
     ({ brushes } = readLibrary(root));
@@ -283,11 +284,7 @@ export function terrainRoutes(
             return send(400, { error: `not a valid brush: ${nameCheck.name}` });
           }
 
-          const reasons = validateBrush(renamed);
-          if (reasons.length > 0) {
-            return send(400, { error: reasons.join("; ") });
-          }
-
+          // A rename changes the name only: a brush that is already listed disabled (T18) can still be renamed.
           writeLibrary(root, candidate.brushes, before);
           send(200, renamed);
         } catch (e) {

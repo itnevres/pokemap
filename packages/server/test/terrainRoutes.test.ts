@@ -234,6 +234,16 @@ describe("terrainRoutes replace, rename and delete", () => {
     expect(fileBytes().equals(before)).toBe(true);
   });
 
+  it("a brush that is listed disabled (erase block is also a role block) can still be renamed", async () => {
+    await mount("gba");
+    const made = await created(gbaBody("Sea"));
+    const on = fileJson().brushes[0] as unknown as Record<string, unknown>;
+    writeLib([{ ...on, erase: { metatileId: 10, collision: 0, elevation: 0 } }]);
+    const r = await patch(made.id, { name: "Ocean" });
+    expect(r.status).toBe(200);
+    expect(fileJson().brushes[0]).toMatchObject({ id: made.id, name: "Ocean", erase: { metatileId: 10 } });
+  });
+
   it("delete removes the brush; deleting it again is 404", async () => {
     await mount("gba");
     const a = await created(gbaBody("Sea"));
