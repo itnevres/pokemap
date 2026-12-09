@@ -7,7 +7,7 @@ import type { GbcPercentValue, GbcWildSlot } from "../model/types.js";
 import type { GbcEditSession } from "../write/save.js";
 import { patchGrassBlock, patchWaterBlock, WildPatchError, type TimeOfDay } from "../write/wildPatch.js";
 
-export type WildErrorCode = "UNKNOWN_SPECIES" | "BAD_LEVEL" | "BAD_RATE" | "WILD_UNSUPPORTED" | "BLOCK_NOT_FOUND" | "GENERATED_UNREADABLE";
+export type WildErrorCode = "UNKNOWN_SPECIES" | "BAD_LEVEL_RANGE" | "BAD_RATE" | "WILD_UNSUPPORTED" | "BLOCK_NOT_FOUND" | "GENERATED_UNREADABLE";
 
 export class WildEditError extends Error {
   constructor(readonly code: WildErrorCode, message: string, readonly closest: string[] = []) {
@@ -86,6 +86,7 @@ function stage(root: string, session: Session, table: WildTableRef, edit: SlotEd
     throw error;
   }
 
+  let reverted = false;
   try {
     if (table.kind === "grass") {
       const expected = parseGrassFile(current, table.file, { swarm: table.swarm });
@@ -100,6 +101,14 @@ function stage(root: string, session: Session, table: WildTableRef, edit: SlotEd
         changeSlot(entry.slots[time!][edit.slot], edit, speciesList, table);
       }
       if (!isDeepStrictEqual(actual, expected)) generated(table, "patched parse differs from the requested change");
+      const original = parseGrassFile(before, table.file, { swarm: table.swarm });
+      // Rates retain their source spelling; compare numeric meaning on revert.
+      for (const parsed of [original, actual]) {
+        for (const value of parsed.entries) {
+          for (const rate of Object.values(value.rates)) canonicalRate(rate);
+        }
+      }
+      reverted = isDeepStrictEqual(actual, original);
     } else {
       const expected = parseWaterFile(current, table.file, { swarm: table.swarm });
       const actual = parseWaterFile(after, table.file, { swarm: table.swarm });
@@ -113,6 +122,11 @@ function stage(root: string, session: Session, table: WildTableRef, edit: SlotEd
         changeSlot(entry.slots[edit.slot], edit, speciesList, table);
       }
       if (!isDeepStrictEqual(actual, expected)) generated(table, "patched parse differs from the requested change");
+      const original = parseWaterFile(before, table.file, { swarm: table.swarm });
+      for (const parsed of [original, actual]) {
+        for (const value of parsed.entries) canonicalRate(value.rate);
+      }
+      reverted = isDeepStrictEqual(actual, original);
     }
   } catch (error) {
     if (error instanceof WildEditError) throw error;
@@ -121,7 +135,7 @@ function stage(root: string, session: Session, table: WildTableRef, edit: SlotEd
 
   const edits = session.constEdits ?? [];
   const index = edits.findIndex((entry) => entry.path === table.file);
-  if (after === before) {
+  if (after === before || reverted) {
     if (index !== -1) session.constEdits = edits.filter((_, entryIndex) => entryIndex !== index);
     return;
   }
@@ -134,7 +148,7 @@ function stage(root: string, session: Session, table: WildTableRef, edit: SlotEd
 
 export function stageWildSlot(root: string, session: Session, table: WildTableRef, edit: SlotEdit, speciesList: readonly string[]): void {
   if (edit.level !== undefined && (!Number.isInteger(edit.level) || edit.level < 1 || edit.level > 100)) {
-    throw new WildEditError("BAD_LEVEL", `Level must be an integer from 1 to 100: ${edit.level}`);
+    throw new WildEditError("BAD_LEVEL_RANGE", `Level must be an integer from 1 to 100: ${edit.level}`);
   }
   stage(root, session, table, edit, speciesList);
 }

@@ -124,7 +124,7 @@ describe("wild edit staging", () => {
   });
 
   it.each([0, 101, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])("rejects bad level %s atomically", (level) => {
-    refuses("BAD_LEVEL", () => stageWildSlot(root, session, waterRef, { slot: 0, level }, species));
+    refuses("BAD_LEVEL_RANGE", () => stageWildSlot(root, session, waterRef, { slot: 0, level }, species));
   });
 
   it.each([-1, 101, 1.5, Number.NaN, Number.POSITIVE_INFINITY])("rejects bad rate %s atomically", (percent) => {
@@ -165,4 +165,81 @@ describe("wild edit staging", () => {
     expect(after).toBe(swarm.replace("2 percent, 2 percent, 2 percent", "100 percent, 2 percent, 2 percent"));
     expect(encounters.parseGrassFile(after, "swarm.asm", { swarm: true }).defects).toEqual(encounters.parseGrassFile(swarm, "swarm.asm", { swarm: true }).defects);
   });
+});
+
+it("stages a level edit on a normal three-row water block", () => {
+  stageWildSlot(root, session, waterRef, { slot: 1, level: 12 }, species);
+  expect(session.constEdits).toEqual([{ path: "water.asm", before: water, after: water.replace("db 20, QUAGSIRE", "db 12, QUAGSIRE") }]);
+});
+
+it("stages a level edit on map_id swarm water", () => {
+  const text = `map_id ROUTE_3
+ db 5 percent
+ db 10, SPECIES_X
+ db 10, SPECIES_X
+ db 10, SPECIES_X
+ db -1
+`;
+  const expected = `map_id ROUTE_3
+ db 5 percent
+ db 10, SPECIES_X
+ db 12, SPECIES_X
+ db 10, SPECIES_X
+ db -1
+`;
+  writeFileSync(join(root, "swarm_water.asm"), text);
+  stageWildSlot(root, session, { ...waterRef, file: "swarm_water.asm", swarm: true }, { slot: 1, level: 12 }, []);
+  expect(session.constEdits).toEqual([{ path: "swarm_water.asm", before: text, after: expected }]);
+  expect(encounters.parseWaterFile(expected, "swarm_water.asm", { swarm: true }).entries[0]!.swarm).toBe(true);
+});
+
+it.each(["level", "rate"])("removes a reversed %s edit despite leading-zero spelling", (kind) => {
+  const text = `def_water_wildmons ROUTE_3
+ db 02 percent
+ db 015, WOOPER
+ db 20, QUAGSIRE
+ db 15, QUAGSIRE
+ end_water_wildmons
+ db -1
+`;
+  writeFileSync(join(root, "water.asm"), text);
+  if (kind === "level") {
+    stageWildSlot(root, session, waterRef, { slot: 0, level: 16 }, species);
+    expect(session.constEdits).toHaveLength(1);
+    stageWildSlot(root, session, waterRef, { slot: 0, level: 15 }, species);
+  } else {
+    stageWildRate(root, session, waterRef, { percent: 3 });
+    expect(session.constEdits).toHaveLength(1);
+    stageWildRate(root, session, waterRef, { percent: 2 });
+  }
+  expect(session.constEdits).toEqual([]);
+  expect(session.isDirty).toBe(true);
+  expect(readFileSync(join(root, "water.asm"), "utf8")).toBe(text);
+});
+
+it.each(["level", "rate"])("removes a reversed grass %s edit despite leading-zero spelling", (kind) => {
+  const text = grass.replace("db 3, RATTATA", "db 003, RATTATA").replace("2 percent, 2 percent, 2 percent", "02 percent, 2 percent, 2 percent");
+  writeFileSync(join(root, "grass.asm"), text);
+  if (kind === "level") {
+    stageWildSlot(root, session, grassRef, { time: "morn", slot: 0, level: 4 }, species);
+    expect(session.constEdits).toHaveLength(1);
+    stageWildSlot(root, session, grassRef, { time: "morn", slot: 0, level: 3 }, species);
+  } else {
+    stageWildRate(root, session, grassRef, { time: "morn", percent: 3 });
+    expect(session.constEdits).toHaveLength(1);
+    stageWildRate(root, session, grassRef, { time: "morn", percent: 2 });
+  }
+  expect(session.constEdits).toEqual([]);
+  expect(session.isDirty).toBe(true);
+});
+
+it("preserves another pending edit when a leading-zero level is reversed", () => {
+  const text = water.replace("db 15, WOOPER", "db 015, WOOPER");
+  writeFileSync(join(root, "water.asm"), text);
+  stageWildRate(root, session, waterRef, { percent: 3 });
+  stageWildSlot(root, session, waterRef, { slot: 0, level: 16 }, species);
+  stageWildSlot(root, session, waterRef, { slot: 0, level: 15 }, species);
+  expect(session.constEdits).toEqual([{ path: "water.asm", before: text, after: water.replace("2 percent", "3 percent") }]);
+  stageWildRate(root, session, waterRef, { percent: 2 });
+  expect(session.constEdits).toEqual([]);
 });

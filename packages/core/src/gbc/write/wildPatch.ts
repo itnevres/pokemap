@@ -1,3 +1,4 @@
+import { NUM_WATER_SLOTS } from "../load/encounters.js";
 import { codeLines, scanCalls, stripComment, type AsmArg, type CodeLine } from "../load/asm.js";
 
 export class WildPatchError extends Error {
@@ -35,11 +36,16 @@ function argumentsOf(line: CodeLine, mapId: string): AsmArg[] {
 
 function locateBlock(text: string, mapId: string, kind: "grass" | "water", swarm: boolean) {
   const lines = codeLines(text);
-  const headers = kind === "water" ? ["def_water_wildmons"] : swarm ? ["map_id"] : ["def_grass_wildmons", "map_id"];
+  const headers = kind === "water" ? ["def_water_wildmons", "map_id"] : swarm ? ["map_id"] : ["def_grass_wildmons", "map_id"];
   const matches = lines.filter((line) => {
     const code = stripComment(line.text).trim();
     const header = HEADER.exec(code);
-    return header !== null && headers.includes(header[1]!) && code.slice(header[0].length).split(",")[0]!.trim() === mapId;
+    if (header === null || !headers.includes(header[1]!)) return false;
+    const args = code.slice(header[0].length).split(",").map((arg) => arg.trim());
+    if (args.length !== 1 || args[0] === "") {
+      unsupported(args.find((arg) => arg !== "") ?? code, line, "expected exactly one non-empty header argument");
+    }
+    return args[0] === mapId;
   });
   if (matches.length === 0) throw new WildPatchError("BLOCK_NOT_FOUND", `${mapId}: wild block not found`);
   const header = matches[0]!;
@@ -60,8 +66,9 @@ function locateBlock(text: string, mapId: string, kind: "grass" | "water", swarm
     unsupported(mapId, rateLine, "expected literal N percent rate arguments");
   }
   const slotLines = body.slice(1);
-  if (kind === "grass" ? slotLines.length !== 21 : slotLines.length < 1) {
-    unsupported(mapId, slotLines[21] ?? slotLines[slotLines.length - 1] ?? rateLine, `expected ${kind === "grass" ? "exactly 21" : "at least one"} slot lines, found ${slotLines.length}`);
+  const slotCount = kind === "grass" ? 21 : NUM_WATER_SLOTS;
+  if (slotLines.length !== slotCount) {
+    unsupported(mapId, slotLines[slotCount] ?? slotLines[slotLines.length - 1] ?? rateLine, `expected exactly ${slotCount} slot lines, found ${slotLines.length}`);
   }
   const slots = slotLines.map((line) => {
     const args = argumentsOf(line, mapId);

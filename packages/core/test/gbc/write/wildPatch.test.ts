@@ -394,9 +394,14 @@ describe("lossless wild patches", () => {
       .toBe(before.replace("02   percent", "7   percent").replace("015 ,   WOOPER", "16 ,   ZUBAT"));
   });
 
-  it("keeps arbitrary slot counts in water blocks", () => {
+  it("requires exactly three slot rows in water blocks", () => {
     const short = water.replace("\tdb 15, QUAGSIRE\n", "");
-    expect(patchWaterBlock(short, waterMap, { slots: [{ slot: 1, level: 21 }] })).toBe(short.replace("db 20, QUAGSIRE", "db 21, QUAGSIRE"));
+    const long = water.replace("\tend_water_wildmons", "\tdb 10, WOOPER\n\tend_water_wildmons");
+    for (const text of [short, long]) {
+      refusal(text, () => patchWaterBlock(text, waterMap, { slots: [{ slot: 1, level: 21 }] }), "WILD_UNSUPPORTED");
+      expect(() => patchWaterBlock(text, waterMap, {})).toThrow(/RUINS_OF_ALPH_OUTSIDE: line \d+/);
+    }
+    expect(patchWaterBlock(water, waterMap, { slots: [{ slot: 1, level: 21 }] })).toBe(water.replace("db 20, QUAGSIRE", "db 21, QUAGSIRE"));
   });
 
   it("200 seeded edits change precisely the selected tokens and parser fields", () => {
@@ -452,3 +457,56 @@ describe("lossless wild patches", () => {
   });
 });
 
+it("patches map_id water headers without selecting an unrelated map_id", () => {
+  const swarm = `map_id ROUTE_3
+ db 5 percent
+ db 10, SPECIES_X
+ db 10, SPECIES_X
+ db 10, SPECIES_X
+ db -1
+`;
+  const expected = `map_id ROUTE_3
+ db 5 percent
+ db 10, SPECIES_X
+ db 12, SPECIES_X
+ db 10, SPECIES_X
+ db -1
+`;
+  expect(patchWaterBlock(swarm, "ROUTE_3", { slots: [{ slot: 1, level: 12 }] })).toBe(expected);
+  const plain = `map_id UNRELATED
+ def_water_wildmons ROUTE_3
+ db 5 percent
+ db 10, SPECIES_X
+ db 10, SPECIES_X
+ db 10, SPECIES_X
+ end_water_wildmons
+ db -1
+`;
+  const plainExpected = `map_id UNRELATED
+ def_water_wildmons ROUTE_3
+ db 5 percent
+ db 10, SPECIES_X
+ db 12, SPECIES_X
+ db 10, SPECIES_X
+ end_water_wildmons
+ db -1
+`;
+  expect(patchWaterBlock(plain, "ROUTE_3", { slots: [{ slot: 1, level: 12 }] })).toBe(plainExpected);
+});
+
+it.each([
+  ["def_water_wildmons ROUTE_3, EXTRA", "ROUTE_3", "water"],
+  ["def_grass_wildmons ROUTE_1, EXTRA", "ROUTE_1", "grass"],
+  ["map_id ROUTE_3, EXTRA", "ROUTE_3", "swarm"],
+  ["def_water_wildmons ROUTE_3,", "ROUTE_3", "water"],
+  ["def_grass_wildmons", "ROUTE_1", "grass"],
+  ["map_id , ROUTE_3", "ROUTE_3", "swarm"],
+])("refuses malformed header arguments: %s", (header, id, kind) => {
+  const text = `; header fixture\n${header}\n`;
+  const run = () => kind === "water"
+    ? patchWaterBlock(text, id, {})
+    : patchGrassBlock(text, id, {}, { swarm: kind === "swarm" });
+  refusal(text, run, "WILD_UNSUPPORTED");
+  expect(run).toThrow(/line 2/);
+  expect(run).toThrow(header.includes(id) ? id : header);
+});

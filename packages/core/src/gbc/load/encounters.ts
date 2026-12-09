@@ -29,7 +29,7 @@ import type {
 } from "../model/types.js";
 
 const NUM_GRASS_SLOTS = 7;
-const NUM_WATER_SLOTS = 3;
+export const NUM_WATER_SLOTS = 3;
 
 /** A bare `Label:`/`Label::` line with no data of its own -- the file's own top-of-table label (`JohtoGrassWildMons:`, `SwarmGrassWildMons:`, ...), skipped like blank/comment lines while scanning for block headers. */
 const TOP_LABEL_RE = /^[A-Za-z_][A-Za-z0-9_]*::?$/;
