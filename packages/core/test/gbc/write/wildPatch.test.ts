@@ -509,4 +509,6 @@ it.each([
   refusal(text, run, "WILD_UNSUPPORTED");
   expect(run).toThrow(/line 2/);
   expect(run).toThrow(header.includes(id) ? id : header);
+  // The fixture has no body, so only the header check can produce this message (not "missing rates line").
+  expect(run).toThrow(/exactly one non-empty header argument/);
 });
