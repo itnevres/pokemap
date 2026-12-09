@@ -16,6 +16,11 @@ corpus("loads header constants from the GBA subject", () => {
   const sections = [...read("region_map_sections.h").matchAll(/^#define (MAPSEC_\w+)[ 	]/gm)]
     .map(m => m[1]!).filter(n => !/_COUNT$|_START$|_END$/.test(n) && !n.startsWith("NUM_"));
   expect(options.regionMapSection.length).toBe(sections.length);
+  const defines = (file: string, prefix: string) => [...read(file).matchAll(new RegExp(String.raw`^#define (${prefix}\w+)[ \t]`, "gm"))]
+    .map(m => m[1]!).filter(n => !/_COUNT$|_START$|_END$/.test(n));
+  expect(options.weather.length).toBe(defines("weather.h", "WEATHER_").length);
+  expect(options.mapType.length).toBe(defines("map_types.h", "MAP_TYPE_").length);
+  expect(options.battleScene.length).toBe(defines("map_types.h", "MAP_BATTLE_SCENE_").length);
   expect(options.weather).toEqual(expect.arrayContaining(["WEATHER_NONE", "WEATHER_SUNNY"]));
   expect(options.mapType).toContain("MAP_TYPE_TOWN");
   expect(options.battleScene).toContain("MAP_BATTLE_SCENE_NORMAL");
