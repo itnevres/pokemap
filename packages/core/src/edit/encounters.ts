@@ -87,7 +87,23 @@ function publish(session: EditSession, e: EncounterEdits, expected: RawEncounter
   try {
     const text = applyEncounterEdits(e);
     if (!isDeepStrictEqual(JSON.parse(text), expected)) throw new Error("generated tree differs from intended edits");
-    parseEncounters(text);
+    const reader = parseEncounters(text);
+    const entries = [...reader.groups.values()].flatMap((group) => group.entries);
+    const touched = [
+      ...e.edits.map((edit) => ({ path: edit.path, method: edit.path[4] as Method })),
+      ...e.inserts.map((insert) => ({ path: insert.path, method: insert.key as Method })),
+    ];
+    for (const { path, method } of touched) {
+      const entry = expected.wild_encounter_groups[path[1] as number]!.encounters![path[3] as number]!;
+      const actual = entries.find((entryRead) => entryRead.baseLabel === entry.base_label)?.methods[method];
+      const table = actual && {
+        encounter_rate: actual.encounterRate,
+        mons: actual.mons.map((mon) => ({ species: mon.species, min_level: mon.minLevel, max_level: mon.maxLevel })),
+      };
+      if (!isDeepStrictEqual(table, entry[method])) {
+        throw new Error(`reader differs from intended ${entry.base_label}.${method}`);
+      }
+    }
   } catch (error) {
     throw new EncounterEditError("GENERATED_UNREADABLE", `Generated encounters failed validation: ${String(error)}`);
   }

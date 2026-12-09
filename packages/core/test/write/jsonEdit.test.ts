@@ -313,3 +313,12 @@ describe("insertObjectKey", () => {
       .toBe('{\n\t"a": {\n\t\t"b": 1,\n\t\t"c": [\n\t\t\t2,\n\t\t\t3\n\t\t]\n\t}\n}');
   });
 });
+describe("root object insertion indentation regressions", () => {
+  it.each([
+    ['{\n\t"a": 1\n}', '{\n\t"a": 1,\n\t"b": {\n\t\t"c": 2\n\t}\n}'],
+    ['{\n    "a": 1\n}', '{\n    "a": 1,\n    "b": {\n        "c": 2\n    }\n}'],
+    ['{\n  "a": 1\n}', '{\n  "a": 1,\n  "b": {\n    "c": 2\n  }\n}'],
+  ])("copies the root member indentation in %s", (source, expected) => {
+    expect(insertObjectKey(source, [], "b", { c: 2 })).toBe(expected);
+  });
+});

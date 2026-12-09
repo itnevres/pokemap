@@ -452,3 +452,78 @@ describe("GBA encounter staging", () => {
     expect(visited.size).toBe(6);
   });
 });
+
+describe("reader visibility and fieldless group regressions", () => {
+  const duplicateGroups = `{
+    "wild_encounter_groups": [
+      {"label": "gWild", "encounters": [
+        {"map": "MAP_A", "base_label": "gA", "land_mons": {
+          "encounter_rate": 20,
+          "mons": [{"species": "SPECIES_X", "min_level": 5, "max_level": 5}]
+        }}
+      ]},
+      {"label": "gWild", "encounters": [
+        {"map": "MAP_B", "base_label": "gB", "land_mons": {
+          "encounter_rate": 30,
+          "mons": [{"species": "SPECIES_X", "min_level": 6, "max_level": 7}]
+        }}
+      ]}
+    ]
+  }`;
+  const args = { ...slotArgs, baseLabel: "gA" };
+
+  it.each([false, true])("refuses a touched entry hidden by duplicate group labels (dirty: %s)", (dirty) => {
+    const { proj, session } = fixture(duplicateGroups);
+    session.isDirty = dirty;
+    refused("GENERATED_UNREADABLE", () => setEncounterSlot(proj, session, args, species), session);
+    expect(session.encounterEdits).toBeUndefined();
+    expect(session.isDirty).toBe(dirty);
+  });
+
+  it("allows the same edit with distinct group labels", () => {
+    const { proj, session } = fixture(duplicateGroups.replace('"label": "gWild"', '"label": "gFirst"'));
+    setEncounterSlot(proj, session, args, species);
+    expect(stagedEncounters(session)!.forMap("MAP_A", "gFirst")[0]!.methods.land_mons!.mons)
+      .toEqual([{ species: "SPECIES_Y", minLevel: 5, maxLevel: 5 }]);
+  });
+
+  it("allows edits to the surviving group despite duplicate labels elsewhere", () => {
+    const { proj, session } = fixture(duplicateGroups);
+    setEncounterSlot(proj, session, { ...args, baseLabel: "gB" }, species);
+    expect(stagedEncounters(session)!.forMap("MAP_B", "gWild")[0]!.methods.land_mons!.mons)
+      .toEqual([{ species: "SPECIES_Y", minLevel: 6, maxLevel: 7 }]);
+  });
+
+  it("edits existing slots and rates without fields but refuses adding a method", () => {
+    const { proj, session } = fixture(duplicateGroups.replace('"label": "gWild"', '"label": "gFirst"'));
+    setEncounterSlot(proj, session, args, species);
+    setEncounterRate(proj, session, { baseLabel: "gA", method: "land_mons", value: 45 });
+    expect(stagedEncounters(session)!.forMap("MAP_A", "gFirst")[0]!.methods.land_mons)
+      .toEqual({ encounterRate: 45, mons: [{ species: "SPECIES_Y", minLevel: 5, maxLevel: 5 }] });
+    refused("METHOD_NOT_ADDABLE", () => addEncounterMethod(proj, session, { ...addArgs, baseLabel: "gA" }, species), session);
+  });
+
+  it("checks reader visibility for inserted methods too", () => {
+    const { proj, session } = fixture(fixtureText.replace('"label": "Other"', '"label": "gWildMonHeaders"'));
+    refused("GENERATED_UNREADABLE", () => addEncounterMethod(proj, session, addArgs, species), session);
+    expect(session.encounterEdits).toBeUndefined();
+  });
+
+  it.each(["rate", "species", "min", "max", "count"])("rejects reader %s mismatches without losing prior staging", (field) => {
+    const { proj, session } = fixture();
+    setEncounterSlot(proj, session, slotArgs, species);
+    const reader = parseEncounters(output(session));
+    const table = reader.forMap("MAP_ROUTE101")[0]!.methods.land_mons!;
+    // Model the next intended edit before corrupting one independent reader field.
+    table.encounterRate = 35;
+    if (field === "rate") table.encounterRate = 36;
+    if (field === "species") table.mons[0]!.species = "SPECIES_X";
+    if (field === "min") table.mons[0]!.minLevel = 4;
+    if (field === "max") table.mons[0]!.maxLevel = 6;
+    if (field === "count") table.mons.pop();
+    vi.spyOn(encounterLoad, "parseEncounters").mockReturnValue(reader);
+    refused("GENERATED_UNREADABLE", () => setEncounterRate(proj, session, {
+      baseLabel: "gRoute101", method: "land_mons", value: 35,
+    }), session);
+  });
+});

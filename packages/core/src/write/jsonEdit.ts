@@ -262,7 +262,7 @@ export function insertObjectKey(src: string, path: JsonPath, key: string, value:
   const indent = /[ \t]*$/.exec(last.gap)![0];
   const lineStart = src.lastIndexOf("\n", object.start - 1) + 1;
   const parentIndent = /^[ \t]*/.exec(src.slice(lineStart, object.start))![0];
-  const unit = path.length === 0 ? "  " : indent.slice(parentIndent.length);
+  const unit = indent.slice(parentIndent.length) || "  ";
   const eol = last.gap.includes("\r\n") ? "\r\n" : "\n";
   const render = (input: unknown, at: string): string => {
     if (input !== null && typeof input === "object") {
