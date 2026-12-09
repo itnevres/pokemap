@@ -52,8 +52,8 @@ export function writeFilesAtomically(entries: AtomicEntry[], root: string, io: A
   const swapped: AtomicEntry[] = [];
   const created: string[] = [];
   let operation = "";
-  const mkdirSync = io.mkdirSync ?? defaultIo.mkdirSync;
-  const rmdirSync = io.rmdirSync ?? defaultIo.rmdirSync;
+  const makeDir = io.mkdirSync ?? mkdirSync;
+  const removeDir = io.rmdirSync ?? rmdirSync;
 
   try {
     // Create missing parent folders inside root, top-down (shallowest first), one level at a time.
@@ -73,7 +73,7 @@ export function writeFilesAtomically(entries: AtomicEntry[], root: string, io: A
     for (const path of [...wanted].sort((a, b) => depth(a) - depth(b))) {
       operation = `Failed to create folder ${path}`;
       try {
-        mkdirSync(path);
+        makeDir(path);
         created.push(path);
       } catch (error) {
         if (errorCode(error) === "EEXIST") continue; // belongs to someone else, not ours
@@ -142,7 +142,7 @@ export function writeFilesAtomically(entries: AtomicEntry[], root: string, io: A
     const depth = (path: string) => path.split(sep).length;
     for (const path of [...created].sort((a, b) => depth(b) - depth(a))) {
       try {
-        rmdirSync(path);
+        removeDir(path);
       } catch {
         messages.push(`folder not removed: ${path} (delete it)`);
       }

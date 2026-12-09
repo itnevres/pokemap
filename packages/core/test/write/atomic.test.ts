@@ -345,8 +345,8 @@ describe("writeFilesAtomically", () => {
       ];
       const error = message(() => writeFilesAtomically(files, dir, io));
       expect(error).toContain("injected rename failure");
-      expect(existsSync(files[0].path)).toBe(false);
-      expect(existsSync(files[1].path)).toBe(false);
+      expect(existsSync(files[0]!.path)).toBe(false);
+      expect(existsSync(files[1]!.path)).toBe(false);
       expect(existsSync(join(dir, "a"))).toBe(false);
       expect(tempsUnder(dir)).toEqual([]);
     });
@@ -386,7 +386,7 @@ describe("writeFilesAtomically", () => {
       expect(error).toContain(kept);
       expect(error).toContain(`folder not removed: ${kept}`);
       expect(readFileSync(foreign)).toEqual(Buffer.from("foreign"));
-      expect(existsSync(files[0].path)).toBe(false);
+      expect(existsSync(files[0]!.path)).toBe(false);
       expect(existsSync(join(dir, "c"))).toBe(false);
       expect(tempsUnder(dir)).toEqual([]);
     });
