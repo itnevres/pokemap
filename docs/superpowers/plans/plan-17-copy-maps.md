@@ -4,7 +4,7 @@ Copy a map from one loaded game to another of the same family (D15). Everything 
 
 ## Status
 
-Open. Not started; needs a spec first.
+Open. Spec written: [2026-12-09-pokemap-plan-17-copy-maps-design.md](../specs/2026-12-09-pokemap-plan-17-copy-maps-design.md) (measurements, rulings K1-K22, verification, ten questions with recommended defaults; Q2, Q4 and Q6 are high-impact and await the user). Not started.
 
 ## Depends on
 
@@ -33,26 +33,23 @@ Open. Not started; needs a spec first.
 
 **Rulings.** GBA tilesets are copied, with the two refusals above (D31). The build check (D29) is the acceptance test.
 
-**Open, for the spec interview:**
-
-1. Which side is open: copy into the open project from a second one picked in the dialog (recommended), or out of it.
-2. Missing symbols: flag only, or create flags and vars through Add Event's free-slot rules. Recommendation: flag only.
-3. Whether a copy between two different GBA engines is allowed. Recommendation: same engine profile only.
-4. Several maps at once (a dungeon). Recommendation: one map first; several as a later phase.
-5. Encounters whose species the destination lacks: dropped with a notice, or the copy refused.
+**Awaiting the user** (recommended defaults in the spec's "Open questions"; work proceeds on them): Q2 missing symbols (flag, list, require an acknowledgement), Q4 several maps (one map first, several as row 17-9), Q6 GBC tilesets with an animation (refused, as D31 does for GBA). Seven further questions are low-impact and proceed on their defaults.
 
 ## Subtasks
 
-Provisional phases:
+Tiers and files are in the spec's table. Handoff points after 17-3 and after 17-5b.
 
-- 17-1 second read-only project in the hub (High, hub I/O).
-- 17-2 what a map depends on, per family (High, parsing).
-- 17-3 the missing-and-colliding report against the destination (High, oracle).
-- 17-4 fill a Plan 14C created map with copied content, per family (High, subject writes).
-- 17-5 tileset copy per family, per the ruling (High).
+- 17-1 second read-only project in the hub, source routes (High, hub I/O).
+- 17-2 what a map depends on, per family: the bundle reader, rename, engine-profile compare (High, parsing).
+- 17-3 the missing-and-colliding report against the destination, warp resolution, metatile range check (High, oracle).
+- 17-4a GBA and 17-4b GBC: fill a Plan 14C created map with copied content (High, subject writes).
+- 17-4c GBA and 17-4d GBC: encounter inserters (High, subject writes).
+- 17-4e plan and commit routes with the acknowledgement gate and source digest (High, hub I/O).
+- 17-5a GBA and 17-5b GBC: tileset copy, per the ruling (High).
 - 17-6 the copy dialog, shared (Medium).
-- 17-7 live acceptance on two scratch corpora per family.
+- 17-7 build check and live acceptance on two scratch pairs per family.
 - 17-8 final review.
+- 17-9 several maps at once (High; starts only after Q4 is answered).
 
 ## Acceptance
 
