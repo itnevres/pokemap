@@ -179,6 +179,27 @@ describe("patchRoamMap", () => {
   it("returns the input itself for a no-op jump", () => {
     expect(patchRoamMap(roamText, "ROUTE_31", 2, "ROUTE_36")).toBe(roamText);
   });
+
+  it("refuses a blank argument anywhere in the file as WILD_UNSUPPORTED naming the table and line", () => {
+    const blank = roamText.replace("roam_map ROUTE_29, ROUTE_30, ROUTE_46", "roam_map ROUTE_29, , ROUTE_46");
+    refusal(() => patchRoamMap(blank, "ROUTE_31", 2, "ROUTE_37"), "WILD_UNSUPPORTED");
+    expect(() => patchRoamMap(blank, "ROUTE_31", 2, "ROUTE_37")).toThrow(/RoamMaps: line 18: /);
+  });
+
+  it("refuses a non-identifier row argument and a non-identifier replacement map", () => {
+    const expression = roamText.replace("roam_map ROUTE_29, ROUTE_30, ROUTE_46", "roam_map ROUTE_29, ROUTE_30 + 1, ROUTE_46");
+    refusal(() => patchRoamMap(expression, "ROUTE_29", 1, "ROUTE_37"), "WILD_UNSUPPORTED");
+    refusal(() => patchRoamMap(roamText, "ROUTE_31", 2, "9BAD"), "WILD_UNSUPPORTED");
+    refusal(() => patchRoamMap(roamText, "ROUTE_31", 2, "ROUTE 37"), "WILD_UNSUPPORTED");
+  });
+
+  it("preserves CRLF line endings", () => {
+    const crlf = roamText.replaceAll("\n", "\r\n");
+    const after = patchRoamMap(crlf, "ROUTE_31", 2, "ROUTE_37");
+    expect(after).toBe(roamAfter.replaceAll("\n", "\r\n"));
+    expect(after.replaceAll("\r\n", "")).not.toContain("\n");
+    expect(patchRoamMap(crlf, "ROUTE_31", 2, "ROUTE_36")).toBe(crlf);
+  });
 });
 
 describe("patchContestRow", () => {
@@ -198,6 +219,36 @@ describe("patchContestRow", () => {
     refusal(() => patchContestRow(contestText.replace("\tdb 20, WEEDLE,      7, 18", "\tdb 20, WEEDLE,      7"), 0, { percent: 21 }), "WILD_UNSUPPORTED");
     refusal(() => patchContestRow(contestText.replace("\tdb -1, VENOMOTH,   30, 40", "\tdb  5, VENOMOTH,   30, 40"), 0, { percent: 21 }), "WILD_UNSUPPORTED");
     refusal(() => patchContestRow("NotContestMons:\n\tdb 20, CATERPIE, 7, 18\n", 0, { percent: 21 }), "BLOCK_NOT_FOUND");
+  });
+
+  it("refuses a non-db code line inside the table, naming the table and absolute line", () => {
+    for (const extra of ["\tassert 1", "\tdw 0", "\tlist_start ContestMons", "\ttable_width 4"]) {
+      const text = contestText.replace("\tdb 20, CATERPIE,    7, 18\n", `\tdb 20, CATERPIE,    7, 18\n${extra}\n`);
+      refusal(() => patchContestRow(text, 0, { minLevel: 8 }), "WILD_UNSUPPORTED");
+      expect(() => patchContestRow(text, 0, { minLevel: 8 })).toThrow(/ContestMons: line 4: expected a "db" row/);
+    }
+    // Blank and comment-only lines between rows stay fine.
+    const fine = contestText.replace("\tdb 20, CATERPIE,    7, 18\n", "\tdb 20, CATERPIE,    7, 18\n\n\t; note\n");
+    expect(patchContestRow(fine, 0, { minLevel: 8 })).toBe(fine.replace("CATERPIE,    7,", "CATERPIE,    8,"));
+  });
+
+  it("refuses a blank db argument as WILD_UNSUPPORTED", () => {
+    const text = contestText.replace("\tdb 20, WEEDLE,      7, 18", "\tdb 20, , 7, 18");
+    refusal(() => patchContestRow(text, 0, { minLevel: 8 }), "WILD_UNSUPPORTED");
+    expect(() => patchContestRow(text, 0, { minLevel: 8 })).toThrow(/ContestMons: line 4: /);
+  });
+
+  it("bounds the section like the reader, so a stacked alias label still finds the rows", () => {
+    const stacked = "ContestMons:\nContestMonsAlias:\n\tdb 20, CATERPIE,    7, 18\n\tdb -1, WEEDLE,      7, 18\n";
+    expect(patchContestRow(stacked, 0, { minLevel: 8 })).toBe(stacked.replace("CATERPIE,    7,", "CATERPIE,    8,"));
+    expect(patchContestRow(stacked, 1, { maxLevel: 19 })).toBe(stacked.replace("WEEDLE,      7, 18", "WEEDLE,      7, 19"));
+    expect(parseContestMons(stacked, "contest.asm")).toHaveLength(2);
+  });
+
+  it("refuses a negative percent on a row that is not the last", () => {
+    const text = contestText.replace("\tdb 20, WEEDLE,      7, 18", "\tdb -1, WEEDLE,      7, 18");
+    refusal(() => patchContestRow(text, 0, { minLevel: 8 }), "WILD_UNSUPPORTED");
+    expect(() => patchContestRow(text, 0, { minLevel: 8 })).toThrow(/ContestMons: line 4: only the last row/);
   });
 
   it("preserves CRLF and the final-newline state", () => {
@@ -306,5 +357,8 @@ itWithGbcCorpus("every subject roam jump and contest field no-ops and restores b
     const otherLevel = row.minLevel === 100 ? 99 : row.minLevel + 1;
     const levelChanged = patchContestRow(contestTextReal, row.index, { minLevel: otherLevel });
     expect(patchContestRow(levelChanged, row.index, { minLevel: row.minLevel })).toBe(contestTextReal);
+    const otherMax = row.maxLevel === 100 ? 99 : row.maxLevel + 1;
+    const maxChanged = patchContestRow(contestTextReal, row.index, { maxLevel: otherMax });
+    expect(patchContestRow(maxChanged, row.index, { maxLevel: row.maxLevel })).toBe(contestTextReal);
   }
 });

@@ -8,7 +8,8 @@
  * request returns the input string itself, and every unsupported shape is
  * refused with `WildPatchError` naming the table and 1-based line.
  */
-import { labelTail, scanCalls, type AsmArg, type LabelTail } from "../load/asm.js";
+import { codeLines, scanCalls, stripComment, type AsmArg, type AsmCall } from "../load/asm.js";
+import { labelSections } from "../load/encounters.js";
 import { WildPatchError } from "./wildPatch.js";
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -21,6 +22,26 @@ interface Replacement {
 
 function unsupported(context: string, lineIndex: number, message: string): never {
   throw new WildPatchError("WILD_UNSUPPORTED", `${context}: line ${lineIndex + 1}: ${message}`);
+}
+
+/**
+ * `scanCalls`, but a line whose argument list cannot be split (a blank
+ * argument such as `roam_map A, , B`) is refused as `WILD_UNSUPPORTED` naming
+ * the table and line instead of escaping as a plain `Error`.
+ */
+function scanCallsSafe(text: string, macro: string, context: string): AsmCall[] {
+  try {
+    return scanCalls(text, macro);
+  } catch (error) {
+    for (const line of codeLines(text)) {
+      try {
+        scanCalls(line.text, macro);
+      } catch (lineError) {
+        unsupported(context, line.lineIndex, `invalid ${macro} argument list: ${lineError instanceof Error ? lineError.message : String(lineError)}`);
+      }
+    }
+    unsupported(context, 0, `invalid ${macro} argument list: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 /** Applies non-overlapping span replacements, rightmost first so earlier offsets stay valid; returns the same string when nothing changes. */
@@ -49,7 +70,7 @@ function setNumeric(replacements: Replacement[], arg: AsmArg, value: number): vo
  * target is `WILD_UNSUPPORTED`.
  */
 export function patchRoamMap(text: string, startMap: string, jumpIndex: number, mapId: string): string {
-  const matches = scanCalls(text, "roam_map").filter((call) => call.args[0]?.text === startMap);
+  const matches = scanCallsSafe(text, "roam_map", "RoamMaps").filter((call) => call.args[0]?.text === startMap);
   if (matches.length === 0) throw new WildPatchError("BLOCK_NOT_FOUND", `${startMap}: roam map row not found`);
   const call = matches[0]!;
   if (matches.length !== 1) unsupported(startMap, call.lineIndex, `duplicate roam_map rows for "${startMap}"`);
@@ -86,22 +107,31 @@ interface ContestRow {
  * replaced, so alignment padding and comment tails stay byte-identical.
  */
 export function patchContestRow(text: string, rowIndex: number, row: ContestRowPatch): string {
-  let tail: LabelTail;
-  try {
-    tail = labelTail(text, "ContestMons");
-  } catch {
-    throw new WildPatchError("BLOCK_NOT_FOUND", `ContestMons: label not found in contest table`);
-  }
+  const section = labelSections(text).get("ContestMons");
+  if (!section) throw new WildPatchError("BLOCK_NOT_FOUND", `ContestMons: label not found in contest table`);
 
-  const rows: ContestRow[] = scanCalls(tail.text, "db").map((call) => {
-    const lineIndex = tail.lineIndex + call.lineIndex;
-    const args = call.args.map((arg) => ({ start: tail.offset + arg.start, end: tail.offset + arg.end, text: arg.text }));
+  // Same bounding rule as the reader (`parseContestMons`): the section is the
+  // body of the label run, and every code line in it must be a `db` row.
+  const rows: ContestRow[] = [];
+  for (const line of codeLines(section.body)) {
+    const lineIndex = section.bodyLineIndex + line.lineIndex;
+    const stripped = stripComment(line.text).trim();
+    if (stripped === "") continue;
+    if (!/^db(?:\s|$)/.test(stripped)) unsupported("ContestMons", lineIndex, `expected a "db" row, found "${stripped}"`);
+    let call: AsmCall | undefined;
+    try {
+      call = scanCalls(line.text, "db")[0];
+    } catch (error) {
+      unsupported("ContestMons", lineIndex, `invalid db argument list: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const base = section.bodyOffset + line.start;
+    const args = (call?.args ?? []).map((arg) => ({ start: base + arg.start, end: base + arg.end, text: arg.text }));
     if (args.length !== 4) unsupported("ContestMons", lineIndex, `row has ${args.length} argument(s), expected 4 (percent, species, min, max)`);
     if (!/^-?\d+$/.test(args[0]!.text) || !IDENT.test(args[1]!.text) || !/^\d+$/.test(args[2]!.text) || !/^\d+$/.test(args[3]!.text)) {
       unsupported("ContestMons", lineIndex, `expected "db <int>, <SPECIES>, <min>, <max>"`);
     }
-    return { args, lineIndex, percent: Number(args[0]!.text) };
-  });
+    rows.push({ args, lineIndex, percent: Number(args[0]!.text) });
+  }
 
   for (let i = 0; i < rows.length; i++) {
     const isLast = i === rows.length - 1;
@@ -113,7 +143,7 @@ export function patchContestRow(text: string, rowIndex: number, row: ContestRowP
   }
 
   if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex >= rows.length) {
-    unsupported("ContestMons", tail.lineIndex, `row index ${rowIndex} is out of range 0..${rows.length - 1}`);
+    unsupported("ContestMons", section.lineIndex, `row index ${rowIndex} is out of range 0..${rows.length - 1}`);
   }
   const target = rows[rowIndex]!;
   const replacements: Replacement[] = [];

@@ -374,6 +374,14 @@ function cumulativeToPerSlot(tail: ProbTail, file: string, expectedCount: number
   return perSlot;
 }
 
+/** One label's bounded body: `bodyOffset` is the absolute offset of `body[0]`, `bodyLineIndex` its 0-based line, `lineIndex` the label's own line. */
+export interface LabelSection {
+  body: string;
+  lineIndex: number;
+  bodyLineIndex: number;
+  bodyOffset: number;
+}
+
 /**
  * Finds every `Label:` or `.Label:` line (optionally `::`, optional trailing
  * comment) and the body text between its own line and the next label line
@@ -389,7 +397,7 @@ function cumulativeToPerSlot(tail: ProbTail, file: string, expectedCount: number
  * for a stacked run these differ only for the earlier aliases, since the
  * body always starts right after the LAST label's own line.
  */
-function labelSections(text: string): Map<string, { body: string; lineIndex: number; bodyLineIndex: number }> {
+export function labelSections(text: string): Map<string, LabelSection> {
   const re = /^(\.?[A-Za-z_][A-Za-z0-9_]*)::?[ \t]*(?:;.*)?$/gm;
   const marks: { name: string; start: number; end: number; lineIndex: number }[] = [];
   let m: RegExpExecArray | null;
@@ -397,7 +405,7 @@ function labelSections(text: string): Map<string, { body: string; lineIndex: num
     const lineIndex = text.slice(0, m.index).split("\n").length - 1;
     marks.push({ name: m[1]!, start: m.index, end: m.index + m[0].length, lineIndex });
   }
-  const out = new Map<string, { body: string; lineIndex: number; bodyLineIndex: number }>();
+  const out = new Map<string, LabelSection>();
   let i = 0;
   while (i < marks.length) {
     let j = i;
@@ -407,7 +415,7 @@ function labelSections(text: string): Map<string, { body: string; lineIndex: num
     const bodyEnd = j + 1 < marks.length ? marks[j + 1]!.start : text.length;
     const body = text.slice(bodyStart, bodyEnd);
     const bodyLineIndex = marks[j]!.lineIndex + 1;
-    for (let k = i; k <= j; k++) out.set(marks[k]!.name, { body, lineIndex: marks[k]!.lineIndex, bodyLineIndex });
+    for (let k = i; k <= j; k++) out.set(marks[k]!.name, { body, lineIndex: marks[k]!.lineIndex, bodyLineIndex, bodyOffset: bodyStart });
     i = j + 1;
   }
   return out;
@@ -725,11 +733,22 @@ export function loadGbcWildData(root: string): GbcWildData {
   const { treemonMaps, rockMonMaps } = parseTreemonMaps(read(treemonMapsFile), treemonMapsFile);
 
   // Both are optional tables: a project without them loads with empty lists
-  // rather than failing the whole wild corpus.
-  const roamMapsFile = "data/wild/roammon_maps.asm";
-  const roamMaps: GbcRoamMapEntry[] = existsSync(`${r}/${roamMapsFile}`) ? parseRoamMaps(read(roamMapsFile), roamMapsFile) : [];
-  const contestFile = "data/wild/bug_contest_mons.asm";
-  const contestMons: GbcContestMon[] = existsSync(`${r}/${contestFile}`) ? parseContestMons(read(contestFile), contestFile) : [];
+  // rather than failing the whole wild corpus, and a file that exists but does
+  // not parse leaves only that list empty and is reported in `defects` -- the
+  // staging functions then refuse it as GENERATED_UNREADABLE.
+  const loadOptional = <T>(file: string, parse: (text: string, file: string) => T[]): { rows: T[]; defects: DataDefect[] } => {
+    if (!existsSync(`${r}/${file}`)) return { rows: [], defects: [] };
+    try {
+      return { rows: parse(read(file), file), defects: [] };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { rows: [], defects: [{ file, message: `${file} could not be read, so its table is unavailable: ${message}`, kind: "build", fix: `Repair ${file} so every row has the shape the project reader expects.` }] };
+    }
+  };
+  const roam = loadOptional("data/wild/roammon_maps.asm", parseRoamMaps);
+  const contest = loadOptional("data/wild/bug_contest_mons.asm", parseContestMons);
+  const roamMaps: GbcRoamMapEntry[] = roam.rows;
+  const contestMons: GbcContestMon[] = contest.rows;
 
   const mapConstNames = new Set(parseMapConstants(read("constants/map_constants.asm")).map((c) => c.constName));
   const treemonSetConstNames = new Set(treemonSetNames);
@@ -763,7 +782,7 @@ export function loadGbcWildData(root: string): GbcWildData {
     rockMonMaps,
     roamMaps,
     contestMons,
-    defects: [...johtoGrass.defects, ...kantoGrass.defects, ...swarmGrass.defects, ...johtoWater.defects, ...kantoWater.defects, ...swarmWater.defects],
+    defects: [...johtoGrass.defects, ...kantoGrass.defects, ...swarmGrass.defects, ...johtoWater.defects, ...kantoWater.defects, ...swarmWater.defects, ...roam.defects, ...contest.defects],
   };
 }
 

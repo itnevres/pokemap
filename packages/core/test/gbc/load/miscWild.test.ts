@@ -183,3 +183,52 @@ it("loadGbcWildData returns empty roam/contest lists when those files are absent
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+const ROAM = "data/wild/roammon_maps.asm";
+const CONTEST = "data/wild/bug_contest_mons.asm";
+
+function withFiles(files: Record<string, string>, run: (dir: string) => void): void {
+  const dir = makeRoot();
+  try {
+    for (const [rel, content] of Object.entries(files)) writeFileSync(join(dir, rel), content);
+    run(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+it("loadGbcWildData reads both roam and contest tables when both files are present", () => {
+  withFiles({ [ROAM]: roamText, [CONTEST]: contestText }, (dir) => {
+    const data = loadGbcWildData(dir);
+    expect(data.roamMaps).toEqual(parseRoamMaps(roamText));
+    expect(data.contestMons).toEqual(parseContestMons(contestText));
+    expect(data.roamMaps).toHaveLength(5);
+    expect(data.contestMons).toHaveLength(11);
+    expect(data.defects).toEqual([]);
+  });
+});
+
+it("a contest file that does not parse leaves only the contest list empty and records a defect", () => {
+  withFiles({ [ROAM]: roamText, [CONTEST]: contestText + "\tassert 1\n" }, (dir) => {
+    const data = loadGbcWildData(dir);
+    expect(data.contestMons).toEqual([]);
+    expect(data.roamMaps).toEqual(parseRoamMaps(roamText));
+    expect(data.treemonSets.length).toBeGreaterThan(0);
+    expect(data.fishGroups.length).toBeGreaterThan(0);
+    expect(data.defects).toHaveLength(1);
+    expect(data.defects[0]!.file).toBe(CONTEST);
+    expect(data.defects[0]!.message).toMatch(/expected a "db" line/);
+  });
+});
+
+it("a roam file that does not parse leaves only the roam list empty and records a defect", () => {
+  withFiles({ [ROAM]: roamText + "\troam_map ROUTE_50\n", [CONTEST]: contestText }, (dir) => {
+    const data = loadGbcWildData(dir);
+    expect(data.roamMaps).toEqual([]);
+    expect(data.contestMons).toEqual(parseContestMons(contestText));
+    expect(data.treemonSets.length).toBeGreaterThan(0);
+    expect(data.defects).toHaveLength(1);
+    expect(data.defects[0]!.file).toBe(ROAM);
+    expect(data.defects[0]!.message).toMatch(/at least 2/);
+  });
+});

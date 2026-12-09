@@ -38,11 +38,11 @@ function heldText(root: string, session: Session, file: string): { current: stri
   return { current, before };
 }
 
-/** Stores the file's one whole-file replacement, or drops it when the new text equals the original. */
-function commit(session: Session, file: string, before: string, after: string): void {
+/** Stores the file's one whole-file replacement, or drops it when the new text equals the original or (`reverted`) parses back to exactly the original table. */
+function commit(session: Session, file: string, before: string, after: string, reverted: boolean): void {
   const edits = session.constEdits ?? [];
   const index = edits.findIndex((entry) => entry.path === file);
-  if (after === before) {
+  if (after === before || reverted) {
     if (index !== -1) session.constEdits = edits.filter((_, entryIndex) => entryIndex !== index);
     return;
   }
@@ -98,6 +98,7 @@ export function stageRoamMap(
     throw error;
   }
 
+  let reverted: boolean;
   try {
     const expected = parseRoamRows(current);
     const actual = parseRoamRows(after);
@@ -106,12 +107,13 @@ export function stageRoamMap(
     if (!row || !actualRow) generated(ROAM_FILE, "requested roam row is absent from the parsed table");
     row.jumps[ref.jumpIndex] = mapId;
     if (!isDeepStrictEqual(actual, expected)) generated(ROAM_FILE, "patched parse differs from the requested change");
+    reverted = isDeepStrictEqual(actual, parseRoamRows(before));
   } catch (error) {
     if (error instanceof WildEditError) throw error;
     generated(ROAM_FILE, error instanceof Error ? error.message : String(error));
   }
 
-  commit(session, ROAM_FILE, before, after);
+  commit(session, ROAM_FILE, before, after, reverted);
 }
 
 /**
@@ -145,10 +147,14 @@ export function stageContest(
     if (sum !== 100) throw new WildEditError("BAD_RATE", `Contest percents must sum to 100, got ${sum}`);
   }
 
+  // Per-index merged view: each edit is validated against the row as earlier
+  // edits to the same index leave it, not against the on-disk row.
+  const merged = new Map<number, { species: string; minLevel: number; maxLevel: number }>();
   for (const rowEdit of edit.rows ?? []) {
-    const currentRow = rows[rowEdit.index];
+    const diskRow = rows[rowEdit.index];
     // An out-of-range index is the patcher's refusal (WILD_UNSUPPORTED).
-    if (!currentRow) continue;
+    if (!diskRow) continue;
+    const currentRow = merged.get(rowEdit.index) ?? { species: diskRow.species, minLevel: diskRow.minLevel, maxLevel: diskRow.maxLevel };
     if (rowEdit.species !== undefined && rowEdit.species !== currentRow.species && !ctx.speciesList.includes(rowEdit.species)) {
       throw new WildEditError("UNKNOWN_SPECIES", `Unknown species: ${rowEdit.species}`, closestMatches(rowEdit.species, ctx.speciesList, 5));
     }
@@ -162,6 +168,7 @@ export function stageContest(
     if (minLevel > maxLevel) {
       throw new WildEditError("BAD_LEVEL_RANGE", `Minimum level ${minLevel} must not exceed maximum level ${maxLevel}`);
     }
+    merged.set(rowEdit.index, { species: rowEdit.species ?? currentRow.species, minLevel, maxLevel });
   }
 
   let after = current;
@@ -177,6 +184,7 @@ export function stageContest(
     throw error;
   }
 
+  let reverted: boolean;
   try {
     const expected = parseContestRows(current);
     const actual = parseContestRows(after);
@@ -195,10 +203,11 @@ export function stageContest(
       if (rowEdit.maxLevel !== undefined) row.maxLevel = rowEdit.maxLevel;
     }
     if (!isDeepStrictEqual(actual, expected)) generated(CONTEST_FILE, "patched parse differs from the requested change");
+    reverted = isDeepStrictEqual(actual, parseContestRows(before));
   } catch (error) {
     if (error instanceof WildEditError) throw error;
     generated(CONTEST_FILE, error instanceof Error ? error.message : String(error));
   }
 
-  commit(session, CONTEST_FILE, before, after);
+  commit(session, CONTEST_FILE, before, after, reverted);
 }
