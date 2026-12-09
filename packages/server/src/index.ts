@@ -1,5 +1,8 @@
 import { decodeSegment, isCrossOriginRequest, refuseNonJsonBody, refuseOversize, sendJson } from "./http.js";
 import { createGbaBlockEditRoutes } from "./blockEditRoutes.js";
+import { createEncounterRoutes } from "./encounterRoutes.js";
+import { createGbaEncounterOps } from "./gbaEncounterOps.js";
+import { createInvalidatorList } from "./commitInvalidators.js";
 import { syncTilesetOverlay, type OverlayState } from "./tilesetOverlay.js";
 import { createGbaAddEventRoutes, type AddEventHooks } from "./addEventRoutes.js";
 import { createSymbolIndexCache } from "./projectSymbols.js";
@@ -67,6 +70,8 @@ export type ProjectHandler =
       family: "gba"; project: Project; info: ProjectInfo;
       handle(req: IncomingMessage, res: ServerResponse): void;
       dirtyMaps(): string[]; dispose(): void;
+      /** The names of the cache hooks a commit runs (Plan 3 E10); tests assert each cache is registered. */
+      commitHookNames?(): string[];
       warmUp(names?: string[]): Promise<WarmResult>;
     }
   | {
@@ -166,6 +171,14 @@ export function createProjectHandler(root: string, hooks: AddEventHooks = {}): P
   // cache in this file. Computed on the first request that needs it.
   let speciesCache: string[] | undefined;
   const getSpecies = () => (speciesCache ??= allSpecies(project));
+
+  // Plan 3 E10: a commit can write wild_encounters.json, so every cache derived from it (and the species list
+  // the encounter editor validates against) is forgotten through ONE named list the commit route runs.
+  const invalidators = createInvalidatorList();
+  invalidators.add("encountersCache", () => { encountersCache = undefined; });
+  invalidators.add("coverageCache", () => { coverageCache = undefined; });
+  invalidators.add("speciesCache", () => { speciesCache = undefined; });
+  invalidators.add("project.forgetEncounters", () => project.forgetEncounters());
 
   // Cached for the SAME "read-only project, compute once" reason as
   // worldCache/coverageCache -- findWarpsTargetingByIndex's own corpus scan
@@ -283,6 +296,17 @@ export function createProjectHandler(root: string, hooks: AddEventHooks = {}): P
     },
   });
 
+  // Plan 3 row 3c: GET|POST /api/edit/<name>/encounters (the shared module; GBA ops behind it).
+  const encounterEdits = createEncounterRoutes({
+    store: editSessions, mapExists: name => project.mapNames().includes(name),
+    ops: createGbaEncounterOps(project, getSpecies), syncOverlay,
+    sessionBody: (_name, entry) => {
+      let body: unknown;
+      sendSession((_code, payload) => { body = payload; }, 200, entry);
+      return body;
+    },
+  });
+
   // Plan H I1: the read-only GBA routes. Built here, after every value they read
   // is initialised (the sidecar mount above sits earlier, before `syncOverlay` etc. exist).
   const gbaReadRoute = gbaReadRoutes({
@@ -321,7 +345,7 @@ export function createProjectHandler(root: string, hooks: AddEventHooks = {}): P
   const gbaEditRoute = gbaEditRoutes({
     project, symbols, addEvents, editSessions, syncOverlay, overlayStamp, editEntryFor, pngCache,
     signFailure, indicatorFailure, indicatorParagraphs, signPlan, sendSession, handleEventOp,
-    getAllMapsForWarpScan, EVENT_KINDS, get disposed() { return disposed; },
+    getAllMapsForWarpScan, EVENT_KINDS, invalidators, get disposed() { return disposed; },
     get allMapsCache() { return allMapsCache; }, set allMapsCache(value) { allMapsCache = value; },
   });
 
@@ -358,7 +382,7 @@ export function createProjectHandler(root: string, hooks: AddEventHooks = {}): P
       // D25: every edit route (except the no-op session/undo/redo/discard, which have no session to act on) refuses a map whose
       // layout or tileset path leaves the project, before any route reads or opens anything. editSessions.open() refuses too.
       const editGate = /^\/api\/edit\/([^/]+)\/(.+)$/.exec(url.pathname);
-      if (editGate && !/^(session|undo|redo|discard)$/.test(editGate[2]!)) {
+      if (editGate && !/^(session|undo|redo|discard)$/.test(editGate[2]!) && !(req.method === "GET" && editGate[2] === "encounters")) {
         const gateName = decodeSegment(editGate[1]!);
         if (gateName !== undefined && project.mapNames().includes(gateName)) {
           let gateBroken: ReturnType<typeof brokenPathOfLayout>;
@@ -375,6 +399,7 @@ export function createProjectHandler(root: string, hooks: AddEventHooks = {}): P
           res.end(body);
         } else send(code, body);
       })) return;
+      if (encounterEdits.handle(req, url, send)) return;
       // Plan H I1: the read-only GBA routes (event/indicator option lookups, project, groups, defects, map,
       // render, metatile, species icon, encounters, warps, coverage, species, where, world) live in gbaReadRoutes.ts.
       // The option-lookup block used to run after `createEventMatch` (now in gbaEditRoutes.ts): they are disjoint
@@ -451,6 +476,7 @@ export function createProjectHandler(root: string, hooks: AddEventHooks = {}): P
     info: { family: "gba", root: project.paths.root },
     handle,
     dirtyMaps: () => editSessions.dirty(),
+    commitHookNames: () => invalidators.names(),
     dispose: () => {
       symbols.invalidate(); addEvents.invalidate();
       editSessions.closeAll();
