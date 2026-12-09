@@ -134,7 +134,8 @@ function locateSet(text: string, setIndex: number): SetSection {
   const lines = codeLines(text);
   const marks = marksOf(lines);
   const found = marks.filter((mark) => mark.name === label);
-  if (found.length !== 1) notFound(label, "set label not found");
+  if (found.length === 0) notFound(label, "set label not found");
+  if (found.length > 1) unsupported(label, found[1]!.lineIndex, "set label defined more than once");
   const group = groupsOf(text, marks).find((candidate) => candidate.marks.includes(found[0]!))!;
   const body = lines.filter((line) => line.lineIndex >= group.bodyStartLine && line.lineIndex < group.bodyEndLine);
   return { label, mark: found[0]!, body };

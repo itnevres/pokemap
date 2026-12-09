@@ -137,7 +137,8 @@ export function stageTreemonList(
     }
     patches.push({ index: row.index, species: row.species, level: row.level });
   }
-  for (const [index, percent] of (edit.percents ?? []).entries()) patches.push({ index, percent });
+  // `-0` passes `Number.isInteger` but is not deep-equal to the parsed `0`.
+  for (const [index, percent] of (edit.percents ?? []).entries()) patches.push({ index, percent: percent === 0 ? 0 : percent });
 
   const after = patchOrThrow(() => patchTreemonList(current, ref.setIndex, ref.list, patches));
   const actual = parseSets(after, ctx);

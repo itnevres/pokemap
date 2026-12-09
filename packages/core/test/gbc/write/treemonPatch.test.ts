@@ -217,6 +217,49 @@ describe("lossless treemon list patches", () => {
   });
 });
 
+describe("treemon set label resolution", () => {
+  function refusalOf(run: () => unknown): WildPatchError {
+    try {
+      run();
+    } catch (error) {
+      expect(error).toBeInstanceOf(WildPatchError);
+      return error as WildPatchError;
+    }
+    return expect.fail("Expected a refusal");
+  }
+
+  it("reports a label with no definition as BLOCK_NOT_FOUND", () => {
+    const missing = treemons.replace("TreeMonSet_Town:", "TreeMonSet_Town_Renamed:");
+    const error = refusalOf(() => patchTreemonList(missing, 2, "common", []));
+    expect(error.code).toBe("BLOCK_NOT_FOUND");
+    expect(error.message).toContain("set label not found");
+  });
+
+  it("refuses a label defined more than once as WILD_UNSUPPORTED naming the second definition", () => {
+    // `treemons` has 49 lines, so the appended second definition is on line 50.
+    const duplicate = treemons + "TreeMonSet_Town:\n\tdb 100, SPEAROW,    10\n\tdb -1\n";
+    const error = refusalOf(() => patchTreemonList(duplicate, 2, "common", [{ index: 0, level: 11 }]));
+    expect(error.code).toBe("WILD_UNSUPPORTED");
+    expect(error.message).toContain("set label defined more than once");
+    expect(error.message).toContain("TreeMonSet_Town");
+    expect(error.message).toContain("line 50");
+  });
+});
+
+describe("leading-zero spelling", () => {
+  // Town common row 4 spelled with a leading zero instead of padding.
+  const leadingZero = replaceLine(treemons, TOWN_COMMON + 4, "\tdb 05, AIPOM,      10");
+
+  it("keeps the original spelling when the value is unchanged", () => {
+    expect(patchTreemonList(leadingZero, 2, "common", [{ index: 4, percent: 5 }])).toBe(leadingZero);
+  });
+
+  it("writes the plain rendering when the value differs", () => {
+    expect(patchTreemonList(leadingZero, 2, "common", [{ index: 4, percent: 6 }]))
+      .toBe(replaceLine(leadingZero, TOWN_COMMON + 4, "\tdb 6, AIPOM,      10"));
+  });
+});
+
 describe("lossless treemon_map patches", () => {
   it("replaces only the second argument of the selected row", () => {
     const tree = patchTreemonMap(maps, "tree", "ROUTE_28", "TREEMON_SET_TOWN");
@@ -387,6 +430,7 @@ itWithGbcCorpus("real subject: every set/list/row and map row patches losslessly
         // Restoring the old value parses back to the original data, whatever its spelling.
         const percentRestored = patchTreemonList(percentChanged, set.index, list, [{ index, percent: record.percent }]);
         expect(parseTreemonSets(percentRestored, setNames)).toEqual(sets);
+        expect(percentRestored).toBe(text);
 
         const level = record.level === 1 ? 2 : record.level - 1;
         const levelChanged = patchTreemonList(text, set.index, list, [{ index, level }]);
@@ -396,6 +440,7 @@ itWithGbcCorpus("real subject: every set/list/row and map row patches losslessly
         expect(parseTreemonSets(levelChanged, setNames)).toEqual(expectedLevel);
         const levelRestored = patchTreemonList(levelChanged, set.index, list, [{ index, level: record.level }]);
         expect(parseTreemonSets(levelRestored, setNames)).toEqual(sets);
+        expect(levelRestored).toBe(text);
       }
     }
   }
