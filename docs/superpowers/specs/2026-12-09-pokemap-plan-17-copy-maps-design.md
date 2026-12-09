@@ -142,7 +142,7 @@ Settled by the plan and the decisions: D15 everything travels, same family only;
 | 17-6 | Medium | the dialog (K19, K20) | `ui/src/shared/CopyMapDialog.tsx`, field specs, adapter | `npx vitest run --no-file-parallelism packages/ui/test` |
 | 17-7 | evidence | build check and live acceptance, two scratch pairs per family | ledger | report |
 | 17-8 | - | final review | - | reviewer per `delegate` (the user chooses) |
-| 17-9 | High | phase two, several maps (K22) | planner, route, dialog | after Q4 |
+| 17-9 | High | phase two, several maps (K22) | planner, route, dialog | after phase one |
 
 Order: 17-1 to 17-3 start once Plan 16 has merged and Plan 14C's rows 14C-1, 14C-2 and 14C-5 to 14C-7 are in (17-2 and 17-3 touch only new files and may start earlier). 17-4a to 17-4d after 17-3, beside each other (different files, except that 17-4a and 17-4b each need their 14C planner file free). 17-4e after 17-4a and 17-4b. 17-5a and 17-5b after 17-3, beside 17-4. 17-6 after 17-4e. 17-7 after 17-5 and 17-6. **Handoff points after 17-3 and after 17-5b** (more than eight rows). Each of 17-4 and 17-5 starts with the measurements named under "Gaps".
 
