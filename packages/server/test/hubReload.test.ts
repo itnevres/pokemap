@@ -125,12 +125,12 @@ for (const c of CASES) {
           const text = readFileSync(asmPath, "utf8");
           const line = /^\tobject_event[^\n]*\n/m.exec(text);
           if (!line) throw new Error("maps/NewBarkTown.asm has no object_event line to duplicate");
-          writeFileSync(asmPath, text.replace(line[0], line[0] + line[0]));
           const objectCount = async () => {
             const m = await getJson(port, "/api/map/NewBarkTown") as { events: { objects: unknown[] } };
             return m.events.objects.length;
           };
-          const before = await objectCount();
+          const before = await objectCount(); // measured before the disk edit
+          writeFileSync(asmPath, text.replace(line[0], line[0] + line[0]));
           hub.reloadCurrent();
           expect(await objectCount()).toBe(before + 1);
         }
