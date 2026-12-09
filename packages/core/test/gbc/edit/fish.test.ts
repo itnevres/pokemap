@@ -189,9 +189,7 @@ describe("stageFishRod edge cases", () => {
   });
 
   it("keeps CRLF line endings", () => {
-    const crlf = fish.replaceAll("
-", "
-");
+    const crlf = fish.replaceAll("\n", "\r\n");
     writeFileSync(join(root, FISH_FILE), crlf);
     stageFishRod(root, session, oldShore, { probabilities: [60, 25, 15] }, ctx);
     stageFishGroupChance(root, session, 1, 60, ctx);
@@ -199,8 +197,7 @@ describe("stageFishRod edge cases", () => {
       .replace("db  70 percent + 1, MAGIKARP,   10", "db  60 percent + 1, MAGIKARP,   10")
       .replace("fishgroup 50 percent + 1, .Ocean_Old", "fishgroup 60 percent + 1, .Ocean_Old");
     expect(session.constEdits).toEqual([{ path: FISH_FILE, before: crlf, after }]);
-    expect(/[^]
-/.test(after)).toBe(false);
+    expect(/[^\r]\n/.test(after)).toBe(false);
   });
 
   it("refuses probabilities when the last row is not exactly `100 percent`", () => {
