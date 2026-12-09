@@ -6,17 +6,19 @@
  * findings §Extra, "Wild data" / "Fishing" / "Headbutt and Rock Smash",
  * Decision 5's grown Task 8 scope.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { codeLines, stripComment, matchCall, splitArgs, parseNum, parseConstDefs, labelTail, escapeRegExp, type LabelTail } from "./asm.js";
 import { parseMapConstants } from "./map.js";
 import { norm } from "../../config/paths.js";
 import type {
   DataDefect,
+  GbcContestMon,
   GbcFishGroup,
   GbcFishRodRecord,
   GbcGrassEntry,
   GbcMap,
   GbcPercentValue,
+  GbcRoamMapEntry,
   GbcTimeFishEntry,
   GbcTreemonMapEntry,
   GbcTreemonRecord,
@@ -627,6 +629,54 @@ export function parseTreemonMaps(
   return { treemonMaps, rockMonMaps };
 }
 
+/**
+ * `data/wild/roammon_maps.asm`: the roaming-monster map graph, one `roam_map
+ * START, JUMP...` row per start map. `scanCallLines` skips the file's own
+ * `MACRO roam_map ... ENDM` definition (the same shared `codeLines` skipper
+ * every reader uses), so only real invocation rows are read. A row needs at
+ * least a start map and one jump -- a 1-arg row is malformed source, refused
+ * naming its line. `roam_map`'s call shape never changes in this corpus; the
+ * jump count is read back, never assumed. `file` defaults to the real
+ * repo-relative path; unit tests may pass a fixture name instead.
+ */
+export function parseRoamMaps(text: string, file = "data/wild/roammon_maps.asm"): GbcRoamMapEntry[] {
+  return scanCallLines(text, "roam_map", file, 0).map((c) => {
+    if (c.args.length < 2) {
+      fail(file, c.lineIndex, `"roam_map" has ${c.args.length} argument(s), expected at least 2 (a start map plus one jump)`);
+    }
+    return { startMap: c.args[0]!, jumps: c.args.slice(1), lineIndex: c.lineIndex };
+  });
+}
+
+/**
+ * `data/wild/bug_contest_mons.asm`: the National Park bug-contest table, one
+ * `db percent, SPECIES, min, max` row after the `ContestMons:` label, the last
+ * row's `percent` being the `-1` catch-all marker. Rows are addressed by
+ * position (`index`), since the table has no per-row label. `labelSections`
+ * bounds the body at the next label/EOF and `dbLinesIn` already skips blank
+ * and comment-only lines; every remaining line must be an exact 4-arg row.
+ * `file` defaults to the real repo-relative path; unit tests may pass a
+ * fixture name instead.
+ */
+export function parseContestMons(text: string, file = "data/wild/bug_contest_mons.asm"): GbcContestMon[] {
+  const section = labelSections(text).get("ContestMons");
+  if (!section) fail(file, null, `no "ContestMons:" label found`);
+  return dbLinesIn(section.body, section.bodyLineIndex, file).map(({ args, lineIndex }, index) => {
+    if (args.length !== 4) {
+      fail(file, lineIndex, `ContestMons row ${index}: ${args.length} argument(s), expected 4 (percent, species, min, max)`);
+    }
+    const [percent, species, minLevel, maxLevel] = args;
+    return {
+      index,
+      percent: at(file, lineIndex, () => parseNum(percent!)),
+      species: species!,
+      minLevel: at(file, lineIndex, () => parseNum(minLevel!)),
+      maxLevel: at(file, lineIndex, () => parseNum(maxLevel!)),
+      lineIndex,
+    };
+  });
+}
+
 /** `Map<name, value>` filtered to keys starting with `prefix`, sorted by value ascending, names only -- turns a raw `parseConstDefs` map into the ordered array `parseFishGroups`/`parseTreemonSets` need. */
 function orderedNames(consts: Map<string, number>, prefix: string, options: { excludeZero?: boolean } = {}): string[] {
   const { excludeZero = false } = options;
@@ -674,6 +724,13 @@ export function loadGbcWildData(root: string): GbcWildData {
   const treemonMapsFile = "data/wild/treemon_maps.asm";
   const { treemonMaps, rockMonMaps } = parseTreemonMaps(read(treemonMapsFile), treemonMapsFile);
 
+  // Both are optional tables: a project without them loads with empty lists
+  // rather than failing the whole wild corpus.
+  const roamMapsFile = "data/wild/roammon_maps.asm";
+  const roamMaps: GbcRoamMapEntry[] = existsSync(`${r}/${roamMapsFile}`) ? parseRoamMaps(read(roamMapsFile), roamMapsFile) : [];
+  const contestFile = "data/wild/bug_contest_mons.asm";
+  const contestMons: GbcContestMon[] = existsSync(`${r}/${contestFile}`) ? parseContestMons(read(contestFile), contestFile) : [];
+
   const mapConstNames = new Set(parseMapConstants(read("constants/map_constants.asm")).map((c) => c.constName));
   const treemonSetConstNames = new Set(treemonSetNames);
 
@@ -704,6 +761,8 @@ export function loadGbcWildData(root: string): GbcWildData {
     treemonSets,
     treemonMaps,
     rockMonMaps,
+    roamMaps,
+    contestMons,
     defects: [...johtoGrass.defects, ...kantoGrass.defects, ...swarmGrass.defects, ...johtoWater.defects, ...kantoWater.defects, ...swarmWater.defects],
   };
 }
