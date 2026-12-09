@@ -277,7 +277,7 @@ export function buildGbcWarpsPayload(proj: GbcProject, name: string) {
   return { family: "gbc" as const, mapName: name, warps };
 }
 
-export function createGbcProjectHandler(root: string, hooks: AddEventHooks = {}): ProjectHandler {
+export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { dirtyMaps?(): string[]; reload?(): void } = {}): ProjectHandler {
   const symbols = createSymbolIndexCache(root, "gbc");
   const proj = openGbcProject(root);
 
