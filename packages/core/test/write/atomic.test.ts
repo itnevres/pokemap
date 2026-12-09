@@ -464,5 +464,31 @@ describe("writeFilesAtomically", () => {
       expect(readFileSync(join(dir, "a"))).toEqual(Buffer.from("original-a"));
       expect(tempsUnder(dir)).toEqual([]);
     });
+    it("tolerates a folder another process created first and never removes it on rollback", () => {
+      const raced = join(dir, "a");
+      const racing = withFolders({
+        mkdirSync(path) {
+          if (path === raced) {
+            mkdirSync(path);
+            throw Object.assign(new Error("exists"), { code: "EEXIST" });
+          }
+          mkdirSync(path);
+        },
+      });
+      const ok: AtomicEntry = { path: join(dir, "a", "b", "ok.txt"), before: null, after: Buffer.from("ok") };
+      writeFilesAtomically([ok], dir, racing);
+      expect(readFileSync(ok.path)).toEqual(ok.after);
+
+      rmSync(raced, { recursive: true });
+      const failing = withFolders({
+        mkdirSync: racing.mkdirSync,
+        renameSync() { throw new Error("injected rename failure"); },
+      });
+      const next: AtomicEntry = { path: join(dir, "a", "b", "next.txt"), before: null, after: Buffer.from("n") };
+      expect(message(() => writeFilesAtomically([next], dir, failing))).toContain("injected rename failure");
+      expect(existsSync(raced)).toBe(true);
+      expect(existsSync(join(dir, "a", "b"))).toBe(false);
+      expect(tempsUnder(dir)).toEqual([]);
+    });
   });
 });
