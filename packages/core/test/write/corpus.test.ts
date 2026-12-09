@@ -474,3 +474,114 @@ describe("identity corpus (invariant I5)", () => {
     }
   }, 900_000);
 });
+
+import { insertObjectKey, locate, type JsonPath } from "../../src/write/jsonEdit.js";
+
+describe("wild encounter splice corpus", () => {
+  const encounterRoots = roots.filter((root) => existsSync(projectPaths(root).wildEncountersJson));
+
+  it("includes reference engines with encounter JSON", () => {
+    expect(encounterRoots.length).toBeGreaterThan(0);
+  });
+
+  it.each(encounterRoots)("round-trips first-slot species and appends a member in memory for %s", (root) => {
+    const src = readFileSync(projectPaths(root).wildEncountersJson, "utf8");
+    type Table = { mons: { species: string }[] };
+    type Entry = { base_label: string } & Partial<Record<"land_mons" | "water_mons" | "rock_smash_mons" | "fishing_mons", Table>>;
+    const raw = JSON.parse(src) as { wild_encounter_groups: { encounters?: Entry[] }[] };
+    const groupIndex = raw.wild_encounter_groups.findIndex((group) => (group.encounters?.length ?? 0) > 0);
+    expect(groupIndex).toBeGreaterThanOrEqual(0);
+    const entry = raw.wild_encounter_groups[groupIndex]!.encounters![0]!;
+    const method = (["land_mons", "water_mons", "rock_smash_mons", "fishing_mons"] as const)
+      .find((method) => (entry[method]?.mons.length ?? 0) > 0);
+    expect(method).toBeDefined();
+    const original = entry[method!]!.mons[0]!.species;
+    const replacement = original === "SPECIES_NONE" ? "SPECIES_BULBASAUR" : "SPECIES_NONE";
+    const entryPath: JsonPath = ["wild_encounter_groups", groupIndex, "encounters", 0];
+    const path = [...entryPath, method!, "mons", 0, "species"];
+    expect(editJson(src, [])).toBe(src);
+    const changed = editJson(src, [{ path, value: replacement }]);
+    expect(changed).not.toBe(src);
+    expect(editJson(changed, [{ path, value: original }])).toBe(src);
+
+    // All edits below remain in memory; the real game file is read only.
+    const key = "_pokemap_corpus_probe";
+    const inserted = insertObjectKey(src, entryPath, key, { mons: [], rate: 0 });
+    const parsed = JSON.parse(inserted);
+    expect(parsed.wild_encounter_groups[groupIndex].encounters[0][key]).toEqual({ mons: [], rate: 0 });
+    const insertedChange = editJson(inserted, [{ path, value: replacement }]);
+    expect(insertedChange).not.toBe(inserted);
+    expect(editJson(insertedChange, [{ path, value: original }])).toBe(inserted);
+    // Appending changes only bytes immediately preceding the entry's trailing gap.
+    const point = locate(src, entryPath).end;
+    const insertedPoint = locate(inserted, entryPath).end;
+    expect(inserted.slice(insertedPoint)).toBe(src.slice(point));
+    expect(readFileSync(projectPaths(root).wildEncountersJson, "utf8")).toBe(src);
+  });
+});
+
+import { applyEncounterEdits, setEncounterSlot } from "../../src/edit/encounters.js";
+import type { Method } from "../../src/load/encounters.js";
+
+describe("subject encounter surplus tables", () => {
+  const subjectPath = projectPaths(cfg.projectPath).wildEncountersJson;
+
+  it.skipIf(!existsSync(subjectPath))("edits all 26 surplus tables across 14 maps without changing the others", () => {
+    const source = readFileSync(subjectPath, "utf8");
+    type Table = { mons: { species: string }[] };
+    type Entry = { map: string; base_label: string } & Partial<Record<Method, Table>>;
+    const raw = JSON.parse(source) as { wild_encounter_groups: {
+      fields?: { type: Method; encounter_rates: number[] }[];
+      encounters?: Entry[];
+    }[] };
+    const surplus: { path: JsonPath; map: string; baseLabel: string; method: Method; slot: number; species: string; text: string }[] = [];
+    raw.wild_encounter_groups.forEach((group, g) => {
+      (group.encounters ?? []).forEach((entry, i) => {
+        for (const field of group.fields ?? []) {
+          const table = entry[field.type];
+          if (!table || table.mons.length <= field.encounter_rates.length) continue;
+          const path: JsonPath = ["wild_encounter_groups", g, "encounters", i, field.type];
+          const span = locate(source, path);
+          surplus.push({
+            path, map: entry.map, baseLabel: entry.base_label, method: field.type,
+            slot: field.encounter_rates.length, species: table.mons[field.encounter_rates.length]!.species,
+            text: source.slice(span.start, span.end),
+          });
+          expect(table.mons).toHaveLength(12);
+          expect(field.encounter_rates).toHaveLength(field.type === "water_mons" ? 5 : 10);
+        }
+      });
+    });
+    expect(surplus).toHaveLength(26);
+    expect(new Set(surplus.map((table) => table.map)).size).toBe(14);
+    expect(surplus.filter((table) => table.method === "water_mons")).toHaveLength(24);
+    expect(surplus.filter((table) => table.method === "fishing_mons")).toHaveLength(2);
+
+    for (const target of surplus) {
+      // Preload the snapshot so neither staging nor applying edits writes a game file.
+      const session = {
+        isDirty: false, encounterEdits: { originalJson: source, edits: [], inserts: [] },
+      } as unknown as EditSession;
+      const replacement = target.species === "SPECIES_NONE" ? "SPECIES_BULBASAUR" : "SPECIES_NONE";
+      setEncounterSlot(stubProject({}), session, {
+        baseLabel: target.baseLabel, method: target.method, slot: target.slot,
+        field: "species", value: replacement,
+      }, [replacement]);
+      expect(session.isDirty).toBe(true);
+      const edited = applyEncounterEdits(session.encounterEdits!);
+      expect(edited).not.toBe(source);
+      let editedMon: unknown = JSON.parse(edited);
+      for (const part of [...target.path, "mons", target.slot, "species"]) {
+        editedMon = (editedMon as Record<string | number, unknown>)[part];
+      }
+      expect(editedMon).toBe(replacement);
+      for (const other of surplus) {
+        if (other === target) continue;
+        const span = locate(edited, other.path);
+        expect(edited.slice(span.start, span.end), `${target.baseLabel}: preserved ${other.baseLabel}.${other.method}`)
+          .toBe(other.text);
+      }
+    }
+    expect(readFileSync(subjectPath, "utf8")).toBe(source);
+  });
+});
