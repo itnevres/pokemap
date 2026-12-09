@@ -1,0 +1,19 @@
+# Plan 3 Tasks 2-3, PR 1: rows 2a, 3a, 3b
+
+Branch `claude/p3-pr1` (merge of `claude/p3-2a`, `claude/p3-3a`, `claude/p3-3b`, then `origin/master`). Tiers: 2a Medium (one combined review), 3a and 3b High (separate spec and quality reviews, mutation checks).
+
+## Implementers and reviewers
+- 2a: Codex gpt-6.1-terra via `chain.py`. Review: Codex gpt-6.1-terra (combined). Findings: MAPSEC alias defines (`HOENN_TOWNS_START/END`) dropped: rejected, intentional (they alias other values; documented in the 2a commit). Weather/map-type/battle-scene counts not independent: fixed (independent count assertions).
+- 3a: Codex gpt-6.1-sol. Spec + quality reviews: Codex gpt-6-astra. Fix round 1 (gpt-6.1-sol): reader result checked against intended table (two groups sharing a `label` hid an edit), root `insertObjectKey` indent from the file, surplus-table coverage (26 tables / 14 maps pinned, fieldless groups). Re-review (astra) found a false refusal for tables with extra JSON keys: fixed (projection compare) and tested. Final astra re-review of that commit: approve. One more test pins the whole-tree dry-parse compare (mutation M7 had slipped through).
+- 3b: Codex gpt-6.1-sol. Spec + quality reviews: Codex gpt-6-astra. Fix round 1 (gpt-6.1-sol): water blocks must have exactly 3 rows (the reader's `NUM_WATER_SLOTS`), `map_id` water headers accepted, header argument count enforced, `BAD_LEVEL` renamed `BAD_LEVEL_RANGE`, reverted-spelling edits drop the staged entry. Re-review: Claude Opus (`high-risk-reviewer`; Codex hit its limit again until Dec 12): one should-fix (the header-argument test passed without the check, fixed by asserting the refusal message); other fixes confirmed; real-data false-refusal sweep 316/316.
+
+## Mutation checks (each run: new tests fail when the logic is broken)
+3a (`encounters.test.ts`, `saveEncounters.test.ts`): M1 edit addressed to the wrong entry index: caught (6 tests). M2 label collision ignored: caught (1). M3 added method with wrong mons count: caught (4). M4 stale `originalJson` ignored in the save guard: caught (3). M5 label match by prefix (day edit lands in night): caught (18). M6 replace-on-same-path dropped: caught. M7 dry-parse tree compare removed: caught after the added test (it slipped through before).
+3b (`wild.test.ts`, `wildPatch.test.ts`, `corpusWild.test.ts`): B1 block match by prefix: caught. B2 grass slot index wrong: caught. B3 rate edit eats the ` percent` unit: caught. B4 terminator appended to non-swarm grass: caught. B5 row count changed: caught. B6 first staging's `before` lost: caught. B7 no-op request still stages: caught. B8 water row count unchecked: caught. B9 header arity unchecked: caught (after the test fix). B10 reverted spelling stays staged: caught.
+(Per-mutation logs: `side-session-notes/.../p3/mutation-3a*.md`, `mutation-3b*.md`.)
+
+## Gate at the merged head
+`npm test -- --no-file-parallelism`: 6829 pass / 2 fail / 5 skipped, 345 files (2 failed files). `npm run typecheck`: pass. `npm run build -w packages/ui`: pass. Subjects unchanged (git status of both subject repos empty before the run).
+Failures:
+- `core/test/config/engine.test.ts > engineProfile > parses the subject repo's real porymap.project.cfg`: known environment failure (Porymap-generated, gitignored `porymap.project.cfg` absent in this checkout), also listed in RESUME.
+- `server/test/gbcAddEventRoutes.test.ts`: load-induced 8000 ms per-test timeouts. In the full run "saving the header owner lets another map allocate a new flag" took 11.6 s; a solo rerun failed two other tests of the same file at 10.9 s and 12.4 s; a rerun with `--testTimeout=60000` still failed one (the explicit 8000 ms per-test limit applies). A different test fails each run and the file and its code are not touched by this PR (diff is `packages/core` only, additive); the machine was heavily loaded by other sessions. Not confirmed on a quiet machine: CI will tell.
