@@ -788,6 +788,8 @@ describe("wildForMap: unknown treemon/rock set const (Issue 2)", () => {
     treemonSets: [{ constName: "TREEMON_SET_CITY", index: 0, yieldsNothing: true, common: [], rare: null }],
     treemonMaps: [],
     rockMonMaps: [],
+    roamMaps: [],
+    contestMons: [],
     defects: [],
   };
 

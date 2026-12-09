@@ -7,7 +7,7 @@ import type { GbcPercentValue, GbcWildSlot } from "../model/types.js";
 import type { GbcEditSession } from "../write/save.js";
 import { patchGrassBlock, patchWaterBlock, WildPatchError, type TimeOfDay } from "../write/wildPatch.js";
 
-export type WildErrorCode = "UNKNOWN_SPECIES" | "BAD_LEVEL_RANGE" | "BAD_RATE" | "WILD_UNSUPPORTED" | "BLOCK_NOT_FOUND" | "GENERATED_UNREADABLE";
+export type WildErrorCode = "UNKNOWN_SPECIES" | "BAD_LEVEL_RANGE" | "BAD_RATE" | "WILD_UNSUPPORTED" | "BLOCK_NOT_FOUND" | "GENERATED_UNREADABLE" | "UNKNOWN_SET" | "UNKNOWN_MAP" | "BAD_ROAM_TARGET";
 
 export class WildEditError extends Error {
   constructor(readonly code: WildErrorCode, message: string, readonly closest: string[] = []) {
@@ -54,7 +54,7 @@ function percentValue(percent: number): GbcPercentValue {
 }
 
 // Rate token spacing is preserved by the patcher; compare its parsed spelling
-// canonically only for the rate requested by this edit.
+// canonically (digits only) for every rate, as the patcher keeps source spacing.
 function canonicalRate(rate: GbcPercentValue): void {
   const match = /^(\d+)\s+percent$/.exec(rate.raw);
   if (match) rate.raw = `${Number(match[1]!)} percent`;
