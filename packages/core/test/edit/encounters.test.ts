@@ -432,6 +432,13 @@ describe("GBA encounter staging", () => {
     refused("GENERATED_UNREADABLE", () => setEncounterSlot(proj, session, slotArgs, species), session);
   });
 
+  it("dry parse refuses output that changes an untouched part of the tree even when the touched entry is right", () => {
+    const { proj, session } = fixture();
+    const real = jsonEdit.editJson;
+    vi.spyOn(jsonEdit, "editJson").mockImplementation((text, edits) => real(text, edits).replace('"gRoute102"', '"gRoute102x"'));
+    refused("GENERATED_UNREADABLE", () => setEncounterSlot(proj, session, slotArgs, species), session);
+  });
+
   it("seeded sequences preserve every byte outside the selected literal lines in both variants", () => {
     const { proj, session } = fixture();
     let seed = 123456789;
