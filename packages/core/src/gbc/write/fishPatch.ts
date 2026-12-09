@@ -68,9 +68,26 @@ interface Replacement {
   value: string;
 }
 
+/**
+ * True when `<value> percent[ +/- k]` (the source's spelling of `raw`, with its
+ * leading integer replaced by `value`) would leave the byte range 0..255. The
+ * real operator is `N percent` = floor(N*255/100), so `100 percent + 1` is 256:
+ * RGBDS truncates it to 0, the opposite of the request.
+ */
+export function thresholdOverflows(raw: string, value: number): boolean {
+  const m = /^\d+\s*percent(?:\s*([+-])\s*(\d+))?$/.exec(raw.trim());
+  if (!m) return false;
+  const delta = m[1] ? (m[1] === "+" ? 1 : -1) * Number(m[2]) : 0;
+  const resolved = Math.floor((value * 255) / 100) + delta;
+  return resolved > 255 || resolved < 0;
+}
+
 /** Replaces only the leading integer digits of an argument, keeping any `percent`, `+ k`/`- k`, spacing and padding after them. */
 function setLeadingDigits(replacements: Map<number, Replacement>, arg: AsmArg, value: number, where: string): void {
   const rendered = numeric(value, where);
+  if (thresholdOverflows(arg.text, value)) {
+    unsupported(where, `"${value}" does not fit "${arg.text}" in a byte (it would resolve outside 0..255)`);
+  }
   const digits = /^\d+/.exec(arg.text)?.[0];
   if (!digits) unsupported(where, `expected leading digits in "${arg.text}"`);
   replacements.set(arg.start, {
@@ -108,28 +125,61 @@ interface RodRow {
   lineIndex: number;
 }
 
+/** The reader's label regex (`labelSections` in `load/encounters.ts`): a label at column 0, optional trailing comment. */
+const READER_LABEL = /^(\.?[A-Za-z_][A-Za-z0-9_]*)::?[ \t]*(?:;.*)?$/gm;
+
+interface LabelRun {
+  names: string[];
+  bodyStartLine: number;
+  /** Exclusive; `Infinity` for the last run in the file. */
+  bodyEndLine: number;
+}
+
 /**
- * Reads a rod list body starting after its `.Name:` label: `db` rows until
- * the next label, a blank line, or EOF. Comment-only lines are skipped and
- * never touched; any other non-`db` line refuses.
+ * Label runs exactly as the reader groups them: two labels share one body only
+ * when nothing but whitespace lies between them (a comment line between them
+ * ends the run), and a body runs to the next label of any kind.
  */
-function readRodRows(lines: CodeLine[], labelLine: CodeLine, label: string): RodRow[] {
-  const rows: RodRow[] = [];
-  // Real fish.asm stacks labels (`.A_Old:` directly above `.B_Old:` above the rows):
-  // the body starts after the LAST label of a run separated only by blank/comment lines.
-  let last = lines.indexOf(labelLine);
-  for (let k = last + 1; k < lines.length; k++) {
-    const code = stripComment(lines[k]!.text).trim();
-    if (code === "") continue;
-    if (!LABEL_LINE.test(code)) break;
-    last = k;
+function labelRuns(text: string): LabelRun[] {
+  const marks: { name: string; start: number; end: number; lineIndex: number }[] = [];
+  const re = new RegExp(READER_LABEL.source, READER_LABEL.flags);
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    marks.push({ name: m[1]!, start: m.index, end: m.index + m[0].length, lineIndex: text.slice(0, m.index).split("\n").length - 1 });
   }
-  for (let i = last + 1; i < lines.length; i++) {
-    const line = lines[i]!;
-    if (line.text.trim() === "") break;
+  const runs: LabelRun[] = [];
+  let i = 0;
+  while (i < marks.length) {
+    let j = i;
+    while (j + 1 < marks.length && text.slice(marks[j]!.end, marks[j + 1]!.start).trim() === "") j++;
+    runs.push({
+      names: marks.slice(i, j + 1).map((mark) => mark.name),
+      bodyStartLine: marks[j]!.lineIndex + 1,
+      bodyEndLine: j + 1 < marks.length ? marks[j + 1]!.lineIndex : Number.POSITIVE_INFINITY,
+    });
+    i = j + 1;
+  }
+  return runs;
+}
+
+/** The run holding `label`; refuses unless the label is defined exactly once. */
+function runOf(runs: LabelRun[], label: string): LabelRun {
+  const matches = runs.filter((run) => run.names.includes(label));
+  if (matches.length !== 1 || matches[0]!.names.filter((name) => name === label).length !== 1) notFound(label);
+  return matches[0]!;
+}
+
+/**
+ * Reads a rod list body (the reader's rule, see `labelRuns`): every `db` row
+ * between the run's last label and the next label. Blank and comment-only
+ * lines are skipped and never touched; any other non-`db` line refuses.
+ */
+function readRodRows(lines: CodeLine[], run: LabelRun, label: string): RodRow[] {
+  const rows: RodRow[] = [];
+  for (const line of lines) {
+    if (line.lineIndex < run.bodyStartLine || line.lineIndex >= run.bodyEndLine) continue;
     const code = stripComment(line.text).trim();
     if (code === "") continue;
-    if (LABEL_LINE.test(code)) break;
     const args = argumentsOf(line, label);
     if (!THRESHOLD.test(args[0]?.text ?? "")) {
       unsupported(label, `line ${line.lineIndex + 1}: expected "<N> percent[ +/- k]" as the first argument`);
@@ -146,6 +196,42 @@ function readRodRows(lines: CodeLine[], labelLine: CodeLine, label: string): Rod
   return rows;
 }
 
+/** The local label a `fishgroup` call names for `rod`, or a refusal. */
+function rodLabelOf(call: ReturnType<typeof scanCalls>[number], rod: RodKind): string {
+  if (call.args.length !== 4) unsupported("FishGroups", `line ${call.lineIndex + 1}: "fishgroup" has ${call.args.length} argument(s), expected 4`);
+  const label = call.args[ROD_INDEX[rod]]!.text;
+  if (!/^\.[A-Za-z_][A-Za-z0-9_]*$/.test(label)) {
+    unsupported("FishGroups", `line ${call.lineIndex + 1}: rod argument "${label}" is not a local label`);
+  }
+  return label;
+}
+
+/**
+ * Every OTHER (group, rod) whose list is the same bytes as `groupIndex`'s `rod`
+ * list: stacked labels (the reader's rule) or two `fishgroup` arguments naming
+ * one label, in group then rod order. Byte-identical but separate lists are
+ * NOT shared. Editing the list once changes all of them.
+ */
+export function fishSharedLists(text: string, groupIndex: number, rod: RodKind): { groupIndex: number; rod: RodKind }[] {
+  const lines = codeLines(text);
+  const calls = fishGroupCalls(text, uniqueLabel(lines, "FishGroups"));
+  const call = calls[groupIndex];
+  if (!call || !Number.isInteger(groupIndex) || groupIndex < 0) {
+    unsupported("FishGroups", `fishgroup index ${groupIndex} is out of range (${calls.length} group(s))`);
+  }
+  const runs = labelRuns(text);
+  const target = runOf(runs, rodLabelOf(call, rod));
+  const shared: { groupIndex: number; rod: RodKind }[] = [];
+  for (const [index, other] of calls.entries()) {
+    if (other.args.length !== 4) continue;
+    for (const kind of ["old", "good", "super"] as const) {
+      if (index === groupIndex && kind === rod) continue;
+      if (target.names.includes(other.args[ROD_INDEX[kind]]!.text)) shared.push({ groupIndex: index, rod: kind });
+    }
+  }
+  return shared;
+}
+
 export function patchFishList(text: string, groupIndex: number, rod: RodKind, rows: FishRowPatch[]): string {
   const lines = codeLines(text);
   const groupLabel = uniqueLabel(lines, "FishGroups");
@@ -154,12 +240,8 @@ export function patchFishList(text: string, groupIndex: number, rod: RodKind, ro
   if (!call || !Number.isInteger(groupIndex) || groupIndex < 0) {
     unsupported("FishGroups", `fishgroup index ${groupIndex} is out of range (${calls.length} group(s))`);
   }
-  if (call.args.length !== 4) unsupported("FishGroups", `line ${call.lineIndex + 1}: "fishgroup" has ${call.args.length} argument(s), expected 4`);
-  const label = call.args[ROD_INDEX[rod]]!.text;
-  if (!/^\.[A-Za-z_][A-Za-z0-9_]*$/.test(label)) {
-    unsupported("FishGroups", `line ${call.lineIndex + 1}: rod argument "${label}" is not a local label`);
-  }
-  const list = readRodRows(lines, uniqueLabel(lines, label), label);
+  const label = rodLabelOf(call, rod);
+  const list = readRodRows(lines, runOf(labelRuns(text), label), label);
 
   const replacements = new Map<number, Replacement>();
   for (const edit of rows) {
@@ -195,7 +277,18 @@ function readTimeRows(lines: CodeLine[], label: CodeLine): TimeRow[] {
     const code = stripComment(line.text).trim();
     if (code === "") continue;
     if (LABEL_LINE.test(code)) break;
-    rows.push({ args: argumentsOf(line, "TimeFishGroups"), lineIndex: line.lineIndex });
+    const args = argumentsOf(line, "TimeFishGroups");
+    // Every row is validated, as the reader does for the whole table.
+    if (
+      args.length !== 4 ||
+      !IDENT.test(args[0]!.text) ||
+      !/^\d+$/.test(args[1]!.text) ||
+      !IDENT.test(args[2]!.text) ||
+      !/^\d+$/.test(args[3]!.text)
+    ) {
+      unsupported("TimeFishGroups", `line ${line.lineIndex + 1}: expected db <SPECIES>, <level>, <SPECIES>, <level>`);
+    }
+    rows.push({ args, lineIndex: line.lineIndex });
   }
   return rows;
 }
@@ -211,15 +304,6 @@ export function patchTimeGroup(
   const row = rows[index];
   if (!row || !Number.isInteger(index) || index < 0) {
     unsupported("TimeFishGroups", `row index ${index} is out of range (${rows.length} row(s))`);
-  }
-  if (
-    row.args.length !== 4 ||
-    !IDENT.test(row.args[0]!.text) ||
-    !/^\d+$/.test(row.args[1]!.text) ||
-    !IDENT.test(row.args[2]!.text) ||
-    !/^\d+$/.test(row.args[3]!.text)
-  ) {
-    unsupported("TimeFishGroups", `line ${row.lineIndex + 1}: expected db <SPECIES>, <level>, <SPECIES>, <level>`);
   }
   const replacements = new Map<number, Replacement>();
   for (const [side, args] of [["day", [0, 1]], ["nite", [2, 3]]] as const) {

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   FISH_FILE,
+  fishSharing,
   probabilitiesToThresholds,
   stageFishGroupChance,
   stageFishRod,
@@ -179,6 +180,106 @@ describe("stageFishRod probabilities", () => {
   });
 });
 
+describe("stageFishRod edge cases", () => {
+  it("stages a 0 probability on a `+ 1` row (0 percent + 1 = 1, within the byte)", () => {
+    stageFishRod(root, session, oldShore, { probabilities: [0, 85, 15] }, ctx);
+    const after = fish.replace("db  70 percent + 1, MAGIKARP,   10", "db  0 percent + 1, MAGIKARP,   10");
+    expect(session.constEdits).toEqual([{ path: FISH_FILE, before: fish, after }]);
+    expect(encounters.parseFishGroups(after, [...ctx.groupNames], FISH_FILE).fishGroups[0]!.oldRod.map((record) => record.chance.resolved)).toEqual([1, 217, 255]);
+  });
+
+  it("keeps CRLF line endings", () => {
+    const crlf = fish.replaceAll("
+", "
+");
+    writeFileSync(join(root, FISH_FILE), crlf);
+    stageFishRod(root, session, oldShore, { probabilities: [60, 25, 15] }, ctx);
+    stageFishGroupChance(root, session, 1, 60, ctx);
+    const after = crlf
+      .replace("db  70 percent + 1, MAGIKARP,   10", "db  60 percent + 1, MAGIKARP,   10")
+      .replace("fishgroup 50 percent + 1, .Ocean_Old", "fishgroup 60 percent + 1, .Ocean_Old");
+    expect(session.constEdits).toEqual([{ path: FISH_FILE, before: crlf, after }]);
+    expect(/[^]
+/.test(after)).toBe(false);
+  });
+
+  it("refuses probabilities when the last row is not exactly `100 percent`", () => {
+    // Without the check the stager would write thresholds 40 and 70 and leave `90 percent` as the last row (10% of casts fall off the list).
+    writeFileSync(join(root, FISH_FILE), fish.replace("db 100 percent,     KRABBY,     10", "db  90 percent,     KRABBY,     10"));
+    refuses("WILD_UNSUPPORTED", () => stageFishRod(root, session, oldShore, { probabilities: [40, 30, 30] }, ctx));
+    // The same list still takes a slot-only edit: the shape check applies to probability vectors.
+    stageFishRod(root, session, oldShore, { slots: [{ index: 2, level: 12 }] }, ctx);
+    expect(session.constEdits).toHaveLength(1);
+  });
+
+  // `100 percent + 1` is byte 256, which RGBDS truncates to 0: the opposite of the request.
+  it("refuses a cumulative threshold of 100 on a `+ 1` row with BAD_RATE", () => {
+    refuses("BAD_RATE", () => stageFishRod(root, session, oldShore, { probabilities: [100, 0, 0] }, ctx));
+    refuses("BAD_RATE", () => stageFishRod(root, session, oldShore, { probabilities: [70, 30, 0] }, ctx));
+    refuses("BAD_RATE", () => stageFishRod(root, session, { groupIndex: 0, rod: "good" }, { probabilities: [100, 0, 0, 0] }, ctx));
+  });
+});
+
+describe("stageFishRod on stacked (shared) rod lists", () => {
+  const header = fish.slice(0, fish.indexOf("FishGroups:"));
+  const stacked = `${header}FishGroups:
+	table_width FISHGROUP_DATA_LENGTH, FishGroups
+	fishgroup 50 percent + 1, .Qwilfish_NoSwarm_Old, .Qwilfish_NoSwarm_Good, .Qwilfish_NoSwarm_Super
+	fishgroup 50 percent + 1, .Qwilfish_Old,         .Qwilfish_Good,         .Qwilfish_Super
+	assert_table_length NUM_FISHGROUPS
+
+.Qwilfish_NoSwarm_Old:
+.Qwilfish_Old:
+	db  70 percent + 1, MAGIKARP,   10
+	db  85 percent + 1, MAGIKARP,   10
+	db 100 percent,     QWILFISH,   10
+.Qwilfish_NoSwarm_Good:
+.Qwilfish_Good:
+	db  35 percent,     MAGIKARP,   20
+	db 100 percent,     QWILFISH,   20
+.Qwilfish_NoSwarm_Super:
+.Qwilfish_Super:
+	db  40 percent,     MAGIKARP,   40
+	db 100 percent,     QWILFISH,   40
+
+TimeFishGroups:
+	db CORSOLA,    20,  STARYU,     20 ; 0
+`;
+  const stackedCtx: FishContext = { speciesList: [...species, "QWILFISH", "LAPRAS"], groupNames: ["FISHGROUP_QWILFISH_SWARM", "FISHGROUP_QWILFISH"] };
+
+  beforeEach(() => {
+    writeFileSync(join(root, FISH_FILE), stacked);
+  });
+
+  it("reports which other group reads the same list", () => {
+    expect(fishSharing(root, session, { groupIndex: 1, rod: "old" })).toEqual([{ groupIndex: 0, rod: "old" }]);
+    expect(fishSharing(root, session, { groupIndex: 0, rod: "super" })).toEqual([{ groupIndex: 1, rod: "super" }]);
+    writeFileSync(join(root, FISH_FILE), fish);
+    expect(fishSharing(root, session, oldShore)).toEqual([]);
+  });
+
+  it("stages a probability edit through either group of a shared list", () => {
+    const after = stacked.replace("db  70 percent + 1, MAGIKARP,   10", "db  60 percent + 1, MAGIKARP,   10");
+    for (const groupIndex of [0, 1]) {
+      session = { constEdits: undefined, isDirty: false };
+      stageFishRod(root, session, { groupIndex, rod: "old" }, { probabilities: [60, 25, 15] }, stackedCtx);
+      expect(session.constEdits).toEqual([{ path: FISH_FILE, before: stacked, after }]);
+    }
+  });
+
+  it("stages species and level edits through either group of a shared list", () => {
+    for (const groupIndex of [0, 1]) {
+      session = { constEdits: undefined, isDirty: false };
+      stageFishRod(root, session, { groupIndex, rod: "good" }, { slots: [{ index: 1, species: "LAPRAS", level: 25 }] }, stackedCtx);
+      const staged = session.constEdits?.[0]?.after ?? "";
+      expect(staged).toBe(stacked.replace("db 100 percent,     QWILFISH,   20", "db 100 percent,     LAPRAS,   25"));
+      const parsed = encounters.parseFishGroups(staged, [...stackedCtx.groupNames], FISH_FILE);
+      expect(parsed.fishGroups[0]!.goodRod[1]).toEqual(parsed.fishGroups[1]!.goodRod[1]);
+      expect(parsed.fishGroups[0]!.goodRod[1]).toMatchObject({ species: "LAPRAS", level: 25 });
+    }
+  });
+});
+
 describe("stageFishTimeGroup and stageFishGroupChance", () => {
   it("stages a time-group species and level at the given index", () => {
     stageFishTimeGroup(root, session, 2, { day: { species: "KRABBY" }, nite: { level: 25 } }, ctx);
@@ -206,6 +307,13 @@ describe("stageFishTimeGroup and stageFishGroupChance", () => {
 
   it.each([-1, 101, 1.5])("refuses chance %s with BAD_RATE", (percent) => {
     refuses("BAD_RATE", () => stageFishGroupChance(root, session, 0, percent, ctx));
+  });
+
+  // `fishgroup 100 percent + 1` is byte 256, which RGBDS truncates to 0 (the group never bites).
+  it("refuses a chance of 100 on a `+ 1` row with BAD_RATE", () => {
+    refuses("BAD_RATE", () => stageFishGroupChance(root, session, 0, 100, ctx));
+    stageFishGroupChance(root, session, 0, 99, ctx);
+    expect(session.constEdits?.[0]?.after).toBe(fish.replace("fishgroup 50 percent + 1, .Shore_Old", "fishgroup 99 percent + 1, .Shore_Old"));
   });
 });
 

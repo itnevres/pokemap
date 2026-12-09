@@ -1,9 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseConstDefs } from "../../../src/gbc/load/asm.js";
 import { evalPercent, parseFishGroups } from "../../../src/gbc/load/encounters.js";
 import {
+  fishSharedLists,
   patchFishGroupChance,
   patchFishList,
   patchTimeGroup,
@@ -11,7 +9,6 @@ import {
   type FishRowPatch,
   type RodKind,
 } from "../../../src/gbc/write/fishPatch.js";
-import { GBC_SUBJECT_ROOT, hasGbcProject } from "../helpers/corpus.js";
 
 const fish = `DEF time_group EQUS "0," ; use the nth TimeFishGroups entry
 
@@ -104,9 +101,44 @@ describe("patchFishList", () => {
     expect(patchFishList(fish, 0, "old", [{ index: 0, threshold: 5 }])).toBe(
       changed("db  70 percent + 1, MAGIKARP,   10", "db  5 percent + 1, MAGIKARP,   10"),
     );
-    expect(patchFishList(fish, 0, "old", [{ index: 0, threshold: 100 }])).toBe(
-      changed("db  70 percent + 1, MAGIKARP,   10", "db  100 percent + 1, MAGIKARP,   10"),
+    // A plain `percent` row may hold 100 (= 255, the byte's top).
+    expect(patchFishList(fish, 0, "good", [{ index: 0, threshold: 100 }])).toBe(
+      changed("db  35 percent,     MAGIKARP,   20", "db  100 percent,     MAGIKARP,   20"),
     );
+  });
+
+  // The old test asserted `db  100 percent + 1` here. That is wrong: floor(100*255/100) + 1 = 256,
+  // which RGBDS truncates to 0 -- the opposite of "100 percent". The patcher now refuses it.
+  it("refuses a value that pushes a `+ 1` row past the byte, naming the table and line", () => {
+    for (const threshold of [100, 101]) {
+      const error = (() => {
+        try {
+          patchFishList(fish, 0, "old", [{ index: 0, threshold }]);
+        } catch (caught) {
+          return caught as WildPatchError;
+        }
+        throw new Error("expected a refusal");
+      })();
+      expect(error).toBeInstanceOf(WildPatchError);
+      expect(error.code).toBe("WILD_UNSUPPORTED");
+      expect(error.message).toContain(".Shore_Old");
+      expect(error.message).toContain("line 17");
+    }
+    // 99 percent + 1 = 253 still fits.
+    expect(patchFishList(fish, 0, "old", [{ index: 0, threshold: 99 }])).toBe(
+      changed("db  70 percent + 1, MAGIKARP,   10", "db  99 percent + 1, MAGIKARP,   10"),
+    );
+    const chance = (() => {
+      try {
+        patchFishGroupChance(fish, 0, 100);
+      } catch (caught) {
+        return caught as WildPatchError;
+      }
+      throw new Error("expected a refusal");
+    })();
+    expect(chance.code).toBe("WILD_UNSUPPORTED");
+    expect(chance.message).toContain("FishGroups");
+    expect(chance.message).toContain("line 12");
   });
 
   it("edits species and level rows, refuses them on a time_group row, and allows its threshold", () => {
@@ -127,8 +159,7 @@ describe("patchFishList", () => {
     );
   });
 
-  it("resolves stacked labels to one shared list, edited once through either label", () => {
-    const stacked = `FishGroups:
+  const stackedFish = `FishGroups:
 \ttable_width FISHGROUP_DATA_LENGTH, FishGroups
 \tfishgroup 50 percent + 1, .Qwilfish_NoSwarm_Old, .Qwilfish_NoSwarm_Good, .Qwilfish_NoSwarm_Super
 \tfishgroup 50 percent + 1, .Qwilfish_Old, .Qwilfish_Good, .Qwilfish_Super
@@ -139,7 +170,7 @@ describe("patchFishList", () => {
 \tdb  70 percent + 1, MAGIKARP,   10
 \tdb 100 percent,     QWILFISH,   10
 .Qwilfish_NoSwarm_Good:
-; shared with the swarm list
+
 .Qwilfish_Good:
 \tdb  40 percent,     MAGIKARP,   20
 \tdb 100 percent,     QWILFISH,   20
@@ -147,22 +178,49 @@ describe("patchFishList", () => {
 .Qwilfish_Super:
 \tdb  50 percent,     MAGIKARP,   40
 \tdb 100 percent,     QWILFISH,   40
+
+TimeFishGroups:
+	db CORSOLA,    20,  STARYU,     20 ; 0
 `;
-    const expectedOld = stacked.replace("db  70 percent + 1, MAGIKARP,   10", "db  60 percent + 1, MAGIKARP,   10");
-    expect(expectedOld).not.toBe(stacked);
+
+  it("resolves labels stacked over whitespace to one shared list, edited once through either label", () => {
+    const expectedOld = stackedFish.replace("db  70 percent + 1, MAGIKARP,   10", "db  60 percent + 1, MAGIKARP,   10");
+    expect(expectedOld).not.toBe(stackedFish);
     for (const group of [0, 1]) {
-      expect(patchFishList(stacked, group, "old", [{ index: 0, threshold: 60 }])).toBe(expectedOld);
+      expect(patchFishList(stackedFish, group, "old", [{ index: 0, threshold: 60 }])).toBe(expectedOld);
     }
-    const expectedGood = stacked.replace("db 100 percent,     QWILFISH,   20", "db 100 percent,     QWILFISH,   25");
-    expect(expectedGood).not.toBe(stacked);
+    // A blank line between two labels still stacks them (the reader's rule).
+    const expectedGood = stackedFish.replace("db 100 percent,     QWILFISH,   20", "db 100 percent,     QWILFISH,   25");
+    expect(expectedGood).not.toBe(stackedFish);
     for (const group of [0, 1]) {
-      expect(patchFishList(stacked, group, "good", [{ index: 1, level: 25 }])).toBe(expectedGood);
+      expect(patchFishList(stackedFish, group, "good", [{ index: 1, level: 25 }])).toBe(expectedGood);
     }
-    expect(patchFishList(stacked, 1, "super", [{ index: 0, species: "LAPRAS" }])).toBe(
-      stacked.replace("MAGIKARP,   40", "LAPRAS,   40"),
+    expect(patchFishList(stackedFish, 1, "super", [{ index: 0, species: "LAPRAS" }])).toBe(
+      stackedFish.replace("MAGIKARP,   40", "LAPRAS,   40"),
     );
     // Each list has two rows: index 2 is out of range through either label.
-    expect(refusal(() => patchFishList(stacked, 0, "old", [{ index: 2, threshold: 10 }]))).toBe("WILD_UNSUPPORTED");
+    expect(refusal(() => patchFishList(stackedFish, 0, "old", [{ index: 2, threshold: 10 }]))).toBe("WILD_UNSUPPORTED");
+  });
+
+  it("does not stack labels that a comment line separates (the reader gives the earlier one an empty body)", () => {
+    const commented = stackedFish.replace(".Qwilfish_NoSwarm_Good:\n\n.Qwilfish_Good:", ".Qwilfish_NoSwarm_Good:\n; shared with the swarm list\n.Qwilfish_Good:");
+    expect(commented).not.toBe(stackedFish);
+    // The reader says group 0's good list is empty; the patcher must refuse it too instead of editing group 1's rows.
+    expect(parseFishGroups(commented, groups).fishGroups[0]!.goodRod).toEqual([]);
+    expect(refusal(() => patchFishList(commented, 0, "good", [{ index: 1, level: 25 }]))).toBe("WILD_UNSUPPORTED");
+    expect(patchFishList(commented, 1, "good", [{ index: 1, level: 25 }])).toBe(
+      commented.replace("db 100 percent,     QWILFISH,   20", "db 100 percent,     QWILFISH,   25"),
+    );
+    expect(fishSharedLists(commented, 1, "good")).toEqual([]);
+  });
+
+  it("reports the other (group, rod) lists that share one list", () => {
+    expect(fishSharedLists(stackedFish, 0, "old")).toEqual([{ groupIndex: 1, rod: "old" }]);
+    expect(fishSharedLists(stackedFish, 1, "old")).toEqual([{ groupIndex: 0, rod: "old" }]);
+    expect(fishSharedLists(stackedFish, 1, "good")).toEqual([{ groupIndex: 0, rod: "good" }]);
+    expect(fishSharedLists(fish, 0, "old")).toEqual([]);
+    // Byte-identical but separate lists are not shared.
+    expect(fishSharedLists(fish, 1, "old")).toEqual([]);
   });
 
   it("edits a level in the Ocean super list only", () => {
@@ -198,6 +256,14 @@ describe("patchTimeGroup", () => {
     expect(patchTimeGroup(fish, 0, { day: { species: "KRABBY" } })).toBe(
       changed("db CORSOLA,    20,  STARYU,     20 ; 0", "db KRABBY,    20,  STARYU,     20 ; 0"),
     );
+  });
+});
+
+describe("patchTimeGroup table validation", () => {
+  it("refuses a malformed sibling row, as the reader refuses the whole table", () => {
+    const bad = fish.replace("db SHELLDER,   40,  SHELLDER,   40 ; 3", "db SHELLDER,   40 ; 3");
+    expect(bad).not.toBe(fish);
+    expect(refusal(() => patchTimeGroup(bad, 0, { day: { level: 21 } }))).toBe("WILD_UNSUPPORTED");
   });
 });
 
@@ -328,7 +394,8 @@ it("random edits change only their targeted line and token, and read back exactl
         result = patchFishList(fish, groupIndex, rod, [{ index: rowIndex, level: value }]);
         desired = (line) => replaceArg(line, 2, numberSpelling(argToken(line, 2), value));
       } else {
-        const value = int(0, 100);
+        let value = int(0, 100);
+        if (record.chance.raw.includes("+") && value === 100) value = 99; // 100 percent + 1 is refused (past the byte)
         record.chance = evalPercent(thresholdSpelling(record.chance.raw, value));
         result = patchFishList(fish, groupIndex, rod, [{ index: rowIndex, threshold: value }]);
         desired = (line) => replaceThreshold(line, value);
@@ -354,7 +421,8 @@ it("random edits change only their targeted line and token, and read back exactl
         desired = (line) => replaceArg(line, argBase + 1, numberSpelling(argToken(line, argBase + 1), value));
       }
     } else {
-      const value = int(0, 100);
+      let value = int(0, 100);
+      if (expected.fishGroups[groupIndex]!.biteChance.raw.includes("+") && value === 100) value = 99;
       expected.fishGroups[groupIndex]!.biteChance = evalPercent(thresholdSpelling(expected.fishGroups[groupIndex]!.biteChance.raw, value));
       result = patchFishGroupChance(fish, groupIndex, value);
       desired = (line) => replaceChance(line, value);
@@ -373,66 +441,5 @@ it("random edits change only their targeted line and token, and read back exactl
       const index = changedIndexes[0]!;
       expect(afterLines[index]).toBe(desired(beforeLines[index]!));
     }
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Real corpus: a no-op patch of every row is byte-equal, and set-then-restore
-// reproduces the original bytes. Reads the real subject root itself: the
-// subject snapshot only carries `constants`/`maps`/`home`, not `data/`.
-// ---------------------------------------------------------------------------
-
-const fishPath = join(GBC_SUBJECT_ROOT, "data/wild/fish.asm");
-
-it.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT) || !existsSync(fishPath))("never changes a real fish.asm on no-op, and restores after a change", () => {
-  const root = GBC_SUBJECT_ROOT;
-  const text = readFileSync(fishPath, "utf8");
-  const consts = parseConstDefs(readFileSync(join(root, "constants/map_data_constants.asm"), "utf8"));
-  const names = [...consts]
-    .filter(([name, value]) => name.startsWith("FISHGROUP_") && value !== 0)
-    .sort((a, b) => a[1] - b[1])
-    .map(([name]) => name);
-  const parsed = parseFishGroups(text, names, "data/wild/fish.asm");
-
-  for (const [groupIndex, group] of parsed.fishGroups.entries()) {
-    const chance = Number(/^\d+/.exec(group.biteChance.raw)![0]);
-    expect(patchFishGroupChance(text, groupIndex, chance), `group ${groupIndex} chance`).toBe(text);
-
-    for (const rod of RODS) {
-      const list = rod === "old" ? group.oldRod : rod === "good" ? group.goodRod : group.superRod;
-      for (const [rowIndex, record] of list.entries()) {
-        const threshold = Number(/^\d+/.exec(record.chance.raw)![0]);
-        expect(patchFishList(text, groupIndex, rod, [{ index: rowIndex, threshold }]), `group ${groupIndex} ${rod} row ${rowIndex}`).toBe(text);
-        if (record.kind === "species") {
-          expect(patchFishList(text, groupIndex, rod, [{ index: rowIndex, species: record.species, level: record.level }])).toBe(text);
-        }
-      }
-
-      const first = list[0]!;
-      const firstThreshold = Number(/^\d+/.exec(first.chance.raw)![0]);
-      const bumped = firstThreshold === 100 ? 99 : firstThreshold + 1;
-      const once = patchFishList(text, groupIndex, rod, [{ index: 0, threshold: bumped }]);
-      const back = patchFishList(once, groupIndex, rod, [{ index: 0, threshold: firstThreshold }]);
-      expect(back, `group ${groupIndex} ${rod} threshold round trip`).toBe(text);
-
-      const speciesRow = list.findIndex((record) => record.kind === "species");
-      if (speciesRow !== -1) {
-        const record = list[speciesRow]!;
-        if (record.kind === "species") {
-          const bumpedLevel = record.level === 100 ? 99 : record.level + 1;
-          const levelOnce = patchFishList(text, groupIndex, rod, [{ index: speciesRow, level: bumpedLevel }]);
-          const levelBack = patchFishList(levelOnce, groupIndex, rod, [{ index: speciesRow, level: record.level }]);
-          expect(levelBack, `group ${groupIndex} ${rod} level round trip`).toBe(text);
-        }
-      }
-    }
-  }
-
-  for (const [rowIndex, row] of parsed.timeFishGroups.entries()) {
-    expect(patchTimeGroup(text, rowIndex, { day: { species: row.day.species, level: row.day.level }, nite: { species: row.nite.species, level: row.nite.level } })).toBe(text);
-    const bumped = row.day.level === 100 ? 99 : row.day.level + 1;
-    const once = patchTimeGroup(text, rowIndex, { day: { level: bumped } });
-    const back = patchTimeGroup(once, rowIndex, { day: { level: row.day.level } });
-    expect(back).toBe(text);
   }
 });

@@ -14,9 +14,11 @@ import { evalPercent, parseFishGroups } from "../load/encounters.js";
 import type { GbcFishGroup, GbcFishRodRecord } from "../model/types.js";
 import type { GbcEditSession } from "../write/save.js";
 import {
+  fishSharedLists,
   patchFishGroupChance,
   patchFishList,
   patchTimeGroup,
+  thresholdOverflows,
   WildPatchError,
   type FishRowPatch,
   type RodKind,
@@ -92,10 +94,15 @@ interface State {
   parsed: ReturnType<typeof parseFishGroups>;
 }
 
-function readState(root: string, session: Session, ctx: FishContext): State {
+/** The file's current text (the staged replacement when one is held, else disk) and the text before the first staged edit. */
+function heldText(root: string, session: Session): { current: string; before: string } {
   const held = session.constEdits?.find((entry) => entry.path === FISH_FILE);
   const current = held?.after ?? readFileSync(join(root, FISH_FILE), "utf8");
-  const before = held?.before ?? current;
+  return { current, before: held?.before ?? current };
+}
+
+function readState(root: string, session: Session, ctx: FishContext): State {
+  const { current, before } = heldText(root, session);
   let parsed: ReturnType<typeof parseFishGroups>;
   try {
     parsed = parseFishGroups(current, [...ctx.groupNames], FISH_FILE);
@@ -119,6 +126,28 @@ function commit(session: Session, before: string, after: string): void {
   session.isDirty = true;
 }
 
+/**
+ * The OTHER (group, rod) lists that are the same list as `ref` (stacked
+ * labels): editing `ref` changes them too, so a caller can tell the user. Empty
+ * for an unshared list. Same contract as `treemonSharing` (row 3g).
+ */
+export function fishSharing(
+  root: string,
+  session: Session,
+  ref: { groupIndex: number; rod: RodKind },
+): { groupIndex: number; rod: RodKind }[] {
+  try {
+    return fishSharedLists(heldText(root, session).current, ref.groupIndex, ref.rod);
+  } catch (error) {
+    if (error instanceof WildPatchError) throw new WildEditError(error.code, error.message);
+    throw error;
+  }
+}
+
+/**
+ * Edits one rod list. A list shared by stacked labels (`.A_Old:` directly above
+ * `.B_Old:`) shows the change in every group that reads it; see `fishSharing`.
+ */
 export function stageFishRod(
   root: string,
   session: Session,
@@ -146,40 +175,55 @@ export function stageFishRod(
     ) {
       throw new WildEditError("BAD_RATE", `Probabilities must be ${list.length} non-negative integers summing to 100`);
     }
+    // The last row must be exactly `100 percent`: it is never rewritten, so anything else would silently leave the list's real shares off.
+    const last = list[list.length - 1]!;
+    if (!/^100\s*percent$/.test(last.chance.raw)) {
+      throw new WildEditError("WILD_UNSUPPORTED", `${FISH_FILE}: the last row of the ${rodKey(ref.rod)} list is "${last.chance.raw}", not "100 percent"`);
+    }
     const thresholds = probabilitiesToThresholds(edit.probabilities);
-    // The last row is always `100 percent` and is never rewritten.
-    for (let index = 0; index < thresholds.length - 1; index++) patches.push({ index, threshold: thresholds[index]! });
+    for (let index = 0; index < thresholds.length - 1; index++) {
+      const raw = list[index]!.chance.raw;
+      if (thresholdOverflows(raw, thresholds[index]!)) {
+        throw new WildEditError("BAD_RATE", `${FISH_FILE}: a cumulative threshold of ${thresholds[index]} does not fit "${raw}" in a byte (row ${index})`);
+      }
+      patches.push({ index, threshold: thresholds[index]! });
+    }
   }
   for (const slot of edit.slots ?? []) {
     patches.push({ index: slot.index, species: slot.species, level: slot.level });
   }
 
   let after: string;
+  let sharing: { groupIndex: number; rod: RodKind }[];
   try {
     after = patchFishList(current, ref.groupIndex, ref.rod, patches);
+    sharing = fishSharedLists(current, ref.groupIndex, ref.rod);
   } catch (error) {
     if (error instanceof WildPatchError) throw new WildEditError(error.code, error.message);
     throw error;
   }
 
-  // Independently build the structure the patched text must parse to.
-  if (edit.probabilities !== undefined) {
-    const thresholds = probabilitiesToThresholds(edit.probabilities);
-    for (let index = 0; index < thresholds.length - 1; index++) {
-      const record = list[index]!;
-      record.chance = evalPercent(thresholdRaw(record.chance.raw, thresholds[index]!));
+  // Independently build the structure the patched text must parse to: the
+  // edit lands in this list and in every list stacked on the same bytes.
+  const edited = [ref, ...sharing].flatMap((target) => {
+    const found = parsed.fishGroups[target.groupIndex]?.[rodKey(target.rod)];
+    return found ? [found] : [];
+  });
+  for (const records of edited) {
+    if (edit.probabilities !== undefined) {
+      const thresholds = probabilitiesToThresholds(edit.probabilities);
+      for (let index = 0; index < thresholds.length - 1; index++) {
+        const record = records[index]!;
+        record.chance = evalPercent(thresholdRaw(record.chance.raw, thresholds[index]!));
+      }
     }
-  }
-  for (const slot of edit.slots ?? []) {
-    const record = list[slot.index];
-    if (!record) generated(`row ${slot.index} is absent from the parsed rod list`);
-    if (slot.species !== undefined) {
-      if (record.kind !== "species") throw new WildEditError("WILD_UNSUPPORTED", `${FISH_FILE}: row ${slot.index} is a time_group row`);
-      record.species = slot.species;
-    }
-    if (slot.level !== undefined) {
-      if (record.kind !== "species") throw new WildEditError("WILD_UNSUPPORTED", `${FISH_FILE}: row ${slot.index} is a time_group row`);
-      record.level = slot.level;
+    for (const slot of edit.slots ?? []) {
+      const record = records[slot.index];
+      if (!record) generated(`row ${slot.index} is absent from the parsed rod list`);
+      // The patcher already refused species/level on a time_group row.
+      if (record.kind !== "species") continue;
+      if (slot.species !== undefined) record.species = slot.species;
+      if (slot.level !== undefined) record.level = slot.level;
     }
   }
 
@@ -231,6 +275,9 @@ export function stageFishGroupChance(root: string, session: Session, groupIndex:
   const { current, before, parsed } = readState(root, session, ctx);
   const group: GbcFishGroup | undefined = parsed.fishGroups[groupIndex];
   if (!group) throw new WildEditError("WILD_UNSUPPORTED", `${FISH_FILE}: fishgroup index ${groupIndex} is out of range`);
+  if (thresholdOverflows(group.biteChance.raw, percent)) {
+    throw new WildEditError("BAD_RATE", `${FISH_FILE}: ${percent} does not fit "${group.biteChance.raw}" in a byte (it would resolve outside 0..255)`);
+  }
 
   let after: string;
   try {
