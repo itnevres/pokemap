@@ -93,6 +93,7 @@ Made 2026-11-16 (user; binding):
 - D31. **Plan 17 copies GBA tilesets** (user, 2026-11-16), refusing only two cases, each with its reason: a tileset
   whose header has an animation callback, and a secondary tileset whose paired primary is neither in the destination nor
   copied with it. The build check (D29) is the acceptance test.
+  **Amended by Plan 17, 2026-12-09 (user, Q11):** the animation-callback refusal is replaced by a flow, the same one Plan 17 gives a GBC tileset animation: if the callback function exists in the destination (defined and declared), the copied header links to it; if not, PokeMap warns with the source file and function, says the user can copy it over by hand first, and offers strip (`.callback = NULL`) or cancel; PokeMap never copies the routine and never drops it silently. The secondary-without-primary refusal stands.
 - D32. **Plan 4 builds the launcher only** (user, 2026-11-16: "start with just the launcher, stand alone app can be down
   the line. launcher should be all I need to press to run the app"). One double-click runs PokeMap. The Electron app
   and its installer are deferred, not cancelled.

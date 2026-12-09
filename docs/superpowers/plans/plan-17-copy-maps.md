@@ -4,7 +4,7 @@ Copy a map from one loaded game to another of the same family (D15). Everything 
 
 ## Status
 
-Open. Spec written: [2026-12-09-pokemap-plan-17-copy-maps-design.md](../specs/2026-12-09-pokemap-plan-17-copy-maps-design.md) (measurements, rulings K1-K22, verification, questions Q1-Q10 answered, Q11 open). Not started.
+Open. Spec written: [2026-12-09-pokemap-plan-17-copy-maps-design.md](../specs/2026-12-09-pokemap-plan-17-copy-maps-design.md) (measurements, rulings K1-K22, verification, every question answered). Not started.
 
 ## Depends on
 
@@ -17,7 +17,7 @@ Open. Spec written: [2026-12-09-pokemap-plan-17-copy-maps-design.md](../specs/20
 
 ## Requirements
 
-**GBA tileset copy (D31).** PokeMap writes the copy (trap 2), refusing two cases with their reasons: a tileset whose header has an animation callback (that is engine code, not data), and a secondary tileset whose paired primary is neither in the destination nor copied with it (its metatiles index the primary's tiles and palettes). The build check (D29) is its acceptance. Phase 17-5 is in scope for both families.
+**GBA tileset copy (D31).** PokeMap writes the copy (trap 2). A tileset whose header has an animation callback is copied with the callback linked when the destination has the function, otherwise the user is told where the source function lives and chooses strip or cancel; PokeMap never copies the routine. It refuses one case with its reason: a secondary tileset whose paired primary is neither in the destination nor copied with it (its metatiles index the primary's tiles and palettes). The build check (D29) is its acceptance. Phase 17-5 is in scope for both families.
 
 ## Traps and pitfalls
 
@@ -31,11 +31,11 @@ Open. Spec written: [2026-12-09-pokemap-plan-17-copy-maps-design.md](../specs/20
 
 ## Questions
 
-**Rulings.** GBA tilesets are copied, with the two refusals above (D31). The build check (D29) is the acceptance test.
+**Rulings.** GBA tilesets are copied, with the refusal and the animation flow above (D31 as amended). The build check (D29) is the acceptance test.
 
 **Settled with the user (2026-12-09).** Missing symbols are flagged, listed and need an explicit acknowledgement. One map first; several maps are row 17-9. A GBC tileset with an animation links to the destination's routine when it exists; otherwise the user is told the source file and label, can copy it by hand first, and chooses strip or cancel (never silent). The other questions proceed on the spec's defaults.
 
-**Awaiting the user:** Q11, whether the same flow applies to a GBA tileset callback (D31 refuses it today; the recommended default keeps the refusal).
+**Also settled (2026-12-09):** a GBA tileset callback follows the same flow as a GBC animation (link if present, else warn, then strip or cancel); D31 is amended in `decisions.md`.
 
 ## Subtasks
 
@@ -47,7 +47,7 @@ Tiers and files are in the spec's table. Handoff points after 17-3 and after 17-
 - 17-4a GBA and 17-4b GBC: fill a Plan 14C created map with copied content (High, subject writes).
 - 17-4c GBA and 17-4d GBC: encounter inserters (High, subject writes).
 - 17-4e plan and commit routes with the acknowledgement gate and source digest (High, hub I/O).
-- 17-5a GBA and 17-5b GBC: tileset copy, per the ruling; GBC animation link, strip or cancel (High).
+- 17-5a GBA and 17-5b GBC: tileset copy, per the ruling; animation link, strip or cancel in both (High).
 - 17-6 the copy dialog, shared (Medium).
 - 17-7 build check and live acceptance on two scratch pairs per family.
 - 17-8 final review.
