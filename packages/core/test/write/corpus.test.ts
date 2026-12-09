@@ -563,7 +563,7 @@ describe("subject encounter surplus tables", () => {
         isDirty: false, encounterEdits: { originalJson: source, edits: [], inserts: [] },
       } as unknown as EditSession;
       const replacement = target.species === "SPECIES_NONE" ? "SPECIES_BULBASAUR" : "SPECIES_NONE";
-      setEncounterSlot(stubProject(), session, {
+      setEncounterSlot(stubProject({}), session, {
         baseLabel: target.baseLabel, method: target.method, slot: target.slot,
         field: "species", value: replacement,
       }, [replacement]);

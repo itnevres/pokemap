@@ -100,7 +100,11 @@ function publish(session: EditSession, e: EncounterEdits, expected: RawEncounter
         encounter_rate: actual.encounterRate,
         mons: actual.mons.map((mon) => ({ species: mon.species, min_level: mon.minLevel, max_level: mon.maxLevel })),
       };
-      if (!isDeepStrictEqual(table, entry[method])) {
+      const intended = entry[method] && {
+        encounter_rate: entry[method].encounter_rate,
+        mons: entry[method].mons.map((mon) => ({ species: mon.species, min_level: mon.min_level, max_level: mon.max_level })),
+      };
+      if (!isDeepStrictEqual(table, intended)) {
         throw new Error(`reader differs from intended ${entry.base_label}.${method}`);
       }
     }

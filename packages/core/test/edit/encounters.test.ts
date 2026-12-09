@@ -526,4 +526,25 @@ describe("reader visibility and fieldless group regressions", () => {
       baseLabel: "gRoute101", method: "land_mons", value: 35,
     }), session);
   });
+
+  it("allows edits to tables that carry extra keys the reader drops", () => {
+    const extra = `{
+      "wild_encounter_groups": [
+        {"label": "gOnly", "encounters": [
+          {"map": "MAP_A", "base_label": "gA", "land_mons": {
+            "encounter_rate": 20, "note": "keep",
+            "mons": [{"species": "SPECIES_X", "min_level": 5, "max_level": 5, "tag": "keep"}]
+          }}
+        ]}
+      ]
+    }`;
+    const { proj, session } = fixture(extra);
+    setEncounterRate(proj, session, { baseLabel: "gA", method: "land_mons", value: 30 });
+    setEncounterSlot(proj, session, { ...slotArgs, baseLabel: "gA" }, species);
+    const text = output(session);
+    expect(text).toContain('"note": "keep"');
+    expect(text).toContain('"tag": "keep"');
+    expect(stagedEncounters(session)!.forMap("MAP_A", "gOnly")[0]!.methods.land_mons)
+      .toEqual({ encounterRate: 30, mons: [{ species: "SPECIES_Y", minLevel: 5, maxLevel: 5 }] });
+  });
 });
