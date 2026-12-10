@@ -6,7 +6,7 @@ import { createServer as createHttp, type IncomingMessage, type Server, type Ser
 import { detectEngineFamily, probeEngineFamily } from "@pokemap/core/family";
 import { norm } from "@pokemap/core/config/paths";
 import type { BrowseEntry, BrowseResult, HubState, OpenConflict } from "@pokemap/core/hub/wire";
-import { createProjectHandler, type ProjectHandler } from "./index.js";
+import { createProjectHandler, type HubHooks, type ProjectHandler } from "./index.js";
 import { readRecent, pushRecent, recentHome } from "./recent.js";
 import { errorMessage } from "@pokemap/core/errorMessage";
 
@@ -21,6 +21,18 @@ export interface Hub {
   port: number;
   close(): Promise<void>;
   current(): ProjectHandler | null;
+  /** Rebuilds the current project from disk (same root); throws HubReloadError when any map has unsaved edits. */
+  reloadCurrent(): void;
+}
+
+export class HubReloadError extends Error {
+  code = "DIRTY_MAPS";
+  dirtyMaps: string[];
+  constructor(dirtyMaps: string[]) {
+    super(`DIRTY_MAPS: unsaved edits in ${dirtyMaps.length} map(s): ${dirtyMaps.join(", ")}`);
+    this.name = "HubReloadError";
+    this.dirtyMaps = dirtyMaps;
+  }
 }
 
 /**
@@ -221,6 +233,28 @@ export async function createHub(opts: { port?: number; home?: string; open?: str
   const home = recentHome(opts.home);
   let current: ProjectHandler | null = null;
 
+  const hooks: HubHooks = { dirtyMaps: () => current?.dirtyMaps() ?? [], reload: () => reloadCurrent() };
+
+  /** The one swap path shared by POST /api/hub/open and reloadCurrent. Callers do their own follow-ups. */
+  function swapTo(path: string, force: boolean): ProjectHandler {
+    const dirtyMaps = current?.dirtyMaps() ?? [];
+    if (dirtyMaps.length > 0 && !force) throw new HubReloadError(dirtyMaps);
+    const next = createProjectHandler(path, hooks); // a build failure propagates and leaves `current` untouched
+    // Swap BEFORE disposing the old handler (spec step 6): a request still in
+    // flight against `old` reads a handler about to be disposed, never one that
+    // already is -- there is no window where `current` points at a disposed handler.
+    const old = current;
+    current = next;
+    old?.dispose();
+    return next;
+  }
+
+  function reloadCurrent(): void {
+    if (!current) throw new Error("no project open");
+    const next = swapTo(current.info.root, false);
+    if (opts.prewarm) logWarmUp(next);
+  }
+
   // Checked before anything is opened or listening, so a bad folder leaves nothing running.
   const uiDir = opts.uiDir;
   let uiReal = "";
@@ -310,26 +344,16 @@ export async function createHub(opts: { port?: number; home?: string; open?: str
               return send(422, { error: (e as Error).message });
             }
 
-            const dirtyMaps = current?.dirtyMaps() ?? [];
-            if (dirtyMaps.length > 0 && !force) {
-              return send(409, { error: `unsaved edits in ${dirtyMaps.length} map(s)`, dirtyMaps } satisfies OpenConflict);
-            }
-
             let next: ProjectHandler;
             try {
-              next = createProjectHandler(path);
+              next = swapTo(path, force);
             } catch (e) {
+              if (e instanceof HubReloadError) {
+                return send(409, { error: `unsaved edits in ${e.dirtyMaps.length} map(s)`, dirtyMaps: e.dirtyMaps } satisfies OpenConflict);
+              }
               return send(500, { error: errorMessage(e) });
             }
 
-            // Swap BEFORE disposing the old handler (spec step 6): a request
-            // still in flight against `old` at this exact instant reads a
-            // handler that is about to be disposed, never one that already
-            // is -- there is no window where `current` points at a disposed
-            // handler.
-            const old = current;
-            current = next;
-            old?.dispose();
             // SR-F5: the swap above already committed -- a client must not
             // be told it failed (500) just because the follow-up
             // recent.json write couldn't happen (e.g. an unwritable home).
@@ -374,7 +398,7 @@ export async function createHub(opts: { port?: number; home?: string; open?: str
       throw new Error(`no such directory ${path}`);
     }
     detectEngineFamily(path); // throws its own named-marker message on refusal
-    current = createProjectHandler(path);
+    current = createProjectHandler(path, hooks);
     pushRecent(home, { path: current.info.root, family: current.family });
     if (opts.prewarm) {
       logWarmUp(current);
@@ -401,5 +425,6 @@ export async function createHub(opts: { port?: number; home?: string; open?: str
     port,
     close: () => new Promise<void>((r) => http.close(() => r())),
     current: () => current,
+    reloadCurrent,
   };
 }

@@ -1,0 +1,6 @@
+# 14C-2 mutation checks
+
+| mutant | result | counts | failing tests |
+|---|---|---|---|
+| M7 dirtyMaps hook empty | KILLED | ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | test 9: the hooks the hub gives every handler report dirty maps and reload the hub's current project 18870ms; test 9: the hooks the hub gives every handler report dirty maps and reload the hub's current project 2827ms; /node/ packages/server/test/hubReload.test.ts > hub reload seam (gba) > test 9: the hooks the hub gives every handler report dirty maps and reload the hub's current project; /node/ packages/server/test/hubReload.test.ts > hub reload seam (gbc) > test 9: the hooks the hub gives every handler report dirty maps and reload the hub's current project |
+| M8 reload hook omitted | KILLED | ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | test 9: the hooks the hub gives every handler report dirty maps and reload the hub's current project 19008ms; test 9: the hooks the hub gives every handler report dirty maps and reload the hub's current project 2812ms; /node/ packages/server/test/hubReload.test.ts > hub reload seam (gba) > test 9: the hooks the hub gives every handler report dirty maps and reload the hub's current project; /node/ packages/server/test/hubReload.test.ts > hub reload seam (gbc) > test 9: the hooks the hub gives every handler report dirty maps and reload the hub's current project |

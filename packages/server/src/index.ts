@@ -84,7 +84,9 @@ export type ProjectHandler =
       warmUp(names?: string[]): Promise<WarmResult>;
     };
 
-export function createProjectHandler(root: string, hooks: AddEventHooks = {}): ProjectHandler {
+export type HubHooks = AddEventHooks & { dirtyMaps?(): string[]; reload?(): void };
+
+export function createProjectHandler(root: string, hooks: HubHooks = {}): ProjectHandler {
   if (detectEngineFamily(root) === "gbc") return createGbcProjectHandler(root, hooks);
 
   const project = openProject(root);
