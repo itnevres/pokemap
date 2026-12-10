@@ -53,7 +53,14 @@ function methodPayload(enc: Encounters, group: EncounterGroup, mapId: string, in
 export function createGbaEncounterOps(project: Project, speciesList: () => readonly string[]): EncounterFamilyOps<SessionEntry> {
   const file = relative(project.paths.root, project.paths.wildEncountersJson).replace(/\\/g, "/");
   return {
-    snapshot: snapshotOf,
+    // An empty `encounterEdits` (a slot set to its on-disk value) is the same state as none: normalise it, or the
+    // route would see "no change" as a change and push an undo step / mark a fresh session dirty.
+    snapshot(session) {
+      const snap = snapshotOf(session);
+      const staged = snap.encounterEdits;
+      if (staged && staged.edits.length === 0 && staged.inserts.length === 0) snap.encounterEdits = undefined;
+      return snap;
+    },
     targetFile(body) {
       if (!OPS.includes(body.op as string)) throw new EncounterBadRequest(`unknown op ${JSON.stringify(body.op)}; expected one of ${OPS.join(", ")}`);
       return file;

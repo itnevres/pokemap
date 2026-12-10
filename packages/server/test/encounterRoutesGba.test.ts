@@ -1,5 +1,5 @@
 // Plan 3 row 3c (step B): GET|POST /api/edit/:map/encounters on the GBA hub, against a temporary copy of the subject.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -60,6 +60,12 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA encounter routes (temporary subj
     }
   });
 
+  // Every test leaves no session behind, even when one of its assertions throws before its own cleanup.
+  afterEach(async () => {
+    await discard(MAP);
+    await discard(OTHER);
+  });
+
   it("GET answers the staged payload with the spec percentages, and never opens a session", async () => {
     const { status, body } = await get(`/api/edit/${MAP}/encounters`);
     expect(status).toBe(200);
@@ -92,15 +98,17 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA encounter routes (temporary subj
 
   it("a slot edit stages into the payload, marks the session dirty, and undo restores it", async () => {
     const before = (await get(`/api/edit/${MAP}/encounters`)).body.variants[0].methods.land_mons.slots[0];
-    const edited = await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: 40 });
+    const diskBefore = disk();
+    const next = before.maxLevel === 40 ? 41 : 40; // always a real change, whatever the file already holds
+    const edited = await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: next });
     expect(edited.status, JSON.stringify(edited.body)).toBe(200);
     expect(edited.body.pending).toBe(true);
-    expect(edited.body.variants[0].methods.land_mons.slots[0]).toMatchObject({ species: before.species, minLevel: before.minLevel, maxLevel: 40 });
+    expect(edited.body.variants[0].methods.land_mons.slots[0]).toMatchObject({ species: before.species, minLevel: before.minLevel, maxLevel: next });
     expect(edited.body.session).toMatchObject({ isDirty: true, canUndo: true, canRedo: false });
-    expect(disk()).not.toContain('"max_level": 40'); // staged only
+    expect(disk()).toBe(diskBefore); // staged only: the bytes on disk are unchanged
     const reread = (await get(`/api/edit/${MAP}/encounters`)).body;
     expect(reread.pending).toBe(true);
-    expect(reread.variants[0].methods.land_mons.slots[0].maxLevel).toBe(40);
+    expect(reread.variants[0].methods.land_mons.slots[0].maxLevel).toBe(next);
 
     const undone = await post(`/api/edit/${MAP}/undo`);
     expect(undone.body).toMatchObject({ isDirty: false, canUndo: false, canRedo: true });
@@ -109,7 +117,7 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA encounter routes (temporary subj
     expect(restored.variants[0].methods.land_mons.slots[0]).toEqual(before);
     const redone = await post(`/api/edit/${MAP}/redo`);
     expect(redone.body.isDirty).toBe(true);
-    expect((await get(`/api/edit/${MAP}/encounters`)).body.variants[0].methods.land_mons.slots[0].maxLevel).toBe(40);
+    expect((await get(`/api/edit/${MAP}/encounters`)).body.variants[0].methods.land_mons.slots[0].maxLevel).toBe(next);
     await discard(MAP);
   });
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fishGroupUseCounts, fishGroupUsers, roamJumpTargetCount, timeGroupRodRows, treemonSetUsers } from "../../../src/gbc/edit/wildSharing.js";
 import type { GbcFishGroup, GbcFishRodRecord } from "../../../src/gbc/model/types.js";
 import { openGbcProject } from "../../../src/gbc/project.js";
-import { gbcCorpusRoots, itWithGbcCorpus } from "../helpers/corpus.js";
+import { GBC_SUBJECT_ROOT, gbcCorpusRoots, gbcWildLoadableRoots, itWithGbcCorpus } from "../helpers/corpus.js";
 
 const pct = { raw: "100 percent", resolved: 255 };
 const species = (name: string): GbcFishRodRecord => ({ chance: pct, kind: "species", species: name, level: 10 });
@@ -169,7 +169,9 @@ describe("wildSharing against the GBC corpus", () => {
   });
 
   itWithGbcCorpus("treemonSetUsers equals a per-row regex count of treemon_maps.asm on every root", () => {
-    for (const root of gbcCorpusRoots()) {
+    const roots = gbcWildLoadableRoots();
+    expect(roots).toContain(GBC_SUBJECT_ROOT); // roots the loader refuses are skipped, the subject never is
+    for (const root of roots) {
       const wild = openGbcProject(root).wild();
       const { tree, rock } = sourceTreemonRows(root);
       expect(tree.size).toBeGreaterThan(2);
@@ -184,7 +186,9 @@ describe("wildSharing against the GBC corpus", () => {
   });
 
   itWithGbcCorpus("timeGroupRodRows equals a regex walk of fish.asm (stacked labels counted per reading group)", () => {
-    for (const root of gbcCorpusRoots()) {
+    const roots = gbcWildLoadableRoots();
+    expect(roots).toContain(GBC_SUBJECT_ROOT); // roots the loader refuses are skipped, the subject never is
+    for (const root of roots) {
       const wild = openGbcProject(root).wild();
       const expected = sourceTimeGroupRows(root);
       expect(expected.size).toBeGreaterThan(0);
@@ -193,7 +197,9 @@ describe("wildSharing against the GBC corpus", () => {
   });
 
   itWithGbcCorpus("roamJumpTargetCount equals a regex count of roam_map jump arguments on every root", () => {
-    for (const root of gbcCorpusRoots()) {
+    const roots = gbcWildLoadableRoots();
+    expect(roots).toContain(GBC_SUBJECT_ROOT); // roots the loader refuses are skipped, the subject never is
+    for (const root of roots) {
       const wild = openGbcProject(root).wild();
       const jumpCounts = new Map<string, number>();
       for (const line of lines(root, "data/wild/roammon_maps.asm")) {

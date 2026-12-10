@@ -78,7 +78,12 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC encounter routes (tempora
   it("GET answers the staged payload (hand-read percent oracle) and never opens a session", async () => {
     const { status, body } = await get(url(A));
     expect(status).toBe(200);
-    expect(body).toMatchObject({ mapName: A, mapConst: "ROUTE_30", pending: [], unavailable: false, defects: [] });
+    expect(body).toMatchObject({ mapName: A, mapConst: "ROUTE_30", pending: [], unavailable: false });
+    // The subject's kanto_grass.asm has no final `db -1`; the loader reports exactly that known defect (Decision 4) and nothing else.
+    // The oracle is the file itself, so a repaired subject (terminator present) expects no defects at all.
+    const kantoTerminated = /^\s*db\s+-1\b/m.test(readFileSync(`${GBC_SUBJECT_ROOT}/data/wild/kanto_grass.asm`, "utf8"));
+    expect(body.defects.map((d: any) => d.file)).toEqual(kantoTerminated ? [] : ["data/wild/kanto_grass.asm"]);
+    if (!kantoTerminated) expect(body.defects[0]).toMatchObject({ kind: "gameplay", message: expect.stringContaining("db -1") });
     const grass = body.tables.find((t: any) => t.kind === "grass" && !t.swarm);
     expect(grass).toMatchObject({ file: J_GRASS, mapId: "ROUTE_30" });
     expect(grass.rates.morn).toMatchObject({ raw: "10 percent", percent: 10 });
@@ -154,18 +159,21 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC encounter routes (tempora
   }
 
   it("a staged slot edit shows in sources and percentages (E8), and undo restores constEdits", async () => {
-    const sp = await species("ALAKAZAM");
     const before = await enc(A);
+    // A species this map's sources do not mention yet (ALAKAZAM is already in Route30's tables, so it cannot prove the edit shows).
+    const taken = JSON.stringify(before.sources);
+    const sp: string = before.speciesList.find((x: string) => !taken.includes(`"${bare(x)}"`));
+    expect(sp).toBeDefined();
     const edited = await op(A, { op: "slot", file: J_GRASS, mapId: "ROUTE_30", kind: "grass", time: "nite", slot: 2, species: sp });
     expect(edited.status, JSON.stringify(edited.body)).toBe(200);
-    expect(bare(edited.body.tables.find((t: any) => t.kind === "grass").rows.nite[2].species)).toBe("ALAKAZAM");
-    expect(JSON.stringify(edited.body.sources)).toContain("ALAKAZAM");
-    expect(JSON.stringify(before.sources)).not.toContain("ALAKAZAM");
+    expect(bare(edited.body.tables.find((t: any) => t.kind === "grass").rows.nite[2].species)).toBe(bare(sp));
+    expect(JSON.stringify(edited.body.sources)).toContain(`"${bare(sp)}"`);
+    expect(taken).not.toContain(`"${bare(sp)}"`);
     const undone = await post(`/api/edit/${A}/undo`);
     expect(undone.body).toMatchObject({ isDirty: false, canUndo: false, canRedo: true });
     expect(await enc(A)).toEqual(before);
     expect((await post(`/api/edit/${A}/redo`)).body.isDirty).toBe(true);
-    expect(bare((await enc(A)).tables.find((t: any) => t.kind === "grass").rows.nite[2].species)).toBe("ALAKAZAM");
+    expect(bare((await enc(A)).tables.find((t: any) => t.kind === "grass").rows.nite[2].species)).toBe(bare(sp));
   });
 
   it("setting a value to itself pushes no undo command and leaves a fresh session clean", async () => {

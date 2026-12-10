@@ -5,7 +5,7 @@ import { gbcWildNames, loadGbcWildData } from "../../src/gbc/load/encounters.js"
 import { openGbcProject } from "../../src/gbc/project.js";
 import { openProject } from "../../src/project.js";
 import { makeGbaFixture } from "../blockEdit/gbaFixture.js";
-import { GBC_SUBJECT_ROOT, copyGbcSubjectToTemp, hasGbcProject, gbcCorpusRoots, itWithGbcCorpus, removeTemp } from "../gbc/helpers/corpus.js";
+import { GBC_SUBJECT_ROOT, copyGbcSubjectToTemp, hasGbcProject, gbcCorpusRoots, gbcWildLoadableRoots, itWithGbcCorpus, removeTemp } from "../gbc/helpers/corpus.js";
 
 const encountersJson = (minLevel: number): string => JSON.stringify({
   wild_encounter_groups: [{
@@ -15,6 +15,12 @@ const encountersJson = (minLevel: number): string => JSON.stringify({
     encounters: [{ map: "MAP_X", base_label: "gX", land_mons: { encounter_rate: 20, mons: [{ min_level: minLevel, max_level: 9, species: "SPECIES_A" }] } }],
   }],
 }, null, 2);
+
+/** Replaces the first `db <rate>` (whitespace-insensitive) with `db <next>`; String.raw keeps every backslash. */
+function replaceFirstRate(text: string, rate: string, next: string): string {
+  const escaped = rate.trim().split(/\s+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)).join(String.raw`\s+`);
+  return text.replace(new RegExp(String.raw`(db\s+)${escaped}`), (_m, head: string) => head + next);
+}
 
 describe("Project.forgetEncounters", () => {
   let root = "";
@@ -55,7 +61,7 @@ describe("GbcProject.forgetWild", () => {
     const path = join(tmp, grassFile);
     const text = readFileSync(path, "utf8");
     const firstRate = before.grass[0]!.rates.morn.raw;
-    const edited = text.replace(new RegExp(`(db\s+)${firstRate.replace(/\s+/g, "\s+")}`), "$1" + (firstRate === "1 percent" ? "2 percent" : "1 percent"));
+    const edited = replaceFirstRate(text, firstRate, firstRate === "1 percent" ? "2 percent" : "1 percent");
     expect(edited).not.toBe(text);
     writeFileSync(path, edited);
 
@@ -77,7 +83,7 @@ describe("loadGbcWildData overrides and gbcWildNames", () => {
     const base = loadGbcWildData(GBC_SUBJECT_ROOT);
     const firstRate = base.grass[0]!.rates.morn.raw;
     const newRate = firstRate === "1 percent" ? "2 percent" : "1 percent";
-    const edited = disk.replace(new RegExp(`(db\s+)${firstRate.replace(/\s+/g, "\s+")}`), "$1" + newRate);
+    const edited = replaceFirstRate(disk, firstRate, newRate);
     expect(edited).not.toBe(disk);
 
     const staged = loadGbcWildData(GBC_SUBJECT_ROOT, new Map([["data/wild/johto_grass.asm", edited]]));
@@ -104,7 +110,9 @@ describe("loadGbcWildData overrides and gbcWildNames", () => {
   });
 
   itWithGbcCorpus("gbcWildNames equals the names the loader parsed against", () => {
-    for (const root of gbcCorpusRoots()) {
+    const loadable = gbcWildLoadableRoots();
+    expect(loadable).toContain(GBC_SUBJECT_ROOT); // the loop below cannot pass vacuously
+    for (const root of loadable) {
       const { fishGroupNames, treemonSetNames } = gbcWildNames(root);
       const wild = loadGbcWildData(root);
       expect(fishGroupNames.length).toBeGreaterThan(3);
@@ -115,11 +123,22 @@ describe("loadGbcWildData overrides and gbcWildNames", () => {
     }
   });
 
+  itWithGbcCorpus("gbcWildNames still answers on a root the loader refuses (it reads only the constants files, never treemons.asm)", () => {
+    const loadable = new Set(gbcWildLoadableRoots());
+    for (const root of gbcCorpusRoots().filter((r) => !loadable.has(r))) {
+      expect(() => loadGbcWildData(root), root).toThrow(/treemons\.asm/);
+      const { fishGroupNames, treemonSetNames } = gbcWildNames(root);
+      expect(fishGroupNames.length, root).toBeGreaterThan(3);
+      expect(treemonSetNames.length, root).toBeGreaterThan(3);
+      expect(fishGroupNames, root).not.toContain("FISHGROUP_NONE");
+    }
+  });
+
   itWithGbcCorpus("gbcWildNames honours an override of the constants file", () => {
     const text = readFileSync(`${GBC_SUBJECT_ROOT}/constants/map_data_constants.asm`, "utf8");
     const { fishGroupNames } = gbcWildNames(GBC_SUBJECT_ROOT);
     const dropped = fishGroupNames[fishGroupNames.length - 1]!;
-    const trimmed = text.split(/\r?\n/).filter((line) => !new RegExp(`\b${dropped}\b`).test(line)).join("\n");
+    const trimmed = text.split(/\r?\n/).filter((line) => !new RegExp(String.raw`\b${dropped}\b`).test(line)).join("\n");
     expect(gbcWildNames(GBC_SUBJECT_ROOT, new Map([["constants/map_data_constants.asm", trimmed]])).fishGroupNames).not.toContain(dropped);
   });
 });
