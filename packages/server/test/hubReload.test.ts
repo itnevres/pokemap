@@ -139,6 +139,19 @@ for (const c of CASES) {
           writeFileSync(asmPath, text.replace(line[0], line[0] + line[0]));
           hub.reloadCurrent();
           expect(await objectCount()).toBe(before + 1);
+
+          // Map-list/attributes data is read once at open (core/gbc/load/map.ts):
+          // a changed connection offset must show in /api/world only after a reload.
+          const attrPath = join(scratch, "data/maps/attributes.asm");
+          const attr = readFileSync(attrPath, "utf8");
+          const edge = "connection west, Route29, ROUTE_29, 0";
+          if (!attr.includes(edge)) throw new Error("attributes.asm lost the NewBarkTown west connection line");
+          const world = async () => JSON.stringify(await getJson(port, "/api/world"));
+          const worldBefore = await world();
+          writeFileSync(attrPath, attr.replace(edge, "connection west, Route29, ROUTE_29, 2"));
+          expect(await world()).toBe(worldBefore); // stale until reload
+          hub.reloadCurrent();
+          expect(await world()).not.toBe(worldBefore); // attributes re-read, not the old GbcProject
         }
       });
     });
@@ -217,7 +230,14 @@ for (const c of CASES) {
           // leaves every maps.asm header orphaned, which the GBC loader rejects.
           writeFileSync(join(scratch, "data/maps/attributes.asm"), "");
         }
-        expect(() => hub.reloadCurrent()).toThrow();
+        let thrown: unknown;
+        try {
+          hub.reloadCurrent();
+        } catch (e) {
+          thrown = e;
+        }
+        expect(thrown).toBeInstanceOf(Error);
+        expect(thrown).not.toBeInstanceOf(HubReloadError); // a build failure, not the dirty guard
         expect(hub.current()).toBe(old);
         expect(old.dirtyMaps()).toEqual([]);
         expect(await probeStatus(old)).toBe(200);
@@ -250,6 +270,9 @@ for (const c of CASES) {
         hooks.reload();
         expect(hub.current()).not.toBe(first); // reload() rebuilt and swapped
         expect(hub.current()!.info.root).toBe(first.info.root);
+        expect(await probeStatus(first)).toBe(503); // old handler disposed
+        // The handler built by swapTo must carry the same hooks (a dropped `hooks` argument would strand 14C-7).
+        expect(calls[calls.length - 1]![1]).toBe(hooks);
 
         const map = c.dirtyMap;
         const port = hub.port;
