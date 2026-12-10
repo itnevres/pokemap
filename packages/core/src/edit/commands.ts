@@ -48,9 +48,16 @@ export class EditCommandStack<S extends { isDirty: boolean } = EditSession> {
     session.isDirty = this.isDirty();
   }
 
-  undo(session: S): void {
-    const command = this.undoStack.pop();
+  /** Like `redo`: `validate` sees the state the undo would produce and may throw to refuse it, before anything changes. */
+  undo(session: S, validate?: (candidate: S) => void): void {
+    const command = this.undoStack[this.undoStack.length - 1];
     if (!command) return; // unbounded but not infinite -- past the start is a no-op
+    if (validate) {
+      const candidate = structuredClone(session);
+      command.revert(candidate);
+      validate(candidate);
+    }
+    this.undoStack.pop();
     command.revert(session);
     this.redoStack.push(command);
     session.isDirty = this.isDirty();

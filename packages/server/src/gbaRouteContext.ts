@@ -11,6 +11,7 @@ import type { AtomicEntry } from "@pokemap/core/write/atomic";
 import type { formatDiffJson } from "@pokemap/core/write/diff";
 import type { refreshGbaLinkedSigns } from "./signRefresh.js";
 import type { EventKind } from "@pokemap/core/edit/events";
+import type { InvalidatorList } from "./commitInvalidators.js";
 
 /**
  * Plan H I1: the closure values the GBA read routes (gbaReadRoutes.ts) read from
@@ -68,4 +69,6 @@ export interface GbaEditRouteContext extends Pick<GbaRouteContext, "project" | "
   ) => { map: EditSession["map"]; isDirty: boolean; extra?: T };
   getAllMapsForWarpScan: () => { mapId: string; map: ReturnType<Project["map"]> }[];
   EVENT_KINDS: Set<EventKind>;
+  /** Plan 3 E10: the named cache-forgetting hooks the commit route runs (encounters, coverage, species, the project's encounters). */
+  invalidators: InvalidatorList;
 }

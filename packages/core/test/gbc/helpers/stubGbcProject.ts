@@ -30,6 +30,7 @@ export function stubGbcProject(overrides: Partial<GbcProject> = {}): GbcProject 
     layout: unused("layout"),
     paddingWidth: unused("paddingWidth"),
     wild: unused("wild"),
+    forgetWild: unused("forgetWild"),
     waterCollisionValues: unused("waterCollisionValues"),
     groupNames: unused("groupNames"),
     collisionInfo: unused("collisionInfo"),

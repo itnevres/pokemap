@@ -42,6 +42,7 @@ import { openGbcProject, type GbcProject } from "@pokemap/core/gbc/project";
 import { loadGbcMapEvents } from "@pokemap/core/gbc/load/events";
 import { renderGbcMap, renderGbcMapMetatile } from "@pokemap/core/gbc/render/map";
 import { buildGbcWorld, type GbcWorld } from "@pokemap/core/gbc/world/connections";
+import { createInvalidatorList } from "./commitInvalidators.js";
 import { placeNearWarps, type WarpLink } from "@pokemap/core/world/nearWarp";
 import { gbcWarpLinks, gbcWarpConnectedMapsFrom } from "@pokemap/core/world/nearWarpAdapters";
 import {
@@ -354,19 +355,25 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
   // and metatile art), so they stay.
   const edit = createGbcEditRoutes(proj, {
     ...hooks, symbols,
+    speciesList: () => getSpecies(),
     clearTilesetCaches: () => {
       renderCache.clear();
       metatileCache.clear();
       warpCache = undefined;
       coverageCache = undefined;
     },
-    onCommit: () => {
-      symbols.invalidate(); edit.invalidateOptions();
-      renderCache.clear();
-      warpCache = undefined;
-      coverageCache = undefined;
-    },
+    // Plan 3 E10: a commit can write data/wild/*.asm, so every cache derived from it is forgotten through
+    // ONE named list (`commitHookNames` lets a test prove each is registered). `onCommit` also runs after a
+    // failed commit; it only drops caches, which is harmless.
+    onCommit: () => invalidators.run(),
   });
+  const invalidators = createInvalidatorList();
+  invalidators.add("symbols", () => symbols.invalidate());
+  invalidators.add("options", () => edit.invalidateOptions());
+  invalidators.add("render", () => renderCache.clear());
+  invalidators.add("warp", () => { warpCache = undefined; });
+  invalidators.add("coverage", () => { coverageCache = undefined; });
+  invalidators.add("wild", () => proj.forgetWild());
 
   // Plan H H-b: the seven sidecar routes both families share. GBC's own
   // deps: the `mapNames` Set above for `knownMap`, `gbcWarpConnectedMapsFrom`
@@ -650,6 +657,7 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
     handle,
     // The hub's unsaved-edits guard (409 on /api/hub/open) reads this.
     dirtyMaps: () => edit.dirtyMaps(),
+    commitHookNames: () => invalidators.names(),
     dispose: () => {
       symbols.invalidate(); edit.invalidateOptions();
       disposed = true;

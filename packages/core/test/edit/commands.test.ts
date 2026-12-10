@@ -153,3 +153,21 @@ it("redo validation refusal preserves the session and redo history", () => {
   expect(session.blocks).toEqual(next);
   expect(stack.canRedo()).toBe(false);
 });
+
+it("undo validation refusal preserves the session, the undo stack and the dirty flag", () => {
+  const session = fakeSession([{ metatileId: 1, collision: 0, elevation: 0 }]);
+  const stack = new EditCommandStack();
+  const prev = session.blocks;
+  const next = [{ metatileId: 2, collision: 0, elevation: 0 }];
+  stack.push(session, setBlocksCommand(prev, next));
+  expect(() => stack.undo(session, candidate => { expect(candidate.blocks).toEqual(prev); throw new Error("owned"); })).toThrow("owned");
+  expect(session.blocks).toEqual(next);
+  expect(session.isDirty).toBe(true);
+  expect(stack.canUndo()).toBe(true);
+  expect(stack.canRedo()).toBe(false);
+  stack.undo(session, candidate => expect(candidate.blocks).toEqual(prev));
+  expect(session.blocks).toEqual(prev);
+  expect(stack.canUndo()).toBe(false);
+  expect(stack.canRedo()).toBe(true);
+  expect(session.isDirty).toBe(false);
+});

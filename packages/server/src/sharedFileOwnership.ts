@@ -1,0 +1,53 @@
+import { resolve } from "node:path";
+import { BlockEditRefusal, type BlockEditCode } from "@pokemap/core/blockEdit/types";
+import type { EditSession } from "@pokemap/core/write/save";
+import type { GbcEditSession } from "@pokemap/core/gbc/write/save";
+
+/**
+ * One owner per shared project file (Plan 3 row 3c). A file several maps can
+ * edit as a whole -- GBA `wild_encounters.json`, a GBC `data/wild/*.asm`, a
+ * constants header -- is staged in the first map's session, and a second map
+ * must wait rather than stage an edit whose baseline is about to go stale.
+ * `blockEditOwnership.ts` covers tileset files; this covers the rest.
+ */
+
+/** The GBA wild file, relative to the project root. Its staged edits live in `EditSession.encounterEdits`. */
+export const GBA_WILD_ENCOUNTERS_PATH = "src/data/wild_encounters.json";
+
+export interface SharedFileEntry {
+  session: EditSession | GbcEditSession;
+}
+
+/**
+ * True when `session` holds a staged edit to `path` (relative to `root`; both
+ * sides are resolved before comparing). GBA: a `scriptReplaces` entry for it,
+ * or staged `encounterEdits` (at least one edit or insert) when `path` is the
+ * wild file. GBC: a `constEdits` entry for it, whole-file replacements being
+ * how every `data/wild/*.asm` edit is staged.
+ */
+export function holdsSharedFile(session: EditSession | GbcEditSession, root: string, path: string): boolean {
+  const target = resolve(root, path);
+  if ("eventsText" in session) return (session.constEdits ?? []).some(edit => resolve(root, edit.path) === target);
+  if ((session.scriptReplaces ?? []).some(edit => resolve(root, edit.path) === target)) return true;
+  const staged = session.encounterEdits;
+  return staged !== undefined && staged.edits.length + staged.inserts.length > 0 && resolve(root, GBA_WILD_ENCOUNTERS_PATH) === target;
+}
+
+/** The alphabetically first OTHER map whose session holds `path`, or undefined. */
+export function sharedFileOwner(entries: Iterable<[string, SharedFileEntry]>, root: string, mapName: string, path: string): string | undefined {
+  return [...entries]
+    .filter(([name, entry]) => name !== mapName && holdsSharedFile(entry.session, root, path))
+    .map(([name]) => name)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[0];
+}
+
+/**
+ * Throws `BlockEditRefusal(code, "<path>: <owner> has unsaved edits to this
+ * file; save or discard them there first")` when another open session holds a
+ * staged edit to `path`. The caller's own session is never refused; with no
+ * other session open nothing is.
+ */
+export function requireSharedFileOwnership(entries: Iterable<[string, SharedFileEntry]>, root: string, mapName: string, path: string, code: BlockEditCode = "NOT_OWNER"): void {
+  const owner = sharedFileOwner(entries, root, mapName, path);
+  if (owner !== undefined) throw new BlockEditRefusal(code, `${path}: ${owner} has unsaved edits to this file; save or discard them there first`);
+}

@@ -32,6 +32,7 @@ export function stubProject(overrides: Partial<Project>): Project {
     forgetMap: unused("forgetMap"),
     mapNames: () => [],
     encounters: unused("encounters"),
+    forgetEncounters: unused("forgetEncounters"),
     ...overrides,
     tilesetPathsUnchecked: overrides.tilesetPathsUnchecked ?? overrides.tilesetPaths ?? unused("tilesetPathsUnchecked"),
   };
