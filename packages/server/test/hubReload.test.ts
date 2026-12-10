@@ -4,7 +4,7 @@
 // Every test works on a fresh scratch copy of a subject project (never the
 // real SUBJECT_ROOT / GBC_SUBJECT_ROOT). Both families run through the same
 // helpers via `describe.skipIf` per family, exactly like hub.test.ts.
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi, type Mock } from "vitest";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttp, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -15,6 +15,12 @@ import { norm } from "@pokemap/core/config/paths";
 import { SUBJECT_ROOT, hasProject } from "@pokemap/core/test/helpers/corpus.js";
 import { GBC_SUBJECT_ROOT, hasGbcProject } from "@pokemap/core/test/gbc/helpers/corpus.js";
 import { COPY_ALLOW_LISTS, createScratchDir, removeScratchDir, type Family } from "@pokemap/core/test/helpers/testRoots.js";
+
+// Passthrough spy: lets test 9 read the `hooks` argument the hub hands to every handler it builds.
+vi.mock("../src/index.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/index.js")>();
+  return { ...actual, createProjectHandler: vi.fn(actual.createProjectHandler) };
+});
 
 const homes: string[] = [];
 function makeHome(): string {
@@ -231,6 +237,30 @@ for (const c of CASES) {
     });
 
     // Same-root open through the existing swap path: unchanged observable behaviour.
+    // Mutation oracles: hub hands the handler a `dirtyMaps` hook that always
+    // returns [] (M7), or no `reload` hook (M8). Nothing in the handlers reads
+    // these hooks until 14C-7, so the hub's own wiring is pinned here.
+    it("test 9: the hooks the hub gives every handler report dirty maps and reload the hub's current project", { timeout: 60_000 }, async () => {
+      await withOpenHub(c.family, c.src, async (hub) => {
+        const calls = (createProjectHandler as unknown as Mock).mock.calls;
+        const hooks = calls[calls.length - 1]![1] as { dirtyMaps(): string[]; reload(): void };
+        expect(hooks.dirtyMaps()).toEqual([]);
+
+        const first = hub.current()!;
+        hooks.reload();
+        expect(hub.current()).not.toBe(first); // reload() rebuilt and swapped
+        expect(hub.current()!.info.root).toBe(first.info.root);
+
+        const map = c.dirtyMap;
+        const port = hub.port;
+        await postJson(port, `/api/edit/${map}/paint/begin`, {});
+        await postJson(port, `/api/edit/${map}/paint/apply`, PAINT);
+        await postJson(port, `/api/edit/${map}/paint/end`, {});
+        expect(hooks.dirtyMaps()).toEqual([map]); // reads the hub's CURRENT handler
+        expect(() => hooks.reload()).toThrow(HubReloadError);
+      });
+    });
+
     it("test 8: POST /api/hub/open on the same root swaps to a new handler and disposes the old one", { timeout: 60_000 }, async () => {
       await withOpenHub(c.family, c.src, async (hub, scratch) => {
         const old = hub.current()!;
