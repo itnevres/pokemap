@@ -51,7 +51,7 @@ function methodPayload(enc: Encounters, group: EncounterGroup, mapId: string, in
  * injected (the hub's cached `allSpecies`), never read here.
  */
 export function createGbaEncounterOps(project: Project, speciesList: () => readonly string[]): EncounterFamilyOps<SessionEntry> {
-  const file = relative(project.paths.root, project.paths.wildEncountersJson).replace(/\/g, "/");
+  const file = relative(project.paths.root, project.paths.wildEncountersJson).replace(/\\/g, "/");
   return {
     snapshot: snapshotOf,
     targetFile(body) {
