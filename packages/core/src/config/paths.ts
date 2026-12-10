@@ -3,6 +3,9 @@ import { posix } from "node:path";
 /** Project-root-relative location of the pattern library (tracked, not `.pokemap/`). */
 export const PATTERN_LIBRARY_PATH = "pokemap/patterns.json";
 
+/** Project-root-relative location of the terrain brush library (tracked, not `.pokemap/`). */
+export const TERRAIN_LIBRARY_PATH = "pokemap/terrain-brushes.json";
+
 /** True when a project-relative path from decomp data stays inside the project root. False for ".." climbs (also after normalising), absolute paths, UNC, and drive letters; backslashes count as separators. */
 export function insideRoot(rel: string): boolean {
   const n = posix.normalize(rel.replace(/\\/g, "/"));
