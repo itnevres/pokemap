@@ -4,7 +4,7 @@ Copy a map from one loaded game to another of the same family (D15). Everything 
 
 ## Status
 
-Open. Not started; needs a spec first.
+Open. Spec written: [2026-12-09-pokemap-plan-17-copy-maps-design.md](../specs/2026-12-09-pokemap-plan-17-copy-maps-design.md) (measurements, rulings K1-K22, verification, every question answered). Not started.
 
 ## Depends on
 
@@ -17,7 +17,7 @@ Open. Not started; needs a spec first.
 
 ## Requirements
 
-**GBA tileset copy (D31).** PokeMap writes the copy (trap 2), refusing two cases with their reasons: a tileset whose header has an animation callback (that is engine code, not data), and a secondary tileset whose paired primary is neither in the destination nor copied with it (its metatiles index the primary's tiles and palettes). The build check (D29) is its acceptance. Phase 17-5 is in scope for both families.
+**GBA tileset copy (D31).** PokeMap writes the copy (trap 2). A tileset whose header has an animation callback is copied with the callback linked when the destination has the function, otherwise the user is told where the source function lives and chooses strip or cancel; PokeMap never copies the routine. It refuses one case with its reason: a secondary tileset whose paired primary is neither in the destination nor copied with it (its metatiles index the primary's tiles and palettes). The build check (D29) is its acceptance. Phase 17-5 is in scope for both families.
 
 ## Traps and pitfalls
 
@@ -31,28 +31,27 @@ Open. Not started; needs a spec first.
 
 ## Questions
 
-**Rulings.** GBA tilesets are copied, with the two refusals above (D31). The build check (D29) is the acceptance test.
+**Rulings.** GBA tilesets are copied, with the refusal and the animation flow above (D31 as amended). The build check (D29) is the acceptance test.
 
-**Open, for the spec interview:**
+**Settled with the user (2026-12-09).** Missing symbols are flagged, listed and need an explicit acknowledgement. One map first; several maps are row 17-9. A GBC tileset with an animation links to the destination's routine when it exists; otherwise the user is told the source file and label, can copy it by hand first, and chooses strip or cancel (never silent). The other questions proceed on the spec's defaults.
 
-1. Which side is open: copy into the open project from a second one picked in the dialog (recommended), or out of it.
-2. Missing symbols: flag only, or create flags and vars through Add Event's free-slot rules. Recommendation: flag only.
-3. Whether a copy between two different GBA engines is allowed. Recommendation: same engine profile only.
-4. Several maps at once (a dungeon). Recommendation: one map first; several as a later phase.
-5. Encounters whose species the destination lacks: dropped with a notice, or the copy refused.
+**Also settled (2026-12-09):** a GBA tileset callback follows the same flow as a GBC animation (link if present, else warn, then strip or cancel); D31 is amended in `decisions.md`.
 
 ## Subtasks
 
-Provisional phases:
+Tiers and files are in the spec's table. Handoff points after 17-3 and after 17-5b.
 
-- 17-1 second read-only project in the hub (High, hub I/O).
-- 17-2 what a map depends on, per family (High, parsing).
-- 17-3 the missing-and-colliding report against the destination (High, oracle).
-- 17-4 fill a Plan 14C created map with copied content, per family (High, subject writes).
-- 17-5 tileset copy per family, per the ruling (High).
+- 17-1 second read-only project in the hub, source routes (High, hub I/O).
+- 17-2 what a map depends on, per family: the bundle reader, rename, engine-profile compare (High, parsing).
+- 17-3 the missing-and-colliding report against the destination, warp resolution, metatile range check (High, oracle).
+- 17-4a GBA and 17-4b GBC: fill a Plan 14C created map with copied content (High, subject writes).
+- 17-4c GBA and 17-4d GBC: encounter inserters (High, subject writes).
+- 17-4e plan and commit routes with the acknowledgement gate and source digest (High, hub I/O).
+- 17-5a GBA and 17-5b GBC: tileset copy, per the ruling; animation link, strip or cancel in both (High).
 - 17-6 the copy dialog, shared (Medium).
-- 17-7 live acceptance on two scratch corpora per family.
+- 17-7 build check and live acceptance on two scratch pairs per family.
 - 17-8 final review.
+- 17-9 several maps at once (High; starts after phase one).
 
 ## Acceptance
 
