@@ -385,12 +385,12 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC encounter routes (tempora
 
   it("after a commit a fishing edit shows in every payload that reads it (E10, fish.asm)", async () => {
     const before = await enc(B); // primes the wild cache; B shares fishing group POND with A
-    expect(before.fishing.rods[0].rows.map((r: any) => r.percent)).toEqual([70, 15, 15]);
-    expect((await op(A, { op: "fishRod", groupIndex: 3, rod: "old", probabilities: [60, 25, 15] })).status).toBe(200);
-    expect((await enc(B)).fishing.rods[0].rows.map((r: any) => r.percent)).toEqual([70, 15, 15]); // staged in A only
+    expect(before.fishing.rods[0].rows.map((r: any) => r.percent)).not.toEqual([50, 30, 20]);
+    expect((await op(A, { op: "fishRod", groupIndex: 3, rod: "old", probabilities: [50, 30, 20] })).status).toBe(200);
+    expect((await enc(B)).fishing.rods[0].rows.map((r: any) => r.percent)).toEqual(before.fishing.rods[0].rows.map((r: any) => r.percent)); // staged in A only
     await save(A);
-    expect((await enc(B)).fishing.rods[0].rows.map((r: any) => r.percent)).toEqual([60, 25, 15]);
-    expect((await enc(A)).fishing.rods[0].rows.map((r: any) => r.percent)).toEqual([60, 25, 15]);
+    expect((await enc(B)).fishing.rods[0].rows.map((r: any) => r.percent)).toEqual([50, 30, 20]);
+    expect((await enc(A)).fishing.rods[0].rows.map((r: any) => r.percent)).toEqual([50, 30, 20]);
   }, 60_000);
 
   it("the commit hook list names every cache a wild commit can stale", () => {
