@@ -26,7 +26,7 @@ Open. Spec written: [2026-12-09-pokemap-plan-17a-walking-preview-design.md](../s
 
 ## Questions
 
-Eleven questions, each with a recommended default, are in the spec's "Open questions". Four need the user: where it runs (Map view only), what a connection crossing does (switch the open map), which data it walks on (the map as edited, unsaved paint included) and what an unsupported cell does (refuse and name the rule). Recommendation for the first version: walking and Surf, objects block with a toggle, warps shown and opened by a button, Map view only, instant move.
+All eleven questions are answered (2026-12-09): walking and Surf; objects block with a toggle; warps shown and opened by a button; Map view only; a connection crossing switches the open map through the normal save-or-discard switch with Walk staying on; the preview walks on the map as edited, unsaved paint included, with the neighbours' saved strips; instant move. A step onto a cell with unmodeled behaviour (ice, currents, slides, waterfalls, bikes, sideways stairs) is accepted as an ordinary step with a non-modal warning naming the rule; no forced movement is simulated in v1.
 
 ## Subtasks
 
@@ -42,10 +42,11 @@ Tiers, files and verification are in the spec's table. Handoff points after 17A-
 - 17A-6 live acceptance.
 - 17A-7 final review.
 - 17A-8 cliffs painted by Plan 14B's later phase (High; only after that phase has merged).
+- 17A-9 after v1: forced-movement tiles (ice, currents, slides, waterfalls, spin) modeled with engine-verified fixtures (High).
 
 ## Acceptance
 
 - Walkable and blocked terrain, directional blocks, supported ledges and elevation, Surf, object blocking and crossings agree with independently checked, cited engine fixtures in both families.
-- Every unsupported rule is listed, drawn and refused by name.
+- Every not-modeled rule is listed, and a step onto its cell is an ordinary step with a non-modal warning that names it.
 - Representative terrain and map seams are verified, each supported rule on a map named in each subject, including the later cliff phase when supported.
 - Live acceptance (17A-6).
