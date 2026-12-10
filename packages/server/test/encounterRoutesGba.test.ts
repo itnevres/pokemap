@@ -1,6 +1,6 @@
 // Plan 3 row 3c (step B): GET|POST /api/edit/:map/encounters on the GBA hub, against a temporary copy of the subject.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -157,7 +157,63 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA encounter routes (temporary subj
     expect(same.status).toBe(200);
     expect(same.body.session).toMatchObject({ isDirty: false, canUndo: false });
     expect(same.body.pending).toBe(false);
+    // The no-op opened the session and must not leave it behind (same rule as a refusal).
+    expect((await post(`/api/edit/${MAP}/undo`)).body.map).toBeNull();
     await discard(MAP);
+  });
+
+  it("a baseLabel of another map's table is refused and stages nothing", async () => {
+    const refused = await slot(MAP, { baseLabel: OTHER_LABEL, slot: 0, field: "max_level", value: 41 });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.code).toBe("VARIANT_NOT_FOUND");
+    expect(refused.body.error).toContain(MAP);
+    const rate = await post(`/api/edit/${MAP}/encounters`, { op: "rate", baseLabel: OTHER_LABEL, method: "land_mons", value: 7 });
+    expect(rate.body.code).toBe("VARIANT_NOT_FOUND");
+    expect((await get(`/api/edit/${MAP}/encounters`)).body.pending).toBe(false);
+    expect((await post(`/api/edit/${MAP}/undo`)).body.map).toBeNull(); // nothing opened
+    expect(h.dirtyMaps()).toEqual([]);
+  });
+
+  it("an emptied staging (edit, then back to the disk value) drops its baseline: a later edit stages on the NEW disk text", async () => {
+    const original = disk();
+    const current = (await get(`/api/edit/${MAP}/encounters`)).body.variants[0].methods.land_mons.slots[0];
+    const changed = current.maxLevel === 40 ? 41 : 40;
+    expect((await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: changed })).status).toBe(200);
+    const reverted = await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: current.maxLevel });
+    expect(reverted.status).toBe(200);
+    try {
+      // Another map's table changes on disk behind this session (here: a direct write).
+      const at = original.indexOf(`"base_label": "${OTHER_LABEL}"`);
+      expect(at).toBeGreaterThan(0);
+      const edited = original.slice(0, at) + original.slice(at).replace(/"min_level": (\d+)/, (_m, n) => `"min_level": ${Number(n) === 3 ? 4 : 3}`);
+      expect(edited).not.toBe(original);
+      writeFileSync(`${root}/${WILD}`, edited);
+      expect((await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: changed })).status).toBe(200);
+      // Staged on the new text: the save plan does not see a changed-on-disk baseline.
+      const plan = (await get(`/api/edit/${MAP}/plan`)).body;
+      expect(plan.refusals).toEqual([]);
+    } finally {
+      writeFileSync(`${root}/${WILD}`, original);
+      await discard(MAP);
+    }
+  });
+
+  it("an undo that would bring back staged wild edits is refused while another map holds the file, and changes nothing", async () => {
+    const current = (await get(`/api/edit/${MAP}/encounters`)).body.variants[0].methods.land_mons.slots[0];
+    const changed = current.maxLevel === 40 ? 41 : 40;
+    expect((await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: changed })).status).toBe(200);
+    expect((await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: current.maxLevel })).status).toBe(200); // staging is empty again
+    expect((await slot(OTHER, { baseLabel: OTHER_LABEL, slot: 0, field: "max_level", value: 46 })).status).toBe(200);
+    const before = await session(MAP);
+    expect(before).toMatchObject({ canUndo: true });
+    const undo = await post(`/api/edit/${MAP}/undo`);
+    expect(undo.status).toBe(409);
+    expect(undo.body.code).toBe("NOT_OWNER");
+    expect(undo.body.error).toContain(OTHER);
+    expect(await session(MAP)).toEqual(before); // same stack, same flags
+    expect((await get(`/api/edit/${MAP}/encounters`)).body.pending).toBe(false);
+    await discard(MAP);
+    await discard(OTHER);
   });
 
   it("refusals answer 400 with the code and leave the session exactly as it was", async () => {

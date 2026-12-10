@@ -1,4 +1,4 @@
-import type { GbcMap, GbcWildData } from "../model/types.js";
+import type { GbcFishRodRecord, GbcMap, GbcWildData } from "../model/types.js";
 
 /**
  * "Used by" counts for the shared GBC wild tables (spec E9). A fishing group,
@@ -27,18 +27,15 @@ export function treemonSetUsers(wild: Pick<GbcWildData, "treemonMaps" | "rockMon
 }
 
 /**
- * How many rod-list rows (`db N percent, time_group <index>`) read
- * `TimeFishGroups[index]`, summed over every group's old, good and super rod
- * list. A list shared by stacked labels is counted once per group that reads
- * it, since each such group is a reader of the time row.
+ * How many source rows (`db N percent, time_group <index>`) read `TimeFishGroups[index]`. A record list that
+ * several groups name through stacked labels is ONE set of source rows, so it is counted once, not once per
+ * reading group (the loader gives stacked labels the same array; two separate but equal lists count separately).
  */
 export function timeGroupRodRows(wild: Pick<GbcWildData, "fishGroups">, index: number): number {
+  const lists = new Set<readonly GbcFishRodRecord[]>();
+  for (const group of wild.fishGroups) for (const rod of [group.oldRod, group.goodRod, group.superRod]) lists.add(rod);
   let count = 0;
-  for (const group of wild.fishGroups) {
-    for (const rod of [group.oldRod, group.goodRod, group.superRod]) {
-      for (const record of rod) if (record.kind === "timeGroup" && record.timeGroupIndex === index) count++;
-    }
-  }
+  for (const list of lists) for (const record of list) if (record.kind === "timeGroup" && record.timeGroupIndex === index) count++;
   return count;
 }
 

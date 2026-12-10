@@ -47,22 +47,27 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA encounter edits ride the undo st
     expect(session.isDirty).toBe(true);
   });
 
-  it("the snapshot is a deep copy: staging a second edit does not change the first snapshot, and undo returns to the one-edit state", () => {
+  it("restoring an earlier snapshot brings the earlier state back exactly and leaves the later staged object unmutated", () => {
     const { session, stack } = createEditSessionStore(project).open("NewBarkTown_Lab");
     const { baseLabel, first: { field, value }, second } = stagedEntry();
     setEncounterSlot(project, session, { baseLabel, method: "land_mons", slot: 0, field, value }, []);
     const afterFirst = snapshotOf(session);
     const oneEdit = structuredClone(session.encounterEdits);
-    expect(afterFirst.encounterEdits).not.toBe(session.encounterEdits);
 
     setEncounterSlot(project, session, { baseLabel, method: "land_mons", slot: 1, field: second.field, value: second.value }, []);
-    expect(session.encounterEdits!.edits.length).toBeGreaterThan(oneEdit!.edits.length);
-    // the earlier snapshot did not move with the live object
+    const later = session.encounterEdits!;
+    const twoEdits = structuredClone(later);
+    expect(later.edits.length).toBeGreaterThan(oneEdit!.edits.length);
+    // staging the second edit did not rewrite what the first snapshot holds
     expect(afterFirst.encounterEdits).toEqual(oneEdit);
 
     stack.push(session, snapshotCommand("second", afterFirst, snapshotOf(session)));
     stack.undo(session);
     expect(session.encounterEdits).toEqual(oneEdit);
+    // the object the undone command carries still holds the two-edit state, so redo is exact
+    expect(later).toEqual(twoEdits);
+    stack.redo(session);
+    expect(session.encounterEdits).toEqual(twoEdits);
   });
 });
 

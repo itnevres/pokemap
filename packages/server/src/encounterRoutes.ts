@@ -6,7 +6,7 @@ import { WildEditError } from "@pokemap/core/gbc/edit/wild";
 import { WildPatchError } from "@pokemap/core/gbc/write/wildPatch";
 import type { EditCommandStack } from "@pokemap/core/edit/commands";
 import { errorMessage } from "@pokemap/core/errorMessage";
-import { BodyTooLarge, decodeSegment, readBody } from "./http.js";
+import { BodyTooLarge, decodeSegment, jsonBody } from "./http.js";
 import { brokenPathBody } from "./brokenComponents.js";
 import { snapshotCommand } from "./editSessions.js";
 import type { SessionStore } from "./sessionStore.js";
@@ -74,12 +74,7 @@ export function createEncounterRoutes<E extends EncounterEntryShape>(ctx: Encoun
     send(500, { error: errorMessage(error) });
   }
 
-  function post(name: string, text: string, send: Send): void {
-    let parsed: unknown;
-    try { parsed = JSON.parse(text); }
-    catch (error) { return send(400, { error: `invalid JSON body: ${(error as Error).message}` }); }
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return send(400, { error: `expected a JSON object body, got ${text}` });
-    const body = parsed as Body;
+  function post(name: string, body: Body, send: Send): void {
     if (typeof body.op !== "string") return send(400, { error: "op: expected a string" });
     ctx.syncOverlay?.();
     // Ownership first: a refused op must not even open (or dirty) a session.
@@ -95,14 +90,18 @@ export function createEncounterRoutes<E extends EncounterEntryShape>(ctx: Encoun
       throw error;
     }
     const next = ops.snapshot(entry.session);
-    if (isDeepStrictEqual(prev, next)) {
+    const noop = isDeepStrictEqual(prev, next);
+    if (noop) {
       // Setting a value to itself: no undo step, and the dirty flag goes back to what it was.
       Object.assign(entry.session, prev);
       entry.session.isDirty = wasDirty;
     } else {
       entry.stack.push(entry.session, snapshotCommand(`encounters ${body.op}`, prev, next));
     }
-    send(200, { ...ops.read(name, entry), session: ctx.sessionBody(name, entry) });
+    const reply = { ...ops.read(name, entry), session: ctx.sessionBody(name, entry) };
+    // A no-op that opened the session leaves nothing behind: same rule as a refusal.
+    if (noop && !existed && !entry.session.isDirty && !entry.stack.canUndo() && !entry.stack.canRedo()) store.close(name);
+    send(200, reply);
   }
 
   return { handle(req, url, send) {
@@ -116,7 +115,9 @@ export function createEncounterRoutes<E extends EncounterEntryShape>(ctx: Encoun
       catch (error) { fail(name, error, send); }
       return true;
     }
-    readBody(req).then(text => post(name, text, send)).catch(error => fail(name, error, send));
+    // `jsonBody` (D23b) owns reading, size cap and JSON parsing; the handler's own throws map through `fail` (400/409/413), not its blanket 500.
+    void jsonBody(req, send, (parsed): parsed is Body => parsed !== null && typeof parsed === "object" && !Array.isArray(parsed), "a JSON object body",
+      body => { try { post(name, body, send); } catch (error) { fail(name, error, send); } });
     return true;
   } };
 }

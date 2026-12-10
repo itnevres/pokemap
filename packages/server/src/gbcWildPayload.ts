@@ -93,6 +93,8 @@ export interface GbcContestRowPayload { index: number; percent: number; species:
 /** E9: how many other places a shared edit reaches. Used-by counts include the map itself. */
 export interface GbcWildSharingPayload {
   fishGroup: { name: string; usedBy: string[] } | null;
+  /** The map's swarm fishing group (the one a fishing swarm swaps in), shown like `fishGroup`. */
+  swarmFishGroup: { name: string; usedBy: string[] } | null;
   treemonSets: { setConst: string; tree: string[]; rock: string[]; sharesDataWith: string[] }[];
   timeGroups: { index: number; rodRows: number }[];
   roam: { startMap: string; targetOf: number }[];
@@ -109,6 +111,8 @@ export interface GbcEncounterEditorPayload {
   /** Per-slot percent sources from the staged tables (the same shape `/api/encounters/:name` serves). */
   sources: GbcEncounterSource[];
   fishing: GbcFishingPayload | null;
+  /** The map's swarm fishing group, shown exactly as `fishing` is; null when the map has none. Its rods are edited with `fishRod` by `groupIndex`. */
+  swarmFishing: GbcFishingPayload | null;
   treemon: { tree: GbcTreemonSetPayload | null; rock: GbcTreemonSetPayload | null };
   roam: { rows: GbcRoamRowPayload[] };
   contest: { rows: GbcContestRowPayload[] };

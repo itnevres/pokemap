@@ -8,7 +8,7 @@ import { CONTEST_FILE, ROAM_FILE, stageContest, stageRoamMap } from "@pokemap/co
 import { fishGroupUsers, roamJumpTargetCount, timeGroupRodRows, treemonSetUsers } from "@pokemap/core/gbc/edit/wildSharing";
 import type { TimeOfDay } from "@pokemap/core/gbc/write/wildPatch";
 import type { TreemonList } from "@pokemap/core/gbc/write/treemonPatch";
-import type { GbcFishRodRecord, GbcPercentValue, GbcTreemonRecord, GbcTreemonSet, GbcWildData, GbcWildSlot } from "@pokemap/core/gbc/model/types";
+import type { GbcFishGroup, GbcFishRodRecord, GbcPercentValue, GbcTreemonRecord, GbcTreemonSet, GbcWildData, GbcWildSlot } from "@pokemap/core/gbc/model/types";
 import { errorMessage } from "@pokemap/core/errorMessage";
 import { gbcSnapshotOf, type GbcSessionEntry } from "./gbcEditSessions.js";
 import { EncounterBadRequest, type EncounterFamilyOps } from "./encounterRoutes.js";
@@ -191,9 +191,9 @@ export function createGbcWildOps(proj: GbcProject, speciesList: () => readonly s
       const map = proj.map(name);
       const pending = (entry?.session.constEdits ?? []).filter(e => e.path.startsWith("data/wild/") && e.before !== e.after).map(e => e.path).sort();
       const empty = (defects: GbcEncounterEditorPayload["defects"]): GbcEncounterEditorPayload => ({
-        mapName: name, mapConst: map.constName, pending, unavailable: true, tables: [], sources: [], fishing: null,
+        mapName: name, mapConst: map.constName, pending, unavailable: true, tables: [], sources: [], fishing: null, swarmFishing: null,
         treemon: { tree: null, rock: null }, roam: { rows: [] }, contest: { rows: [] },
-        sharing: { fishGroup: null, treemonSets: [], timeGroups: [], roam: [] }, speciesList: speciesList(), defects,
+        sharing: { fishGroup: null, swarmFishGroup: null, treemonSets: [], timeGroups: [], roam: [] }, speciesList: speciesList(), defects,
       });
       let staged: GbcWildData, w: ReturnType<typeof wildForMap>;
       try { staged = stagedWild(entry); w = wildForMap(staged, map); }
@@ -209,18 +209,23 @@ export function createGbcWildOps(proj: GbcProject, speciesList: () => readonly s
       for (const wt of [w.water.base, w.water.swarm]) if (wt) tables.push({ kind: "water", file: wt.file, mapId: wt.mapConst, swarm: wt.swarm,
         rate: rate(wt.rate), rows: wildRows(wt.slots, staged.probabilities.water) });
 
-      const group = w.fishing.group;
       const usedTimeGroups = new Set<number>();
-      let fishing: GbcFishingPayload | null = null;
-      if (group) {
+      /** One fishing group as the payload shows it; the time groups its rods read are added to `usedTimeGroups`. */
+      const fishingOf = (group: GbcFishGroup | null): GbcFishingPayload | null => {
+        if (!group) return null;
+        const own = new Set<number>();
         const rods = ([["old", group.oldRod], ["good", group.goodRod], ["super", group.superRod]] as const).map(([rod, records]) => {
-          for (const r of records) if (r.kind === "timeGroup") usedTimeGroups.add(r.timeGroupIndex);
+          for (const r of records) if (r.kind === "timeGroup") own.add(r.timeGroupIndex);
           return { rod, rows: fishRows(records) };
         });
-        fishing = { groupName: group.constName, groupIndex: group.index, chance: rate(group.biteChance), rods,
-          timeGroups: staged.timeFishGroups.filter(t => usedTimeGroups.has(t.index)).map(t => ({
+        for (const index of own) usedTimeGroups.add(index);
+        return { groupName: group.constName, groupIndex: group.index, chance: rate(group.biteChance), rods,
+          timeGroups: staged.timeFishGroups.filter(t => own.has(t.index)).map(t => ({
             index: t.index, day: { species: t.day.species, level: t.day.level }, nite: { species: t.nite.species, level: t.nite.level } })) };
-      }
+      };
+      const group = w.fishing.group, swarmGroup = w.fishing.swarmVariant;
+      const fishing = fishingOf(group);
+      const swarmFishing = fishingOf(swarmGroup);
 
       // Sharing (E9): who else a shared edit reaches. Counts include this map.
       const noSession = { constEdits: entry?.session.constEdits ?? [], isDirty: false };
@@ -234,6 +239,7 @@ export function createGbcWildOps(proj: GbcProject, speciesList: () => readonly s
       }
       const sharing: GbcWildSharingPayload = {
         fishGroup: group ? { name: group.constName, usedBy: fishGroupUsers(proj.maps, group.constName) } : null,
+        swarmFishGroup: swarmGroup ? { name: swarmGroup.constName, usedBy: fishGroupUsers(proj.maps, swarmGroup.constName) } : null,
         treemonSets,
         timeGroups: [...usedTimeGroups].sort((a, b) => a - b).map(index => ({ index, rodRows: timeGroupRodRows(staged, index) })),
         roam: staged.roamMaps.map(r => ({ startMap: r.startMap, targetOf: roamJumpTargetCount(staged, r.startMap) })),
@@ -242,7 +248,7 @@ export function createGbcWildOps(proj: GbcProject, speciesList: () => readonly s
       const view: GbcProject = { ...proj, wild: () => staged };
       return {
         mapName: name, mapConst: map.constName, pending, unavailable: false, tables, sources: gbcEncounterSources(view, name),
-        fishing, treemon: { tree: treemonSet(w.headbutt.set), rock: treemonSet(w.rock) },
+        fishing, swarmFishing, treemon: { tree: treemonSet(w.headbutt.set), rock: treemonSet(w.rock) },
         roam: { rows: staged.roamMaps.map((r, index) => ({ index, startMap: r.startMap, jumps: [...r.jumps] })) },
         contest: { rows: staged.contestMons.map(c => ({ index: c.index, percent: c.percent, species: c.species, minLevel: c.minLevel, maxLevel: c.maxLevel })) },
         sharing, speciesList: speciesList(), defects: staged.defects,

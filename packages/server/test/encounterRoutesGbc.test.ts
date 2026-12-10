@@ -10,6 +10,9 @@ import { GBC_SUBJECT_ROOT, copyGbcSubjectToTemp, hasGbcProject, removeTemp } fro
 // Route30 and Route31 both have grass and water tables in the Johto files, fishing group POND, and a TREEMON_SET_ROUTE row,
 // so every shared-file case has two maps that edit the same file.
 const A = "Route30", B = "Route31";
+// The swarm grass file holds only these two maps' tables; Route32 is the subject's one map with a swarm fishing variant (FISHGROUP_QWILFISH).
+const SWARM_A = "DarkCaveVioletEntrance", SWARM_B = "Route35", SWARM_FISH_MAP = "Route32";
+const SWARM_GRASS = "data/wild/swarm_grass.asm";
 const J_GRASS = "data/wild/johto_grass.asm", J_WATER = "data/wild/johto_water.asm", FISH = "data/wild/fish.asm";
 const TREEMONS = "data/wild/treemons.asm", TREEMON_MAPS = "data/wild/treemon_maps.asm", ROAM = "data/wild/roammon_maps.asm", CONTEST = "data/wild/bug_contest_mons.asm";
 const bare = (species: string) => species.replace(/^SPECIES_/, "");
@@ -51,7 +54,7 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC encounter routes (tempora
   const enc = async (map: string) => (await get(url(map))).body;
   const sessionOf = async (map: string) => (await get(`/api/edit/${map}/session`)).body;
   const op = (map: string, body: Record<string, unknown>) => post(url(map), body);
-  const discardAll = async () => { for (const map of [A, B]) await post(`/api/edit/${map}/discard`); };
+  const discardAll = async () => { for (const map of [A, B, SWARM_A, SWARM_B]) await post(`/api/edit/${map}/discard`); };
   /** Plan then commit, the real save flow (fingerprint from the plan). */
   async function save(map: string) {
     const plan = (await get(`/api/edit/${map}/plan`)).body;
@@ -117,8 +120,9 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC encounter routes (tempora
     expect(body.contest.rows[10].percent).toBe(-1);
     expect(JSON.stringify(body.sources)).toContain("LEDYBA");
     expect(body.speciesList.length).toBeGreaterThan(100);
-    expect((await sessionOf(A)).isDirty).toBe(false); // GET opened nothing
-    expect((await post(`/api/edit/${A}/undo`)).body.isDirty).toBe(false);
+    // GET opened nothing: a closed session answers `events: null`, a clean open one carries the map's events.
+    expect((await sessionOf(A)).events).toBeNull();
+    expect((await post(`/api/edit/${A}/undo`)).body.events).toBeNull();
   });
 
   // Each op: staged payload changes, the disk file does not until the commit, then ONLY the target line(s) change on disk.
@@ -181,6 +185,9 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC encounter routes (tempora
     expect(same.status, JSON.stringify(same.body)).toBe(200);
     expect(same.body.session).toMatchObject({ isDirty: false, canUndo: false });
     expect(same.body.pending).toEqual([]);
+    // The no-op opened the session and must not leave it behind (same rule as a refusal).
+    expect((await sessionOf(A)).events).toBeNull();
+    expect(s.h.dirtyMaps()).toEqual([]);
   });
 
   it("refusals answer 400 with the core code and leave the session and the files exactly as they were", async () => {
@@ -212,7 +219,7 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC encounter routes (tempora
   it("a refusal on a map with no session opens none", async () => {
     expect((await op(B, { op: "slot", file: J_GRASS, mapId: "ROUTE_31", kind: "grass", time: "morn", slot: 0, level: 0 })).status).toBe(400);
     expect(s.h.dirtyMaps()).toEqual([]);
-    expect((await sessionOf(B)).isDirty).toBe(false);
+    expect((await sessionOf(B)).events).toBeNull(); // never opened (a clean open session would carry its events)
   });
 
   it("client-trust refusals: another map's mapId, a file outside the six, a mismatched kind; treemonMap ignores a body mapId", async () => {
@@ -273,9 +280,17 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC encounter routes (tempora
 
   describe("shared-file ownership (B is refused while A holds the file; A may keep editing; after A saves B may edit)", () => {
     const J_GRASS_CASE = { file: J_GRASS, a: { op: "slot", file: J_GRASS, mapId: "ROUTE_30", kind: "grass", time: "morn", slot: 0, level: 6 }, b: { op: "slot", file: J_GRASS, mapId: "ROUTE_31", kind: "grass", time: "morn", slot: 0, level: 9 }, more: { op: "slot", file: J_GRASS, mapId: "ROUTE_30", kind: "grass", time: "morn", slot: 1, level: 8 } };
-    const ownership: { name: string; file: string; a: Record<string, unknown>; b: Record<string, unknown>; more: Record<string, unknown> }[] = [
+    const ownership: { name: string; file: string; mapA?: string; mapB?: string; a: Record<string, unknown>; b: Record<string, unknown>; more: Record<string, unknown> }[] = [
       { name: "fish.asm", file: FISH, a: { op: "fishChance", groupIndex: 3, percent: 55 }, b: { op: "fishChance", groupIndex: 3, percent: 56 }, more: { op: "fishChance", groupIndex: 3, percent: 57 } },
       { name: "a grass file shared by two maps", ...J_GRASS_CASE },
+      { name: "swarm_grass.asm", file: SWARM_GRASS, mapA: SWARM_A, mapB: SWARM_B,
+        a: { op: "slot", file: SWARM_GRASS, mapId: "DARK_CAVE_VIOLET_ENTRANCE", kind: "grass", time: "morn", slot: 0, level: 6 },
+        b: { op: "slot", file: SWARM_GRASS, mapId: "ROUTE_35", kind: "grass", time: "morn", slot: 0, level: 9 },
+        more: { op: "slot", file: SWARM_GRASS, mapId: "DARK_CAVE_VIOLET_ENTRANCE", kind: "grass", time: "morn", slot: 1, level: 8 } },
+      { name: "a water file (johto_water.asm)", file: J_WATER,
+        a: { op: "rate", file: J_WATER, mapId: "ROUTE_30", kind: "water", percent: 9 },
+        b: { op: "rate", file: J_WATER, mapId: "ROUTE_31", kind: "water", percent: 11 },
+        more: { op: "rate", file: J_WATER, mapId: "ROUTE_30", kind: "water", percent: 10 } },
       { name: "treemons.asm", file: TREEMONS, a: { op: "treemonList", setIndex: 3, list: "common", rows: [{ index: 2, level: 11 }] }, b: { op: "treemonList", setIndex: 3, list: "common", rows: [{ index: 3, level: 12 }] }, more: { op: "treemonList", setIndex: 3, list: "common", rows: [{ index: 4, level: 13 }] } },
       { name: "treemon_maps.asm", file: TREEMON_MAPS, a: { op: "treemonMap", table: "tree", setConst: "TREEMON_SET_CANYON" }, b: { op: "treemonMap", table: "tree", setConst: "TREEMON_SET_CANYON" }, more: { op: "treemonMap", table: "tree", setConst: "TREEMON_SET_LAKE" } },
       { name: "roammon_maps.asm", file: ROAM, a: { op: "roam", startMap: "ROUTE_29", jumpIndex: 1, mapId: "ROUTE_44" }, b: { op: "roam", startMap: "ROUTE_30", jumpIndex: 0, mapId: "ROUTE_32" }, more: { op: "roam", startMap: "ROUTE_29", jumpIndex: 1, mapId: "ROUTE_43" } },
@@ -283,26 +298,100 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC encounter routes (tempora
     ];
     for (const c of ownership) {
       it(c.name, async () => {
-        expect((await op(A, c.a)).status).toBe(200);
+        const ma = c.mapA ?? A, mb = c.mapB ?? B;
+        expect((await op(ma, c.a)).status).toBe(200);
         const text = disk(c.file);
-        const refused = await op(B, c.b);
+        const refused = await op(mb, c.b);
         expect(refused.status, JSON.stringify(refused.body)).toBe(409);
         expect(refused.body.code).toBe("NOT_OWNER");
-        expect(refused.body.error).toContain(A);
+        expect(refused.body.error).toContain(ma);
         expect(refused.body.error).toContain(c.file);
         expect(disk(c.file)).toBe(text);
-        expect((await sessionOf(B)).isDirty).toBe(false);
-        expect((await enc(B)).pending).toEqual([]);
-        expect(s.h.dirtyMaps()).toEqual([A]); // the refused op opened no session
-        expect((await op(A, c.more)).status).toBe(200); // the owner keeps editing
-        await save(A);
-        const allowed = await op(B, c.b); // the stale-baseline concern is gone: B stages against the saved file
+        expect((await sessionOf(mb)).isDirty).toBe(false);
+        expect((await enc(mb)).pending).toEqual([]);
+        expect(s.h.dirtyMaps()).toEqual([ma]); // the refused op opened no session
+        expect((await op(ma, c.more)).status).toBe(200); // the owner keeps editing
+        await save(ma);
+        const allowed = await op(mb, c.b); // the stale-baseline concern is gone: B stages against the saved file
         expect(allowed.status, JSON.stringify(allowed.body)).toBe(200);
         expect(allowed.body.pending).toContain(c.file);
-        await post(`/api/edit/${B}/discard`);
+        await post(`/api/edit/${mb}/discard`);
       }, 60_000);
     }
   });
+
+  /** A grass level change on A's johto table (morn slot 1) that is a real change, with the level it started at. */
+  async function grassLevels(map: string, mapId: string, slot: number) {
+    const current: number = (await enc(map)).tables.find((t: any) => t.kind === "grass" && !t.swarm).rows.morn[slot].level;
+    const body = (level: number) => ({ op: "slot", file: J_GRASS, mapId, kind: "grass", time: "morn", slot, level });
+    return { original: current, body, changed: current === 9 ? 8 : 9 };
+  }
+
+  it("a redo that would bring back a staged wild file is refused while another map holds it, and changes nothing", async () => {
+    expect((await op(A, { op: "fishChance", groupIndex: 3, percent: 55 })).status).toBe(200); // A stages fish.asm
+    expect((await post(`/api/edit/${A}/undo`)).status).toBe(200); // A no longer holds it
+    expect((await op(B, { op: "fishChance", groupIndex: 3, percent: 56 })).status).toBe(200); // B stages it
+    const before = await sessionOf(A);
+    expect(before).toMatchObject({ canRedo: true });
+    const redo = await post(`/api/edit/${A}/redo`);
+    expect(redo.status, JSON.stringify(redo.body)).toBe(409);
+    expect(redo.body.code).toBe("NOT_OWNER");
+    expect(redo.body.error).toContain(B);
+    expect(redo.body.error).toContain(FISH);
+    expect(await sessionOf(A)).toEqual(before); // same stack, same flags
+    expect((await enc(A)).pending).toEqual([]);
+    expect(s.h.dirtyMaps()).toEqual([B]);
+  });
+
+  it("an undo that would bring back a staged wild file is refused while another map holds it, and changes nothing", async () => {
+    const a = await grassLevels(A, "ROUTE_30", 1);
+    expect((await op(A, a.body(a.changed))).status).toBe(200);
+    expect((await op(A, a.body(a.original))).status).toBe(200); // back to the disk value: A holds nothing now
+    expect((await enc(A)).pending).toEqual([]);
+    const b = await grassLevels(B, "ROUTE_31", 0);
+    expect((await op(B, b.body(b.changed))).status).toBe(200); // B stages the same file
+    const before = await sessionOf(A);
+    expect(before).toMatchObject({ canUndo: true });
+    const undo = await post(`/api/edit/${A}/undo`);
+    expect(undo.status, JSON.stringify(undo.body)).toBe(409);
+    expect(undo.body.code).toBe("NOT_OWNER");
+    expect(undo.body.error).toContain(B);
+    expect(await sessionOf(A)).toEqual(before);
+    expect((await enc(A)).pending).toEqual([]);
+    expect(s.h.dirtyMaps().sort()).toEqual([A, B]);
+  });
+
+  it("the payload shows a map's swarm fishing group like the main one, with its sharing counts", async () => {
+    const body = await enc(SWARM_FISH_MAP);
+    expect(body.fishing).toMatchObject({ groupName: "FISHGROUP_QWILFISH" });
+    expect(body.swarmFishing).toMatchObject({ groupName: "FISHGROUP_QWILFISH_SWARM", groupIndex: 5 });
+    expect(body.swarmFishing.chance.percent).toBe(50);
+    expect(body.swarmFishing.rods.map((r: any) => r.rod)).toEqual(["old", "good", "super"]);
+    expect(body.swarmFishing.rods[0].rows.map((r: any) => r.percent)).toEqual([70, 15, 15]);
+    expect(body.swarmFishing.timeGroups.map((t: any) => t.index)).toEqual([10, 11]); // .Qwilfish_Swarm_Good / _Super
+    // The swarm group's users equal a regex count over maps.asm (no map names it directly); the main group's too.
+    const mapsAsm = readFileSync(`${GBC_SUBJECT_ROOT}/data/maps/maps.asm`, "utf8");
+    const users = (group: string) => (mapsAsm.match(new RegExp(String.raw`^\s*map\s+\w+,.*\b${group}\b`, "gm")) ?? []).length;
+    expect(body.sharing.swarmFishGroup).toEqual({ name: "FISHGROUP_QWILFISH_SWARM", usedBy: [] });
+    expect(body.sharing.swarmFishGroup.usedBy).toHaveLength(users("FISHGROUP_QWILFISH_SWARM"));
+    expect(body.sharing.fishGroup.usedBy).toEqual([SWARM_FISH_MAP]);
+    expect(body.sharing.fishGroup.usedBy).toHaveLength(users("FISHGROUP_QWILFISH"));
+    expect(body.sharing.timeGroups.map((t: any) => t.index)).toEqual(expect.arrayContaining([10, 11]));
+    // A map without a swarm variant shows none.
+    const plain = await enc(A);
+    expect(plain.swarmFishing).toBeNull();
+    expect(plain.sharing.swarmFishGroup).toBeNull();
+  });
+
+  it("after a commit a fishing edit shows in every payload that reads it (E10, fish.asm)", async () => {
+    const before = await enc(B); // primes the wild cache; B shares fishing group POND with A
+    expect(before.fishing.rods[0].rows.map((r: any) => r.percent)).toEqual([70, 15, 15]);
+    expect((await op(A, { op: "fishRod", groupIndex: 3, rod: "old", probabilities: [60, 25, 15] })).status).toBe(200);
+    expect((await enc(B)).fishing.rods[0].rows.map((r: any) => r.percent)).toEqual([70, 15, 15]); // staged in A only
+    await save(A);
+    expect((await enc(B)).fishing.rods[0].rows.map((r: any) => r.percent)).toEqual([60, 25, 15]);
+    expect((await enc(A)).fishing.rods[0].rows.map((r: any) => r.percent)).toEqual([60, 25, 15]);
+  }, 60_000);
 
   it("the commit hook list names every cache a wild commit can stale", () => {
     const names = s.h.family === "gbc" ? s.h.commitHookNames?.() : undefined;

@@ -75,6 +75,12 @@ describe("timeGroupRodRows (hand fixture)", () => {
     expect(timeGroupRodRows(wild, 2)).toBe(1);
     expect(timeGroupRodRows(wild, 3)).toBe(0);
   });
+
+  it("counts a record list shared by stacked labels once, not once per reading group", () => {
+    const shared = [timeGroup(5), species("MAGIKARP")];
+    const stacked = { fishGroups: [group("A", 0, [shared, [], []]), group("B", 1, [shared, [], []]), group("C", 2, [[timeGroup(5)], [], []])] };
+    expect(timeGroupRodRows(stacked, 5)).toBe(2); // the shared list's one row, plus C's own separate row
+  });
 });
 
 describe("roamJumpTargetCount (hand fixture)", () => {
@@ -125,7 +131,7 @@ function sourceTreemonRows(root: string): { tree: Map<string, string[]>; rock: M
   return { tree, rock };
 }
 
-/** time_group N rows reachable from each `fishgroup` line, a label with no rows of its own taking the next label's (stacked labels). */
+/** time_group N rows reachable from the `fishgroup` lines, each physical list once; a label with no rows of its own takes the next label's (stacked labels). */
 function sourceTimeGroupRows(root: string): Map<number, number> {
   const rowsOf = new Map<string, number[]>();
   const order: { label: string; rows: number[] }[] = [];
@@ -147,12 +153,11 @@ function sourceTimeGroupRows(root: string): Map<number, number> {
     if (entry.rows.length === 0 && i + 1 < order.length) entry.rows = order[i + 1]!.rows;
     rowsOf.set(entry.label, entry.rows);
   }
+  // Each physical list counts once, however many fishgroup lines name it (stacked labels share one `rows` array).
+  const lists = new Set<number[]>();
+  for (const labels of groupLines) for (const label of labels) { const rows = rowsOf.get(label); if (rows) lists.add(rows); }
   const counts = new Map<number, number>();
-  for (const labels of groupLines) {
-    for (const label of labels) {
-      for (const n of rowsOf.get(label) ?? []) if (n >= 0) counts.set(n, (counts.get(n) ?? 0) + 1);
-    }
-  }
+  for (const rows of lists) for (const n of rows) if (n >= 0) counts.set(n, (counts.get(n) ?? 0) + 1);
   return counts;
 }
 
@@ -185,7 +190,7 @@ describe("wildSharing against the GBC corpus", () => {
     }
   });
 
-  itWithGbcCorpus("timeGroupRodRows equals a regex walk of fish.asm (stacked labels counted per reading group)", () => {
+  itWithGbcCorpus("timeGroupRodRows equals a regex walk of fish.asm (each source row counted once, stacked labels included)", () => {
     const roots = gbcWildLoadableRoots();
     expect(roots).toContain(GBC_SUBJECT_ROOT); // roots the loader refuses are skipped, the subject never is
     for (const root of roots) {

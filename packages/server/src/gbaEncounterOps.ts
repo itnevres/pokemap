@@ -1,7 +1,7 @@
 import { relative } from "node:path";
 import type { Project } from "@pokemap/core/project";
 import { FISHING_RODS, speciesChances, type Encounters, type EncounterGroup, type Method } from "@pokemap/core/load/encounters";
-import { addEncounterMethod, setEncounterRate, setEncounterSlot, stagedEncounters, type EncounterField } from "@pokemap/core/edit/encounters";
+import { EncounterEditError, addEncounterMethod, setEncounterRate, setEncounterSlot, stagedEncounters, type EncounterField } from "@pokemap/core/edit/encounters";
 import { snapshotOf, type SessionEntry } from "./editSessions.js";
 import { EncounterBadRequest, type EncounterFamilyOps } from "./encounterRoutes.js";
 import type { EncounterMethodPayload, EncounterSlotPayload, EncounterVariantPayload, EncountersPayload } from "./encounterPayload.js";
@@ -65,8 +65,14 @@ export function createGbaEncounterOps(project: Project, speciesList: () => reado
       if (!OPS.includes(body.op as string)) throw new EncounterBadRequest(`unknown op ${JSON.stringify(body.op)}; expected one of ${OPS.join(", ")}`);
       return file;
     },
-    apply(_name, entry, body) {
+    apply(name, entry, body) {
       const baseLabel = str(body, "baseLabel");
+      // The label must name a table of THIS map (the URL's): another map's table is edited from that map's own view.
+      const mapId = project.map(name).id;
+      const holders = [...project.encounters().groups.values()].flatMap(group => group.entries).filter(e => e.baseLabel === baseLabel);
+      if (holders.length > 0 && !holders.some(e => e.map === mapId)) {
+        throw new EncounterEditError("VARIANT_NOT_FOUND", `Encounter variant ${baseLabel} does not belong to map ${name}.`);
+      }
       if (body.op === "slot") {
         const field = str(body, "field") as EncounterField;
         if (!FIELDS.includes(field)) throw new EncounterBadRequest(`field: expected one of ${FIELDS.join(", ")}`);
@@ -77,6 +83,10 @@ export function createGbaEncounterOps(project: Project, speciesList: () => reado
       } else if (body.op === "addMethod") {
         addEncounterMethod(project, entry.session, { baseLabel, method: method(body), rate: num(body, "rate"), species: str(body, "species"), level: num(body, "level") }, speciesList());
       } else throw new EncounterBadRequest(`unknown op ${JSON.stringify(body.op)}`);
+      // Core's `publish` installs an empty staging when a slot is set back to the disk value. Holding nothing means
+      // holding no baseline either: drop it, or a later edit would stage on this session's stale `originalJson`.
+      const staged = entry.session.encounterEdits;
+      if (staged && staged.edits.length === 0 && staged.inserts.length === 0) entry.session.encounterEdits = undefined;
     },
     read(name, entry): EncountersPayload {
       const staged = entry ? stagedEncounters(entry.session) : undefined;

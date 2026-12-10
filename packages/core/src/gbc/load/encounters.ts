@@ -514,10 +514,17 @@ export function parseFishGroups(
     fail(file, fishGroupsSection.lineIndex, `FishGroups has ${calls.length} "fishgroup" line(s), expected ${groupNamesInOrder.length}`);
   }
 
+  // One physical record list is parsed once: stacked labels (`.A_Old:` directly above `.B_Old:`) share a body, so the
+  // groups naming them share the same array, and a consumer can tell "the same rows" from "equal rows" by identity.
+  const listBySource = new Map<number, GbcFishRodRecord[]>();
   const rodRecords = (label: string): GbcFishRodRecord[] => {
     const section = sections.get(label);
     if (!section) fail(file, fishGroupsSection.lineIndex, `no "${label}:" label found (referenced from FishGroups)`);
-    return dbLinesIn(section.body, section.bodyLineIndex, file).map(({ args, lineIndex }) => toRodRecord(args, file, lineIndex, timeFishGroups.length));
+    const known = listBySource.get(section.bodyLineIndex);
+    if (known) return known;
+    const records = dbLinesIn(section.body, section.bodyLineIndex, file).map(({ args, lineIndex }) => toRodRecord(args, file, lineIndex, timeFishGroups.length));
+    listBySource.set(section.bodyLineIndex, records);
+    return records;
   };
 
   const fishGroups: GbcFishGroup[] = calls.map((c, index) => {

@@ -8,6 +8,7 @@ import { requireTilesetOwnership, refuseUnsavedBlockRefs, savedMetatileCount } f
 import { checkTilesetBaselines } from "@pokemap/core/blockEdit/save";
 import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
 import { BlockEditRefusal } from "@pokemap/core/blockEdit/types";
+import { requireSharedFileOwnership } from "./sharedFileOwnership.js";
 import type { createSymbolIndexCache } from "./projectSymbols.js";
 import { createGbcAddEventRoutes, eventFailure, type AddEventHooks } from "./addEventRoutes.js";
 import { findGbcIndicator, insertGbcIndicator, updateGbcIndicator } from "@pokemap/core/indicator/gbc";
@@ -232,6 +233,13 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
 
   const asSession = (entry: GbcSessionEntry) => ok(sessionBody(entry));
 
+  /** Refuses (409 NOT_OWNER) a candidate session state that stages a `data/wild/` file another open map holds. */
+  const requireWildOwnership = (name: string, candidate: GbcSessionEntry["session"]): void => {
+    for (const edit of candidate.constEdits ?? []) {
+      if (edit.path.startsWith("data/wild/")) requireSharedFileOwnership(store.entries(), proj.root, name, edit.path);
+    }
+  };
+
   const signFailure = (name: string, error: unknown): Result => ({ code: 400, body: { refusals: [{
     code: error instanceof Error && error.message === "hand-edited" ? "hand-edited" : "sign",
     fix: "Check the named source or sign text; refresh or unlink hand-edited signs explicitly.",
@@ -411,7 +419,12 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
     "POST undo": { body: false, run: (name) => {
       if (!store.has(name)) return ok(NOTHING_OPEN()); // nothing open -- a no-op, never opens a session
       const entry = store.open(name);
-      entry.stack.undo(entry.session);
+      // An undo that brings back a staged wild edit must not give a second map the file while another holds it.
+      try { entry.stack.undo(entry.session, candidate => requireWildOwnership(name, candidate)); }
+      catch (error) {
+        if (error instanceof BlockEditRefusal) return { code: 409, body: { error: `${name}: ${error.message}`, code: error.code } };
+        return { code: 400, body: eventFailure("gbc", name, error) };
+      }
       return asSession(entry);
     } },
     "POST redo": { body: false, run: (name) => {
@@ -421,6 +434,8 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
         addEvents.checkHeaderOwnership(name, candidate);
         const edits = (candidate.tilesetEdits ?? []).map(edit => ({ path: edit.path, before: Buffer.from(edit.before), after: Buffer.from(edit.after) }));
         requireTilesetOwnership(store.entries(), name, edits.map(edit => edit.path));
+        // A redo that brings back staged wild edits must not give a second map the file while another holds it.
+        requireWildOwnership(name, candidate);
         checkTilesetBaselines(proj.root, edits);
       }); }
       catch (error) {
