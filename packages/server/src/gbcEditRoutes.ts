@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { createGbcBlockEditRoutes } from "./blockEditRoutes.js";
+import { createEncounterRoutes } from "./encounterRoutes.js";
+import { createGbcWildOps } from "./gbcWildOps.js";
+import { loadGbcSpeciesConstants } from "@pokemap/core/gbc/analyse/atlas";
 import { syncTilesetOverlay, type OverlayState } from "./tilesetOverlay.js";
 import { requireTilesetOwnership, refuseUnsavedBlockRefs, savedMetatileCount } from "./blockEditOwnership.js";
 import { checkTilesetBaselines } from "@pokemap/core/blockEdit/save";
 import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
 import { BlockEditRefusal } from "@pokemap/core/blockEdit/types";
+import { requireSharedFileOwnership } from "./sharedFileOwnership.js";
 import type { createSymbolIndexCache } from "./projectSymbols.js";
 import { createGbcAddEventRoutes, eventFailure, type AddEventHooks } from "./addEventRoutes.js";
 import { findGbcIndicator, insertGbcIndicator, updateGbcIndicator } from "@pokemap/core/indicator/gbc";
@@ -94,7 +98,7 @@ const KINDS: readonly string[] = ["warp", "coord", "bg", "object"];
 const kindOf = (o: Obj): GbcEventKind =>
   KINDS.includes(o.kind as string) ? (o.kind as GbcEventKind) : bad(`"kind" must be one of ${KINDS.join(", ")}, got ${show(o.kind)}`);
 
-export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void; clearTilesetCaches?(): void; symbols?: ReturnType<typeof createSymbolIndexCache> } & AddEventHooks) {
+export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void; clearTilesetCaches?(): void; symbols?: ReturnType<typeof createSymbolIndexCache>; speciesList?(): readonly string[] } & AddEventHooks) {
   const store = createGbcEditSessionStore(proj);
   const overlayState: OverlayState = {
     instance: randomUUID(), version: 0, applied: new Map(), clearCaches: () => hooks.clearTilesetCaches?.(),
@@ -129,6 +133,12 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
     sessionBody: name => sessionBody(store.open(name)), hasMap: name => mapNames.has(name),
   });
   const mapConsts = new Set(proj.maps.map((m) => m.constName));
+  // Plan 3 row 3c: GET|POST /api/edit/<name>/encounters (the shared module; GBC wild ops behind it).
+  const encounterEdits = createEncounterRoutes({
+    store, mapExists: name => mapNames.has(name), syncOverlay,
+    ops: createGbcWildOps(proj, hooks.speciesList ?? (() => loadGbcSpeciesConstants(proj.root))),
+    sessionBody: (_name, entry) => sessionBody(entry),
+  });
 
   /**
    * The prev-snapshot / core-op / push-undo-command sequence shared by event
@@ -222,6 +232,13 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
   }
 
   const asSession = (entry: GbcSessionEntry) => ok(sessionBody(entry));
+
+  /** Refuses (409 NOT_OWNER) a candidate session state that stages a `data/wild/` file another open map holds. */
+  const requireWildOwnership = (name: string, candidate: GbcSessionEntry["session"]): void => {
+    for (const edit of candidate.constEdits ?? []) {
+      if (edit.path.startsWith("data/wild/")) requireSharedFileOwnership(store.entries(), proj.root, name, edit.path);
+    }
+  };
 
   const signFailure = (name: string, error: unknown): Result => ({ code: 400, body: { refusals: [{
     code: error instanceof Error && error.message === "hand-edited" ? "hand-edited" : "sign",
@@ -402,7 +419,12 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
     "POST undo": { body: false, run: (name) => {
       if (!store.has(name)) return ok(NOTHING_OPEN()); // nothing open -- a no-op, never opens a session
       const entry = store.open(name);
-      entry.stack.undo(entry.session);
+      // An undo that brings back a staged wild edit must not give a second map the file while another holds it.
+      try { entry.stack.undo(entry.session, candidate => requireWildOwnership(name, candidate)); }
+      catch (error) {
+        if (error instanceof BlockEditRefusal) return { code: 409, body: { error: `${name}: ${error.message}`, code: error.code } };
+        return { code: 400, body: eventFailure("gbc", name, error) };
+      }
       return asSession(entry);
     } },
     "POST redo": { body: false, run: (name) => {
@@ -412,6 +434,8 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
         addEvents.checkHeaderOwnership(name, candidate);
         const edits = (candidate.tilesetEdits ?? []).map(edit => ({ path: edit.path, before: Buffer.from(edit.before), after: Buffer.from(edit.after) }));
         requireTilesetOwnership(store.entries(), name, edits.map(edit => edit.path));
+        // A redo that brings back staged wild edits must not give a second map the file while another holds it.
+        requireWildOwnership(name, candidate);
         checkTilesetBaselines(proj.root, edits);
       }); }
       catch (error) {
@@ -490,6 +514,7 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
     /** Returns true when it claimed the request (the response is sent now or later); false means fall through. */
     handle(req: IncomingMessage, url: URL, send: Send): boolean {
       if (blockEdits.handle(req, url, send)) return true;
+      if (encounterEdits.handle(req, url, send)) return true;
       if (req.method === "GET") {
         // Options and indicator suggestions also read tileset behavior/collision.
         syncOverlay();

@@ -93,6 +93,13 @@ export interface Snapshot {
    *  this snapshot carries, so undo/redo can restore them together with the
    *  grid. `[]` when the session has none. */
   tilesetEdits: TilesetFileEdit[];
+  /** Plan 3 row 3c: the staged wild_encounters.json edits, so undo/redo restore
+   *  them. Stored by reference: core never mutates a held `encounterEdits` (it clones in
+   *  `candidate()` and replaces it in `publish()`), and a copy would duplicate the 1.5 MB
+   *  `originalJson` into every undo command. `undefined` is a real
+   *  value -- `Object.assign` copies an own key holding it, which is how an undo
+   *  back past the first staged edit clears the field. */
+  encounterEdits: EditSession["encounterEdits"];
 }
 
 export function snapshotOf(session: EditSession): Snapshot {
@@ -103,6 +110,7 @@ export function snapshotOf(session: EditSession): Snapshot {
     jsonEdits: session.jsonEdits, insertOps: session.insertOps, removeOps: session.removeOps,
     scriptAppends: session.scriptAppends ?? [],
     scriptReplaces: session.scriptReplaces ?? [],
+    encounterEdits: session.encounterEdits,
   };
 }
 

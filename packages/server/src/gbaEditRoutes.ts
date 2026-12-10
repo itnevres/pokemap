@@ -4,6 +4,7 @@ import { checkTilesetBaselines } from "@pokemap/core/blockEdit/save";
 import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
 import { BlockEditRefusal } from "@pokemap/core/blockEdit/types";
 import { eventFailure } from "./addEventRoutes.js";
+import { GBA_WILD_ENCOUNTERS_PATH, holdsSharedFile, requireSharedFileOwnership } from "./sharedFileOwnership.js";
 import { gbaSpeciesNames } from "@pokemap/core/signs/linked";
 import { findGbaSign, gbaSignScript, gbaSignText, nextGbaSignNumber, updateGbaSign } from "@pokemap/core/signs/gbaSign";
 import { formatMarker, signHash, type SignMode } from "@pokemap/core/signs/marker";
@@ -225,7 +226,14 @@ export function gbaEditRoutes(ctx: GbaEditRouteContext): (req: IncomingMessage, 
         if (name === undefined) return send(400, { error: "malformed percent-escape in path" });
         if (!editSessions.has(name)) return send(200, { ...overlayStamp(), blocks: [], border: [], map: null, isDirty: false, canUndo: false, canRedo: false }); // nothing open -- a no-op, not a 500
         const entry = editEntryFor(name);
-        entry.stack.undo(entry.session);
+        // An undo that brings back staged wild edits must not give a second map the file while another holds it.
+        try { entry.stack.undo(entry.session, candidate => {
+          if (holdsSharedFile(candidate, project.paths.root, GBA_WILD_ENCOUNTERS_PATH)) requireSharedFileOwnership(editSessions.entries(), project.paths.root, name, GBA_WILD_ENCOUNTERS_PATH);
+        }); }
+        catch (error) {
+          if (error instanceof BlockEditRefusal) return send(409, { error: `${name}: ${error.message}`, code: error.code });
+          throw error;
+        }
         return sendSession(send, 200, entry);
       }
 
@@ -239,6 +247,8 @@ export function gbaEditRoutes(ctx: GbaEditRouteContext): (req: IncomingMessage, 
           addEvents.checkHeaderOwnership(name, candidate);
           const edits = (candidate.tilesetEdits ?? []).map(edit => ({ path: edit.path, before: Buffer.from(edit.before), after: Buffer.from(edit.after) }));
           requireTilesetOwnership(editSessions.entries(), name, edits.map(edit => edit.path));
+          // A redo that brings back staged wild edits must not give a second map the file while another holds it.
+          if (holdsSharedFile(candidate, project.paths.root, GBA_WILD_ENCOUNTERS_PATH)) requireSharedFileOwnership(editSessions.entries(), project.paths.root, name, GBA_WILD_ENCOUNTERS_PATH);
           checkTilesetBaselines(project.paths.root, edits);
         }); }
         catch (error) {
@@ -325,8 +335,10 @@ export function gbaEditRoutes(ctx: GbaEditRouteContext): (req: IncomingMessage, 
               //   allMapsCache            <- every map's map.json      -> reset (warp renumber scan)
               //   worldCache              <- connections + layouts only, no event data; a commit edits events -> kept
               //   pngCache                <- blocks, layouts, tilesets -> cleared after the finally on success, below (a thrown commit returns 500 first; syncOverlay covers tileset bytes only)
-              //   coverage/species/encounters caches <- wild_encounters.json, graphics/pokemon: a commit never writes them
+              //   encountersCache, coverageCache, speciesCache, project.encounters() <- wild_encounters.json (a commit writes it
+              //     when the session staged encounter edits) and graphics/pokemon: cleared through `ctx.invalidators` (Plan 3 E10)
               project.forgetMap(name); ctx.allMapsCache = undefined;
+              ctx.invalidators.run();
             }
           } catch (e) {
             console.error(e);

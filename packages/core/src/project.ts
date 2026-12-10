@@ -62,6 +62,9 @@ export interface Project {
   /** src/data/wild_encounters.json, parsed once and cached -- there is only
    *  one per project, unlike tilesets (one per symbol). */
   encounters(): Encounters;
+  /** Drop the cached parse of wild_encounters.json so the next `encounters()`
+   *  re-reads it. A save that wrote the file calls this. */
+  forgetEncounters(): void;
 }
 
 /**
@@ -235,6 +238,7 @@ export function openProject(root: string): Project {
     map: getMap,
     forgetMap: (name) => { mapCache.delete(name); },
     mapNames: () => groups.allMapNames(),
+    forgetEncounters: () => { encountersCache = undefined; },
     encounters: () => {
       if (!encountersCache) {
         encountersCache = parseEncounters(readFileSync(paths.wildEncountersJson, "utf8"));
