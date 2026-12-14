@@ -20,6 +20,8 @@ import { buildGbaIndicator, guardGbaIndicatorWrite, findGbaIndicator, updateGbaI
 import type { GbaEditRouteContext } from "./gbaRouteContext.js";
 import { stagedGbaView } from "./stagedWild.js";
 import { errorMessage } from "@pokemap/core/errorMessage";
+import { applyTerrain } from "@pokemap/core/terrain/apply";
+import { loadBrushForMap } from "./terrainRoutes.js";
 
 type Send = (code: number, body: unknown) => unknown;
 
@@ -108,6 +110,7 @@ export function gbaEditRoutes(ctx: GbaEditRouteContext): (req: IncomingMessage, 
           .then((body) => {
             let parsed: {
               tool?: unknown;
+              brushId?: unknown; mode?: unknown;
               targets?: { x: number; y: number }[]; stamp?: Stamp; origin?: { x: number; y: number };
               x0?: number; y0?: number; x1?: number; y1?: number;
               x?: number; y?: number; replacement?: { metatileId: number; collision?: number; elevation?: number };
@@ -175,6 +178,28 @@ export function gbaEditRoutes(ctx: GbaEditRouteContext): (req: IncomingMessage, 
               }
               guardIds([replacement.metatileId]);
               entry.session.blocks = floodFill(entry.session.blocks, w, h, x, y, replacement);
+            } else if (parsed.tool === "terrain") {
+              const { brushId, mode, targets } = parsed;
+              if (typeof brushId !== "string" || brushId.length === 0) {
+                return send(400, { error: '"brushId" must be a non-empty string' });
+              }
+              if (mode !== "paint" && mode !== "erase") {
+                return send(400, { error: '"mode" must be "paint" or "erase"' });
+              }
+              if (!Array.isArray(targets) || targets.some(t => !Number.isInteger(t?.x) || !Number.isInteger(t?.y))) {
+                return send(400, { error: '"targets" must be an array of { x: integer, y: integer }' });
+              }
+              const layout = entry.session.layout, split = project.splitFor(layout);
+              const loaded = loadBrushForMap(project.paths.root, brushId, {
+                family: "gba", split,
+                openTilesetFiles: [project.tilesetPaths(layout.primaryTileset).metatilesBin,
+                  project.tilesetPaths(layout.secondaryTileset).metatilesBin],
+                blockCount: split.metatiles + project.tileset(layout.secondaryTileset).metatileCount,
+              });
+              if (!loaded.ok) return send(409, { error: `brush ${brushId}: ${loaded.error}`, kind: loaded.kind });
+              const result = applyTerrain(entry.session.blocks, w, h, loaded.brush, mode, targets);
+              guardIds(result.changed.map(({ x, y }) => result.blocks[y * w + x]!.metatileId));
+              entry.session.blocks = result.blocks;
             } else if (parsed.tool === "shift") {
               const { dx, dy } = parsed;
               if (typeof dx !== "number" || typeof dy !== "number") {
