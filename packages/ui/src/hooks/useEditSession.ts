@@ -107,6 +107,8 @@ export interface UseEditSessionResult {
    *  there's no second round trip -- just applying data already in hand,
    *  the same tail `callEvent` runs internally for every `/event/*` call. */
   applyExternalMapUpdate(map: MapData, isDirty: boolean): void;
+  /** Plan 3 row 3e: the EncounterEditor's POST reply carries the session flags; this mirrors them so Undo, Redo and Save follow. */
+  applyFlags?(flags: { isDirty: boolean; canUndo: boolean; canRedo: boolean }): void;
   /** Plan 2 follow-up 5: `POST /api/edit/:map/discard` (editSessions.ts's
    *  own `close()`) -- "give up on this whole session, revert to disk
    *  state," a separate, explicit Toolbar action, not a repurposed
@@ -342,7 +344,9 @@ export function useEditSession(mapName: string | null, initialBlocks?: Block[], 
     apply({ state: (prev) => ({ ...prev, map: nextMap }), isDirty: nextIsDirty, canUndo: true, canRedo: false });
   }, [apply]);
 
-  return { blocks, border, map, primaryCount, secondaryCount, isDirty, canUndo, canRedo, beginStroke, applyPaint, endStroke, undo, redo, markClean, createEvent, barrier, blockCheck, blockPreview, blockApply, moveEvent, addEvent, deleteEvent, applyExternalMapUpdate, discard };
+  const applyFlags = useCallback((flags: { isDirty: boolean; canUndo: boolean; canRedo: boolean }) => { apply(flags); }, [apply]);
+
+  return { blocks, border, map, primaryCount, secondaryCount, isDirty, canUndo, canRedo, beginStroke, applyPaint, endStroke, undo, redo, markClean, createEvent, barrier, blockCheck, blockPreview, blockApply, moveEvent, addEvent, deleteEvent, applyExternalMapUpdate, applyFlags, discard };
 }
 
 /** Indicator responses use the same map/dirty payload as event operations. */

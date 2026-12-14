@@ -9,7 +9,9 @@ import "../styles.css";
 interface PendingChange { path: string; kind: "json" | "binary" | "text"; summary: string }
 interface Refusal { code: string; message: string; fix: string; subject: string }
 interface SignNotice { scriptLabel: string; message: string }
-interface DiffPlan { changes: PendingChange[]; refusals: Refusal[]; signNotices?: SignNotice[]; tilesetEffects?: { path: string; maps: string[] }[]; fingerprint?: string | null; notice?: { code: string; subject: string; message: string; fix: string } }
+/** A sign whose linked table would end off-table (Plan 3 E11): listed in the preview, never rewritten. */
+interface OffTableSign { scriptLabel: string; species: string[] }
+interface DiffPlan { changes: PendingChange[]; refusals: Refusal[]; signNotices?: SignNotice[]; offTableSigns?: OffTableSign[]; tilesetEffects?: { path: string; maps: string[] }[]; fingerprint?: string | null; notice?: { code: string; subject: string; message: string; fix: string } }
 
 export interface SaveDialogProps {
   mapName: string;
@@ -222,6 +224,12 @@ export function SaveDialog({ mapName, onCommitted, onCancel }: SaveDialogProps) 
               <button type="button" className="map-canvas__btn" disabled={saving} aria-label={`Refresh ${notice.scriptLabel}`} onClick={() => void resolveNotice(notice.scriptLabel, "refresh")}>Refresh</button>
               <button type="button" className="map-canvas__btn" disabled={saving} aria-label={`Unlink ${notice.scriptLabel}`} onClick={() => void resolveNotice(notice.scriptLabel, "unlink")}>Unlink</button>
             </div>)}
+          </section>
+        )}
+        {plan?.offTableSigns && plan.offTableSigns.length > 0 && (
+          <section aria-label="Signs ending off-table">
+            <h3>Signs ending off-table</h3>
+            {plan.offTableSigns.map((sign) => <p key={sign.scriptLabel} className="save-dialog__notice" role="status">{`sign ${sign.scriptLabel} would end off-table: ${sign.species.join(", ")}`}</p>)}
           </section>
         )}
         {saveError && (

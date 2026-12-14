@@ -48,6 +48,8 @@ export interface PokemonIndicatorDialogProps {
   edit?: { index: number; block: IndicatorBlock };
   onDone: (scriptLabel: string, payload: unknown) => void;
   onCancel: () => void;
+  /** Plan 3 row 3e: opens the EncounterEditor for this map (the caller closes this dialog first). Absent hides the button. */
+  onEditEncounters?: () => void;
 }
 
 /**
@@ -64,7 +66,7 @@ export interface PokemonIndicatorDialogProps {
  * mirroring WarpDestinationModal's precedent) -- the caller (App.tsx) just
  * conditionally renders `<PokemonIndicatorDialog>`, no wrapping backdrop of its own.
  */
-export function PokemonIndicatorDialog({ mapName, edit, onDone, onCancel }: PokemonIndicatorDialogProps) {
+export function PokemonIndicatorDialog({ mapName, edit, onDone, onCancel, onEditEncounters }: PokemonIndicatorDialogProps) {
   useRestoreFocus();
   const [suggestions, setSuggestions] = useState<IndicatorSuggestions | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -209,6 +211,11 @@ export function PokemonIndicatorDialog({ mapName, edit, onDone, onCancel }: Poke
           <button type="button" className="map-canvas__btn" onClick={onCancel} disabled={submitting} autoFocus>
             Cancel
           </button>
+          {onEditEncounters && (
+            <button type="button" className="map-canvas__btn" onClick={onEditEncounters} disabled={submitting}>
+              Edit encounters
+            </button>
+          )}
           <button
             type="button"
             className="map-canvas__btn sign-composer__btn--primary"

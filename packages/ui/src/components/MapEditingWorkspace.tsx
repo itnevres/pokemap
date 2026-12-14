@@ -41,6 +41,8 @@ interface MapEditingWorkspaceBase {
   onHoverMetatile?: (id: number | null) => void;
   editSession: UseEditSessionResult;
   editing: ReturnType<typeof useMapEditing>;
+  /** Plan 3 row 3e: opens the EncounterEditor (the runtime owns the dialog); absent renders no toolbar button. */
+  onOpenEncounters?: () => void;
 }
 
 /** Map mode: the chrome is on and there is always a map. `renderCanvas` is the seam for a second host (the
@@ -70,7 +72,7 @@ export type MapEditingWorkspaceProps = ActiveMapEditingWorkspaceProps | Inactive
  *  lifted verbatim out of `App.tsx`. State lives
  *  in `useMapEditing`; the edit session in `App`; `SaveDialog`/`PokemonIndicatorDialog`
  *  stay siblings at `<main>` level in `App` for stacking reasons. */
-export function MapEditingWorkspace({ active = true, mapName, data, editSession, editing, renderCanvas, blockEditorSpec, patterns, onStrokeChain, hoveredMetatileId, onHoverMetatile }: MapEditingWorkspaceProps) {
+export function MapEditingWorkspace({ active = true, mapName, data, editSession, editing, renderCanvas, blockEditorSpec, patterns, onStrokeChain, hoveredMetatileId, onHoverMetatile, onOpenEncounters }: MapEditingWorkspaceProps) {
   // Plan 14.2 (Task 14a/14b): the block editor's own state -- a map cell (`from: "map"`, canvas or Edit
   // block tool) or a palette block (`from: "palette"`, right-click). Retired on a map visit change below.
   const [blockEdit, setBlockEdit] = useState<{ forMap: string; target: { x: number; y: number } | { block: number }; from: "map" | "palette" } | null>(null);
@@ -204,6 +206,7 @@ export function MapEditingWorkspace({ active = true, mapName, data, editSession,
         tools={toolsFor(GBA_CAPABILITIES)}
         availableTools={toolsFor(GBA_CAPABILITIES)}
         onOpenIndicator={GBA_CAPABILITIES.pokemonIndicator ? () => { editing.setIndicatorEdit(undefined); setIndicatorOpen(true); } : undefined}
+        onOpenEncounters={GBA_CAPABILITIES.encounters ? onOpenEncounters : undefined}
       />
       {/* Review fix: a failed move/add/delete used to be an
           unhandled rejection with zero visible signal -- reuses
