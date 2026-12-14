@@ -5,7 +5,7 @@ import { WildEditError, stageWildRate, stageWildSlot, type WildTableRef } from "
 import { FISH_FILE, stageFishGroupChance, stageFishRod, stageFishTimeGroup, thresholdsToProbabilities, type FishRodEdit } from "@pokemap/core/gbc/edit/fish";
 import { TREEMON_FILE, TREEMON_MAPS_FILE, stageTreemonList, stageTreemonMap, treemonSharing } from "@pokemap/core/gbc/edit/treemon";
 import { CONTEST_FILE, ROAM_FILE, stageContest, stageRoamMap } from "@pokemap/core/gbc/edit/misc";
-import { fishGroupUsers, roamJumpTargetCount, timeGroupRodRows, treemonSetUsers } from "@pokemap/core/gbc/edit/wildSharing";
+import { fishGroupUsers, roamJumpTargetCount, swarmGroupUsers, timeGroupRodRows, treemonSetUsers } from "@pokemap/core/gbc/edit/wildSharing";
 import type { TimeOfDay } from "@pokemap/core/gbc/write/wildPatch";
 import type { TreemonList } from "@pokemap/core/gbc/write/treemonPatch";
 import type { GbcFishGroup, GbcFishRodRecord, GbcPercentValue, GbcTreemonRecord, GbcTreemonSet, GbcWildData, GbcWildSlot } from "@pokemap/core/gbc/model/types";
@@ -239,7 +239,7 @@ export function createGbcWildOps(proj: GbcProject, speciesList: () => readonly s
       }
       const sharing: GbcWildSharingPayload = {
         fishGroup: group ? { name: group.constName, usedBy: fishGroupUsers(proj.maps, group.constName) } : null,
-        swarmFishGroup: swarmGroup ? { name: swarmGroup.constName, usedBy: fishGroupUsers(proj.maps, swarmGroup.constName) } : null,
+        swarmFishGroup: swarmGroup ? { name: swarmGroup.constName, usedBy: swarmGroupUsers(proj.maps, swarmGroup.constName) } : null,
         treemonSets,
         timeGroups: [...usedTimeGroups].sort((a, b) => a - b).map(index => ({ index, rodRows: timeGroupRodRows(staged, index) })),
         roam: staged.roamMaps.map(r => ({ startMap: r.startMap, targetOf: roamJumpTargetCount(staged, r.startMap) })),

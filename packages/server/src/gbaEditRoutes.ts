@@ -4,7 +4,7 @@ import { checkTilesetBaselines } from "@pokemap/core/blockEdit/save";
 import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
 import { BlockEditRefusal } from "@pokemap/core/blockEdit/types";
 import { eventFailure } from "./addEventRoutes.js";
-import { GBA_WILD_ENCOUNTERS_PATH, holdsSharedFile, requireSharedFileOwnership } from "./sharedFileOwnership.js";
+import { GBA_WILD_ENCOUNTERS_PATH, checkWildBaselines, holdsSharedFile, requireSharedFileOwnership } from "./sharedFileOwnership.js";
 import { gbaSpeciesNames } from "@pokemap/core/signs/linked";
 import { findGbaSign, gbaSignScript, gbaSignText, nextGbaSignNumber, updateGbaSign } from "@pokemap/core/signs/gbaSign";
 import { formatMarker, signHash, type SignMode } from "@pokemap/core/signs/marker";
@@ -229,6 +229,7 @@ export function gbaEditRoutes(ctx: GbaEditRouteContext): (req: IncomingMessage, 
         // An undo that brings back staged wild edits must not give a second map the file while another holds it.
         try { entry.stack.undo(entry.session, candidate => {
           if (holdsSharedFile(candidate, project.paths.root, GBA_WILD_ENCOUNTERS_PATH)) requireSharedFileOwnership(editSessions.entries(), project.paths.root, name, GBA_WILD_ENCOUNTERS_PATH);
+          checkWildBaselines(candidate, project.paths.root);
         }); }
         catch (error) {
           if (error instanceof BlockEditRefusal) return send(409, { error: `${name}: ${error.message}`, code: error.code });
@@ -250,6 +251,7 @@ export function gbaEditRoutes(ctx: GbaEditRouteContext): (req: IncomingMessage, 
           // A redo that brings back staged wild edits must not give a second map the file while another holds it.
           if (holdsSharedFile(candidate, project.paths.root, GBA_WILD_ENCOUNTERS_PATH)) requireSharedFileOwnership(editSessions.entries(), project.paths.root, name, GBA_WILD_ENCOUNTERS_PATH);
           checkTilesetBaselines(project.paths.root, edits);
+          checkWildBaselines(candidate, project.paths.root);
         }); }
         catch (error) {
           if (error instanceof BlockEditRefusal) return send(409, { error: `${name}: ${error.message}`, code: error.code });

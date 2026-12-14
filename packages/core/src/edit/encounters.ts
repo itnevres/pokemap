@@ -122,8 +122,16 @@ function stage(e: EncounterEdits, entryPath: JsonPath, method: Method, tail: Jso
     return;
   }
   const path = [...entryPath, method, ...tail];
-  e.edits = e.edits.filter((edit) => !samePath(edit.path, path));
-  if (!isDeepStrictEqual(value, original)) e.edits.push({ path, value });
+  // Keep a staged edit where it is: reordering `edits` would make a no-op re-set look like a
+  // change to the snapshot diff and push a spurious undo step.
+  const index = e.edits.findIndex((edit) => samePath(edit.path, path));
+  if (isDeepStrictEqual(value, original)) {
+    if (index !== -1) e.edits.splice(index, 1);
+  } else if (index !== -1) {
+    e.edits[index] = { path, value };
+  } else {
+    e.edits.push({ path, value });
+  }
 }
 
 function currentTable(e: EncounterEdits, path: JsonPath, entry: RawEntry, method: Method): RawTable {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { BlockEditRefusal, type BlockEditCode } from "@pokemap/core/blockEdit/types";
 import type { EditSession } from "@pokemap/core/write/save";
@@ -50,4 +51,35 @@ export function sharedFileOwner(entries: Iterable<[string, SharedFileEntry]>, ro
 export function requireSharedFileOwnership(entries: Iterable<[string, SharedFileEntry]>, root: string, mapName: string, path: string, code: BlockEditCode = "NOT_OWNER"): void {
   const owner = sharedFileOwner(entries, root, mapName, path);
   if (owner !== undefined) throw new BlockEditRefusal(code, `${path}: ${owner} has unsaved edits to this file; save or discard them there first`);
+}
+
+/**
+ * Refuses (`FILE_CHANGED`) a session state whose staged wild baseline is no
+ * longer what is on disk -- the undo/redo mirror of `checkTilesetBaselines`.
+ * An undo or redo can restore a wild staging whose baseline another map has
+ * since saved past; allowing it would let the restored session commit against
+ * the old text and either lose the other map's write or be refused later at
+ * save time. Nothing staged wild: no check.
+ *
+ * GBA: the staged `encounterEdits.originalJson` against `wild_encounters.json`.
+ * GBC: every staged `data/wild/` whole-file replacement's `before` against the
+ * file, the same comparison `guardGbcSave` makes.
+ */
+export function checkWildBaselines(session: EditSession | GbcEditSession, root: string): void {
+  if ("eventsText" in session) {
+    for (const edit of session.constEdits ?? []) {
+      if (!edit.path.startsWith("data/wild/")) continue;
+      let disk: string | null = null;
+      try { disk = readFileSync(resolve(root, edit.path), "utf8"); } catch { disk = null; }
+      if (disk !== edit.before) throw new BlockEditRefusal("FILE_CHANGED", `${edit.path}: changed on disk since the wild edit was staged`);
+    }
+    return;
+  }
+  if (!holdsSharedFile(session, root, GBA_WILD_ENCOUNTERS_PATH)) return;
+  const baseline = session.encounterEdits?.originalJson;
+  let disk: string | null = null;
+  try { disk = readFileSync(resolve(root, GBA_WILD_ENCOUNTERS_PATH), "utf8"); } catch { disk = null; }
+  if (baseline === undefined || disk !== baseline) {
+    throw new BlockEditRefusal("FILE_CHANGED", `${GBA_WILD_ENCOUNTERS_PATH}: changed on disk since the wild edit was staged`);
+  }
 }

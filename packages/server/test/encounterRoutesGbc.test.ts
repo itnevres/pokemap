@@ -327,6 +327,46 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC encounter routes (tempora
     return { original: current, body, changed: current === 9 ? 8 : 9 };
   }
 
+  it("a redo whose restored wild baseline another map has saved past is refused FILE_CHANGED, and the stack is untouched", async () => {
+    const original = disk(J_GRASS);
+    try {
+      const a = await grassLevels(A, "ROUTE_30", 1);
+      expect((await op(A, a.body(a.changed))).status).toBe(200);
+      expect((await post(`/api/edit/${A}/undo`)).status).toBe(200); // A holds nothing
+      const b = await grassLevels(B, "ROUTE_31", 0);
+      expect((await op(B, b.body(b.changed))).status).toBe(200);
+      await save(B); // disk moves past A's held baseline; B's session closes
+      const before = await sessionOf(A);
+      expect(before).toMatchObject({ canRedo: true });
+      const redo = await post(`/api/edit/${A}/redo`);
+      expect(redo.status, JSON.stringify(redo.body)).toBe(409);
+      expect(redo.body.code).toBe("FILE_CHANGED");
+      expect(await sessionOf(A)).toEqual(before); // same stack, same flags
+    } finally {
+      writeFileSync(`${tmp}/${J_GRASS}`, original);
+    }
+  });
+
+  it("an undo whose restored wild baseline another map has saved past is refused FILE_CHANGED, and the stack is untouched", async () => {
+    const original = disk(J_GRASS);
+    try {
+      const a = await grassLevels(A, "ROUTE_30", 1);
+      expect((await op(A, a.body(a.changed))).status).toBe(200);
+      expect((await op(A, a.body(a.original))).status).toBe(200); // back to the disk value: A holds nothing now
+      const b = await grassLevels(B, "ROUTE_31", 0);
+      expect((await op(B, b.body(b.changed))).status).toBe(200);
+      await save(B); // disk moves past A's held baseline; B's session closes
+      const before = await sessionOf(A);
+      expect(before).toMatchObject({ canUndo: true });
+      const undo = await post(`/api/edit/${A}/undo`);
+      expect(undo.status, JSON.stringify(undo.body)).toBe(409);
+      expect(undo.body.code).toBe("FILE_CHANGED");
+      expect(await sessionOf(A)).toEqual(before); // same stack, same flags
+    } finally {
+      writeFileSync(`${tmp}/${J_GRASS}`, original);
+    }
+  });
+
   it("a redo that would bring back a staged wild file is refused while another map holds it, and changes nothing", async () => {
     expect((await op(A, { op: "fishChance", groupIndex: 3, percent: 55 })).status).toBe(200); // A stages fish.asm
     expect((await post(`/api/edit/${A}/undo`)).status).toBe(200); // A no longer holds it
@@ -369,13 +409,16 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC encounter routes (tempora
     expect(body.swarmFishing.rods.map((r: any) => r.rod)).toEqual(["old", "good", "super"]);
     expect(body.swarmFishing.rods[0].rows.map((r: any) => r.percent)).toEqual([70, 15, 15]);
     expect(body.swarmFishing.timeGroups.map((t: any) => t.index)).toEqual([10, 11]); // .Qwilfish_Swarm_Good / _Super
-    // The swarm group's users equal a regex count over maps.asm (no map names it directly); the main group's too.
+    // A swarm group has no maps.asm row of its own: its users are the maps of the main group that
+    // swaps to it (FISH_SWARM_OF), so the oracle walks maps.asm for FISHGROUP_QWILFISH's rows.
     const mapsAsm = readFileSync(`${GBC_SUBJECT_ROOT}/data/maps/maps.asm`, "utf8");
-    const users = (group: string) => (mapsAsm.match(new RegExp(String.raw`^\s*map\s+\w+,.*\b${group}\b`, "gm")) ?? []).length;
-    expect(body.sharing.swarmFishGroup).toEqual({ name: "FISHGROUP_QWILFISH_SWARM", usedBy: [] });
-    expect(body.sharing.swarmFishGroup.usedBy).toHaveLength(users("FISHGROUP_QWILFISH_SWARM"));
+    const users = (group: string) => [...mapsAsm.matchAll(new RegExp(String.raw`^\s*map\s+(\w+),.*\b${group}\b`, "gm"))].map(m => m[1]!);
+    const mainUsers = users("FISHGROUP_QWILFISH");
+    expect(mainUsers.length).toBeGreaterThan(0);
+    expect(body.sharing.swarmFishGroup).toEqual({ name: "FISHGROUP_QWILFISH_SWARM", usedBy: mainUsers });
+    expect(body.sharing.swarmFishGroup.usedBy).toContain(SWARM_FISH_MAP);
     expect(body.sharing.fishGroup.usedBy).toEqual([SWARM_FISH_MAP]);
-    expect(body.sharing.fishGroup.usedBy).toHaveLength(users("FISHGROUP_QWILFISH"));
+    expect(body.sharing.fishGroup.usedBy).toHaveLength(users("FISHGROUP_QWILFISH").length);
     expect(body.sharing.timeGroups.map((t: any) => t.index)).toEqual(expect.arrayContaining([10, 11]));
     // A map without a swarm variant shows none.
     const plain = await enc(A);

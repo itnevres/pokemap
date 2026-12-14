@@ -29,6 +29,13 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA encounter routes (temporary subj
   /** The map's session as the server holds it; `paint/end` is a no-op that answers the session body (and opens one). */
   const session = async (map: string) => (await post(`/api/edit/${map}/paint/end`)).body;
   const disk = () => readFileSync(`${root}/${WILD}`, "utf8");
+  /** Plan then commit, the real save flow (fingerprint from the plan). */
+  const save = async (map: string) => {
+    const plan = (await get(`/api/edit/${map}/plan`)).body;
+    expect(plan.refusals, JSON.stringify(plan.refusals)).toEqual([]);
+    const commit = await post(`/api/edit/${map}/commit`, { fingerprint: plan.fingerprint });
+    expect(commit.status, JSON.stringify(commit.body)).toBe(200);
+  };
 
   beforeAll(async () => {
     root = mkdtempSync(join(tmpdir(), "pokemap-gba-encounters-")).replace(/\\/g, "/");
@@ -159,6 +166,23 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA encounter routes (temporary subj
     expect(same.body.pending).toBe(false);
     // The no-op opened the session and must not leave it behind (same rule as a refusal).
     expect((await post(`/api/edit/${MAP}/undo`)).body.map).toBeNull();
+    await discard(MAP);
+  });
+
+  it("re-setting an already staged slot pushes no extra undo step", async () => {
+    const before = (await get(`/api/edit/${MAP}/encounters`)).body.variants[0].methods.land_mons.slots;
+    const next = (i: number) => (before[i].maxLevel === 40 ? 41 : 40);
+    expect((await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: next(0) })).status).toBe(200);
+    expect((await slot(MAP, { baseLabel: LABEL, slot: 1, field: "max_level", value: next(1) })).status).toBe(200);
+    // The same value again changes nothing and must not reorder the staged edit list into a new undo step.
+    expect((await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: next(0) })).status).toBe(200);
+    const undone = await post(`/api/edit/${MAP}/undo`);
+    // Two real steps only: the first undo reverts the slot-1 edit, not a third (spurious) step.
+    expect(undone.body).toMatchObject({ isDirty: true, canUndo: true });
+    const afterUndo = (await get(`/api/edit/${MAP}/encounters`)).body.variants[0].methods.land_mons.slots;
+    expect(afterUndo[0].maxLevel).toBe(next(0)); // slot 0's edit is still the first step
+    expect(afterUndo[1].maxLevel).toBe(before[1].maxLevel); // the second step (slot 1) was undone, not a spurious one
+    expect((await post(`/api/edit/${MAP}/undo`)).body).toMatchObject({ isDirty: false, canUndo: false });
     await discard(MAP);
   });
 
@@ -299,6 +323,50 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA encounter routes (temporary subj
     expect(redo.body.error).toContain(OTHER);
     await discard(MAP);
     await discard(OTHER);
+  });
+
+  it("a redo whose restored wild baseline another map has saved past is refused FILE_CHANGED, and the stack is untouched", async () => {
+    const original = disk();
+    try {
+      const mapCurrent = (await get(`/api/edit/${MAP}/encounters`)).body.variants[0].methods.land_mons.slots[0].maxLevel;
+      const mapNext = mapCurrent === 47 ? 48 : 47;
+      const otherCurrent = (await get(`/api/edit/${OTHER}/encounters`)).body.variants[0].methods.land_mons.slots[0].maxLevel;
+      const otherNext = otherCurrent === 48 ? 49 : 48;
+      expect((await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: mapNext })).status).toBe(200);
+      expect((await post(`/api/edit/${MAP}/undo`)).status).toBe(200); // MAP holds nothing
+      expect((await slot(OTHER, { baseLabel: OTHER_LABEL, slot: 0, field: "max_level", value: otherNext })).status).toBe(200);
+      await save(OTHER); // disk moves past MAP's held baseline; OTHER's session closes
+      const before = await session(MAP);
+      expect(before).toMatchObject({ canRedo: true });
+      const redo = await post(`/api/edit/${MAP}/redo`);
+      expect(redo.status, JSON.stringify(redo.body)).toBe(409);
+      expect(redo.body.code).toBe("FILE_CHANGED");
+      expect(await session(MAP)).toEqual(before); // same stack, same flags
+    } finally {
+      writeFileSync(`${root}/${WILD}`, original);
+    }
+  });
+
+  it("an undo whose restored wild baseline another map has saved past is refused FILE_CHANGED, and the stack is untouched", async () => {
+    const original = disk();
+    try {
+      const current = (await get(`/api/edit/${MAP}/encounters`)).body.variants[0].methods.land_mons.slots[0];
+      const changed = current.maxLevel === 40 ? 41 : 40;
+      const otherCurrent = (await get(`/api/edit/${OTHER}/encounters`)).body.variants[0].methods.land_mons.slots[0].maxLevel;
+      const otherNext = otherCurrent === 48 ? 49 : 48;
+      expect((await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: changed })).status).toBe(200);
+      expect((await slot(MAP, { baseLabel: LABEL, slot: 0, field: "max_level", value: current.maxLevel })).status).toBe(200); // MAP holds nothing now
+      expect((await slot(OTHER, { baseLabel: OTHER_LABEL, slot: 0, field: "max_level", value: otherNext })).status).toBe(200);
+      await save(OTHER); // disk moves past MAP's held baseline; OTHER's session closes
+      const before = await session(MAP);
+      expect(before).toMatchObject({ canUndo: true });
+      const undo = await post(`/api/edit/${MAP}/undo`);
+      expect(undo.status, JSON.stringify(undo.body)).toBe(409);
+      expect(undo.body.code).toBe("FILE_CHANGED");
+      expect(await session(MAP)).toEqual(before); // same stack, same flags
+    } finally {
+      writeFileSync(`${root}/${WILD}`, original);
+    }
   });
 
   it("the commit hook list names every cache a wild commit can stale", () => {

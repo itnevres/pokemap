@@ -288,6 +288,17 @@ describe("GBA encounter staging", () => {
     expect(stagedEncounters(session)).toBeUndefined();
   });
 
+  it("re-setting an already staged slot keeps its edit in place instead of reordering the list", () => {
+    const { proj, session } = fixture();
+    setEncounterSlot(proj, session, { ...slotArgs, slot: 0, field: "max_level", value: 10 }, species);
+    setEncounterSlot(proj, session, { ...slotArgs, slot: 1, field: "max_level", value: 11 }, species);
+    const before = structuredClone(session.encounterEdits!.edits);
+    expect(before).toHaveLength(2);
+    // The same value again is a no-op for the payload, and the edit must not move to the end of the list.
+    setEncounterSlot(proj, session, { ...slotArgs, slot: 0, field: "max_level", value: 10 }, species);
+    expect(session.encounterEdits!.edits).toEqual(before);
+  });
+
   it("writes encounter_rate and supports rate replacement and removal", () => {
     const { proj, session } = fixture();
     const args = { baseLabel: "gRoute101", method: "land_mons" as const, value: 255 };
