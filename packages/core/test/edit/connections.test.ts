@@ -286,3 +286,21 @@ describe("checkNewConnection (stub world A, B, D)", () => {
     });
   });
 });
+
+describe("input guards (review finding)", () => {
+  it("offsetBetween returns +0, never -0, for a signed-zero coordinate", () => {
+    const r = offsetBetween({ x: 0, y: 0, width: 10, height: 10 }, { width: 1, height: 1 }, "right", 10, -0);
+    expect(r).toBe(0);
+    expect(Object.is(r, 0)).toBe(true);
+  });
+  it("offsetBetween returns null for NaN or fractional coordinates", () => {
+    const h: Rect = { x: 0, y: 0, width: 10, height: 10 };
+    expect(offsetBetween(h, { width: 1, height: 1 }, "right", 10, NaN)).toBeNull();
+    expect(offsetBetween(h, { width: 1, height: 1 }, "right", 10, 0.5)).toBeNull();
+  });
+  it("checkNewConnection throws RangeError for a fractional offset, an empty size or a NaN size", () => {
+    expect(() => checkNewConnection(proj, "A", "right", 0.5, { width: 1, height: 1 })).toThrow(RangeError);
+    expect(() => checkNewConnection(proj, "A", "right", 5, { width: 1, height: 0 })).toThrow(RangeError);
+    expect(() => checkNewConnection(proj, "A", "right", 0, { width: NaN, height: 1 })).toThrow(RangeError);
+  });
+});

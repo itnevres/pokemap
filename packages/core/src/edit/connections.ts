@@ -63,13 +63,14 @@ export function offsetBetween(
   toY: number,
 ): number | null {
   assertPlanar(direction);
-  // `toY - here.y` and `toX - here.x` are +0 for equal coordinates, so no
-  // negation is needed to keep -0 out of the stored offset.
+  if (!Number.isInteger(toX) || !Number.isInteger(toY)) return null;
+  // `x - y` is -0 for x = -0, y = 0, so normalise: a stored offset must be +0.
+  const norm = (n: number): number => (n === 0 ? 0 : n);
   switch (direction) {
-    case "left": return toX === here.x - size.width ? toY - here.y : null;
-    case "right": return toX === here.x + here.width ? toY - here.y : null;
-    case "up": return toY === here.y - size.height ? toX - here.x : null;
-    case "down": return toY === here.y + here.height ? toX - here.x : null;
+    case "left": return toX === here.x - size.width ? norm(toY - here.y) : null;
+    case "right": return toX === here.x + here.width ? norm(toY - here.y) : null;
+    case "up": return toY === here.y - size.height ? norm(toX - here.x) : null;
+    case "down": return toY === here.y + here.height ? norm(toX - here.x) : null;
   }
 }
 
@@ -132,6 +133,12 @@ export function checkNewConnection(
   size: Size,
 ): { refusals: Refusal[]; warnings: Warning[] } {
   assertPlanar(direction);
+  // Whole blocks only: a fractional or NaN offset, or an empty or NaN size, would sail through
+  // the span maths and produce a clean result for a connection the game cannot represent.
+  if (!Number.isInteger(offset)) throw new RangeError(`connection offset must be an integer, got ${offset}`);
+  if (!Number.isInteger(size.width) || !Number.isInteger(size.height) || size.width < 1 || size.height < 1) {
+    throw new RangeError(`new map size must be whole blocks of at least 1x1, got ${size.width}x${size.height}`);
+  }
 
   const neighbourLayout = proj.layoutForMap(neighbour);
   const nRect: Rect = { x: 0, y: 0, width: neighbourLayout.width, height: neighbourLayout.height };
