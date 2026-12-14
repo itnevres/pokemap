@@ -42,6 +42,15 @@ const FISH_SWARM_OF = new Map<string, string>([
   ["FISHGROUP_REMORAID", "FISHGROUP_REMORAID_SWARM"],
 ]);
 
+/**
+ * The swarm group a main fishing group swaps to at runtime, or undefined for
+ * a group with no swarm variant. A `maps.asm` row names only the main const,
+ * so a swarm group's users are the maps of the main group(s) naming it here.
+ */
+export function fishSwarmGroup(mainGroupConst: string): string | undefined {
+  return FISH_SWARM_OF.get(mainGroupConst);
+}
+
 /** `<file>` or `<file>:<lineIndex+1>` -- the one place that formats a location, shared by `fail` and `at` so they can never drift on it. `lineIndex` is 0-based, as `codeLines`/`scanCalls` report it; `null` when no single line applies (e.g. a whole-table count mismatch, or a missing label). */
 function locate(file: string, lineIndex: number | null): string {
   return lineIndex === null ? file : `${file}:${lineIndex + 1}`;

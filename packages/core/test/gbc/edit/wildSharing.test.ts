@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { fishGroupUseCounts, fishGroupUsers, roamJumpTargetCount, timeGroupRodRows, treemonSetUsers } from "../../../src/gbc/edit/wildSharing.js";
+import { fishGroupUseCounts, fishGroupUsers, roamJumpTargetCount, swarmGroupUsers, timeGroupRodRows, treemonSetUsers } from "../../../src/gbc/edit/wildSharing.js";
 import type { GbcFishGroup, GbcFishRodRecord } from "../../../src/gbc/model/types.js";
 import { openGbcProject } from "../../../src/gbc/project.js";
 import { GBC_SUBJECT_ROOT, gbcCorpusRoots, gbcWildLoadableRoots, itWithGbcCorpus } from "../helpers/corpus.js";
@@ -37,6 +37,26 @@ describe("fishGroupUsers / fishGroupUseCounts (hand fixture)", () => {
     expect(counts.get("FISHGROUP_LAKE")).toBe(1);
     expect(counts.get("FISHGROUP_NONE")).toBe(1);
     expect(counts.has("FISHGROUP_OCEAN")).toBe(false);
+  });
+});
+
+describe("swarmGroupUsers (hand fixture)", () => {
+  const maps = [
+    { name: "A", fishGroup: "FISHGROUP_QWILFISH" },
+    { name: "B", fishGroup: "FISHGROUP_SHORE" },
+    { name: "C", fishGroup: "FISHGROUP_REMORAID" },
+    { name: "D", fishGroup: "FISHGROUP_NONE" },
+    { name: "E", fishGroup: "FISHGROUP_QWILFISH" },
+  ];
+
+  it("lists the maps of the main groups that swap to the swarm group, in maps order", () => {
+    expect(swarmGroupUsers(maps, "FISHGROUP_QWILFISH_SWARM")).toEqual(["A", "E"]);
+    expect(swarmGroupUsers(maps, "FISHGROUP_REMORAID_SWARM")).toEqual(["C"]);
+  });
+
+  it("has no users for a group no main group swaps to", () => {
+    expect(swarmGroupUsers(maps, "FISHGROUP_SHORE")).toEqual([]);
+    expect(swarmGroupUsers(maps, "FISHGROUP_OCEAN_SWARM")).toEqual([]);
   });
 });
 

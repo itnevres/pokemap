@@ -1,4 +1,5 @@
 import type { GbcFishRodRecord, GbcMap, GbcWildData } from "../model/types.js";
+import { fishSwarmGroup } from "../load/encounters.js";
 
 /**
  * "Used by" counts for the shared GBC wild tables (spec E9). A fishing group,
@@ -11,6 +12,15 @@ import type { GbcFishRodRecord, GbcMap, GbcWildData } from "../model/types.js";
 /** Names of the maps whose fishing group is `groupName`, in `maps` order. */
 export function fishGroupUsers(maps: readonly Pick<GbcMap, "name" | "fishGroup">[], groupName: string): string[] {
   return maps.filter((map) => map.fishGroup === groupName).map((map) => map.name);
+}
+
+/**
+ * Names of the maps whose MAIN fishing group swaps to `swarmConst` at runtime,
+ * in `maps` order. `maps.asm` names only the main group, so a swarm group has
+ * no direct rows of its own (`fishSwarmGroup` holds the mapping).
+ */
+export function swarmGroupUsers(maps: readonly Pick<GbcMap, "name" | "fishGroup">[], swarmConst: string): string[] {
+  return maps.filter((map) => fishSwarmGroup(map.fishGroup) === swarmConst).map((map) => map.name);
 }
 
 /** How many maps use each fishing group const (`FISHGROUP_NONE` included when a map has no group). Groups no map uses are absent: read them as 0. */

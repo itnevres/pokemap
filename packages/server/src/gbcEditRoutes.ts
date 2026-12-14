@@ -8,7 +8,7 @@ import { requireTilesetOwnership, refuseUnsavedBlockRefs, savedMetatileCount } f
 import { checkTilesetBaselines } from "@pokemap/core/blockEdit/save";
 import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
 import { BlockEditRefusal } from "@pokemap/core/blockEdit/types";
-import { requireSharedFileOwnership } from "./sharedFileOwnership.js";
+import { checkWildBaselines, requireSharedFileOwnership } from "./sharedFileOwnership.js";
 import type { createSymbolIndexCache } from "./projectSymbols.js";
 import { createGbcAddEventRoutes, eventFailure, type AddEventHooks } from "./addEventRoutes.js";
 import { findGbcIndicator, insertGbcIndicator, updateGbcIndicator } from "@pokemap/core/indicator/gbc";
@@ -233,11 +233,12 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
 
   const asSession = (entry: GbcSessionEntry) => ok(sessionBody(entry));
 
-  /** Refuses (409 NOT_OWNER) a candidate session state that stages a `data/wild/` file another open map holds. */
+  /** Refuses (409 NOT_OWNER) a candidate session state that stages a `data/wild/` file another open map holds, or whose `data/wild/` baseline is stale. */
   const requireWildOwnership = (name: string, candidate: GbcSessionEntry["session"]): void => {
     for (const edit of candidate.constEdits ?? []) {
       if (edit.path.startsWith("data/wild/")) requireSharedFileOwnership(store.entries(), proj.root, name, edit.path);
     }
+    checkWildBaselines(candidate, proj.root);
   };
 
   const signFailure = (name: string, error: unknown): Result => ({ code: 400, body: { refusals: [{
