@@ -129,9 +129,9 @@ export function Toolbar({ activeToolKind, onSelectTool, isDirty, onUndo, onRedo,
         </div>
       )}
       {onOpenEncounters && (
-        <div className="toolbar__encounters" role="group" aria-label="Encounters">
+        <div className="toolbar__encounters" role="group" aria-label="Wild encounters">
           <button type="button" className="map-canvas__btn toolbar__tool-btn" onClick={onOpenEncounters} title="Edit wild encounters">
-            <span>Encounters</span>
+            <span>Edit encounters</span>
           </button>
         </div>
       )}

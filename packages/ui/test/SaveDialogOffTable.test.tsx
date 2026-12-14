@@ -30,10 +30,10 @@ describe("Toolbar encounters button", () => {
   const props = { activeToolKind: null as null, onSelectTool: vi.fn(), isDirty: false, onUndo: vi.fn(), onRedo: vi.fn(), canUndo: false, canRedo: false, onOpenSave: vi.fn(), onDiscard: vi.fn(), availableTools: [] as never[] };
   it("renders only when a handler is given and calls it", () => {
     const { rerender } = render(<Toolbar {...props} />);
-    expect(screen.queryByRole("button", { name: "Encounters" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit encounters" })).toBeNull();
     const open = vi.fn();
     rerender(<Toolbar {...props} onOpenEncounters={open} />);
-    fireEvent.click(screen.getByRole("button", { name: "Encounters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit encounters" }));
     expect(open).toHaveBeenCalledTimes(1);
   });
 });
