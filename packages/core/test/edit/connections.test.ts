@@ -12,6 +12,7 @@ import {
   NonPlanarDirectionError,
 } from "../../src/edit/connections.js";
 import type { Rect, Size, PlanarDirection } from "../../src/edit/connections.js";
+import { buildWorld } from "../../src/world/connections.js";
 import { stubProject } from "../helpers/stubProject.js";
 
 /**
@@ -266,6 +267,20 @@ describe("checkNewConnection (stub world A, B, D)", () => {
     // E is unconnected, so buildWorld puts it in its own component. Case 1's result must not change.
     const withE = stubWith([A, B, D, { name: "E", width: 4, height: 4 }]);
     expect(checkNewConnection(withE, "A", "right", 6, { width: 4, height: 4 })).toEqual({
+      refusals: [],
+      warnings: ["ONE_WAY"],
+    });
+  });
+
+  it("ignores a map of another component even when the new rectangle reaches its world position", () => {
+    // Pin for the component filter: shelf-packing puts E at world (22,0)-(26,4), and a 20x4 map
+    // right of A at offset -3 spans world (10,0)-(30,4), so only the component check keeps it quiet.
+    const withE = stubWith([A, B, D, { name: "E", width: 4, height: 4 }]);
+    const w = buildWorld(withE);
+    const e = w.placements.get("E")!;
+    expect([e.x, e.y]).toEqual([22, 0]);
+    expect(w.placements.get("A")!.component).not.toBe(e.component);
+    expect(checkNewConnection(withE, "A", "right", -3, { width: 20, height: 4 })).toEqual({
       refusals: [],
       warnings: ["ONE_WAY"],
     });
