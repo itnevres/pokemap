@@ -18,6 +18,7 @@ import { moveEvent, addEvent, deleteEvent, setObjectGraphics, findWarpsTargeting
 import { rankIndicatorSpecies, suggestIndicatorPlacement } from "@pokemap/core/signs/suggest";
 import { buildGbaIndicator, guardGbaIndicatorWrite, findGbaIndicator, updateGbaIndicator, gbaIndicatorGraphics } from "@pokemap/core/indicator/gba";
 import type { GbaEditRouteContext } from "./gbaRouteContext.js";
+import { stagedGbaView } from "./stagedWild.js";
 import { errorMessage } from "@pokemap/core/errorMessage";
 
 type Send = (code: number, body: unknown) => unknown;
@@ -483,10 +484,13 @@ export function gbaEditRoutes(ctx: GbaEditRouteContext): (req: IncomingMessage, 
         if (suggestLayout) refuseBrokenLayout(project, suggestLayout); // D25 (outside the try: a typed 409, not a 400)
         try {
           const names = gbaSpeciesNames(project);
-          const occupied = editSessions.has(name)
-            ? new Set(editEntryFor(name).session.map.objectEvents.map(({ x, y }) => `${x},${y}`)) : undefined;
+          const entry = editSessions.has(name) ? editEntryFor(name) : undefined;
+          const occupied = entry
+            ? new Set(entry.session.map.objectEvents.map(({ x, y }) => `${x},${y}`)) : undefined;
+          // E11: the species list reads this map's STAGED wild table (a session with nothing staged
+          // passes the project through unchanged); placement stays on the project itself.
           return send(200, {
-            species: rankIndicatorSpecies(project, name).map(({ species, percent }) => {
+            species: rankIndicatorSpecies(stagedGbaView(project, entry?.session), name).map(({ species, percent }) => {
               const bare = species.replace(/^SPECIES_/, "");
               const display = names.get(`SPECIES_${bare}`);
               if (display === undefined) throw new Error(`${project.paths.root}/src/data/text/species_names.h: missing ${species}`);

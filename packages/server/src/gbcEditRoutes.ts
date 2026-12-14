@@ -18,6 +18,7 @@ import { findGbcSign, insertGbcSign, nextGbcSignNumber, updateGbcSign } from "@p
 import { parseMapEvents } from "@pokemap/core/gbc/load/events";
 import { signHash, type SignMode } from "@pokemap/core/signs/marker";
 import { gbcSignLabels, gbcSignParagraphs, refreshGbcLinkedSigns } from "./signRefresh.js";
+import { gbcOffTableSigns, stagedGbcWildView } from "./stagedWild.js";
 import { errorMessage } from "@pokemap/core/errorMessage";
 /**
  * `/api/edit/:map/*` for GBC (pokecrystal-family) projects -- the GBC
@@ -290,6 +291,7 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
       message: `Could not read the files this save would write: ${(prepareError as Error).message}`,
       fix: "Close any program holding the file or fix its permissions, then reopen Save" }];
     return { plan, prepared, prepareError, checkNames, body: { ...diff, tilesetEffects: plan.tilesetEffects, refusals, signNotices: refreshed.notices,
+      offTableSigns: gbcOffTableSigns(proj, refreshed.session, refreshed.unrefreshed),
       fingerprint: plan.refusals.length > 0 || prepareError !== undefined ? null : planFingerprint(prepared),
     } };
   }
@@ -526,9 +528,12 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
         const name = decodeSegment(suggestion[1]!);
         if (name === undefined || !mapNames.has(name)) { send(404, { error: "no such map" }); return true; }
         try {
-          const occupied = store.has(name)
-            ? new Set(store.open(name).session.events.objects.map(({ x, y }) => `${x},${y}`)) : undefined;
-          send(200, { species: rankGbcIndicatorSpecies(proj, name), placement: suggestGbcIndicatorPlacement(proj, name, occupied) });
+          const entry = store.has(name) ? store.open(name) : undefined;
+          const occupied = entry
+            ? new Set(entry.session.events.objects.map(({ x, y }) => `${x},${y}`)) : undefined;
+          // E11: the species list reads this map's STAGED wild table (a session with nothing staged
+          // passes the project through unchanged); placement stays on the project itself.
+          send(200, { species: rankGbcIndicatorSpecies(stagedGbcWildView(proj, entry?.session), name), placement: suggestGbcIndicatorPlacement(proj, name, occupied) });
         }
         catch (error) { const result = indicatorFailure(name, error); send(result.code, result.body); }
         return true;
