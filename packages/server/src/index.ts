@@ -8,6 +8,7 @@ import { createGbaAddEventRoutes, type AddEventHooks } from "./addEventRoutes.js
 import { createSymbolIndexCache } from "./projectSymbols.js";
 import { parseMap } from "@pokemap/core/load/maps";
 import { gbaSignParagraphs, refreshGbaLinkedSigns } from "./signRefresh.js";
+import { gbaOffTableSigns } from "./stagedWild.js";
 import { readFileSync } from "node:fs";
 import { createServer as createHttp, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { openProject, type Project } from "@pokemap/core/project";
@@ -256,6 +257,7 @@ export function createProjectHandler(root: string, hooks: HubHooks = {}): Projec
       message: `Could not read the files this save would write: ${(prepareError as Error).message}`,
       fix: "Close any program holding the file or fix its permissions, then reopen Save" }];
     return { plan, prepared, prepareError, checkNames, body: { ...diff, tilesetEffects: plan.tilesetEffects, refusals, signNotices: refreshed.notices,
+      offTableSigns: gbaOffTableSigns(project, refreshed.session, refreshed.unrefreshed),
       fingerprint: plan.refusals.length > 0 || prepareError !== undefined ? null : planFingerprint(prepared),
     } };
   }

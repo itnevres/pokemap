@@ -111,4 +111,22 @@ describe("linked text", () => {
     expect(proj.map("PlayersHouse1F").fishGroup).toBe("FISHGROUP_SHORE");
     expect(linkedSpecies("gbc", proj, "PlayersHouse1F")).toEqual([]);
   });
+
+  itWithGbcCorpus("includeSwarm adds the swarm species and keeps the default unchanged", () => {
+    const proj = openGbcProject(GBC_SUBJECT_ROOT);
+    const data = proj.wild();
+    const base = data.grass.find((entry) => entry.mapConst === "ROUTE_29" && !entry.swarm)!;
+    const slots = base.slots.morn.map((slot) => ({ ...slot, species: "DITTO" }));
+    const withSwarm = { ...proj, wild: () => ({ ...data, grass: [...data.grass,
+      { ...base, swarm: true, slots: { morn: slots, day: slots, nite: slots } }] }) };
+    const plain = linkedSpecies("gbc", proj, "Route29");
+    expect(plain).not.toContain("DITTO");
+    expect(linkedSpecies("gbc", withSwarm, "Route29")).toEqual(plain);
+    expect(linkedSpecies("gbc", withSwarm, "Route29", { includeSwarm: false })).toEqual(plain);
+    const all = linkedSpecies("gbc", withSwarm, "Route29", { includeSwarm: true });
+    expect(all).toContain("DITTO");
+    expect(all.filter((name) => name !== "DITTO").sort()).toEqual([...plain].sort());
+    // Without a swarm source the flag changes nothing.
+    expect(linkedSpecies("gbc", proj, "Route29", { includeSwarm: true })).toEqual(plain);
+  });
 });

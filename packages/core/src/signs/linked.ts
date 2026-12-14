@@ -91,9 +91,10 @@ export function gbcSpeciesNames(root: string): Map<string, string> {
   return out;
 }
 
-export function linkedSpecies(family: "gba", proj: Project, mapName: string): string[];
-export function linkedSpecies(family: "gbc", proj: GbcProject, mapName: string): string[];
-export function linkedSpecies(family: "gba" | "gbc", proj: Project | GbcProject, mapName: string): string[] {
+/** `includeSwarm` (default false) also counts swarm-only GBC sources: every species the map can show. */
+export function linkedSpecies(family: "gba", proj: Project, mapName: string, opts?: { includeSwarm?: boolean }): string[];
+export function linkedSpecies(family: "gbc", proj: GbcProject, mapName: string, opts?: { includeSwarm?: boolean }): string[];
+export function linkedSpecies(family: "gba" | "gbc", proj: Project | GbcProject, mapName: string, opts?: { includeSwarm?: boolean }): string[] {
   const best = new Map<string, number>();
   let names: Map<string, string>;
   let file: string;
@@ -110,7 +111,7 @@ export function linkedSpecies(family: "gba" | "gbc", proj: Project | GbcProject,
     // fishing only counts on maps with reachable water. Reuse the atlas's per-table
     // sums and exact fishing-byte probabilities.
     for (const source of gbcEncounterSources(gbc, mapName)) {
-      if (source.conditional === "swarm") continue;
+      if (source.conditional === "swarm" && !opts?.includeSwarm) continue;
       for (const chance of source.chances) {
         best.set(chance.species, Math.max(best.get(chance.species) ?? 0, chance.percent));
       }

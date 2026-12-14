@@ -10,6 +10,7 @@ import type { EditSession, planSave } from "@pokemap/core/write/save";
 import type { AtomicEntry } from "@pokemap/core/write/atomic";
 import type { formatDiffJson } from "@pokemap/core/write/diff";
 import type { refreshGbaLinkedSigns } from "./signRefresh.js";
+import type { gbaOffTableSigns } from "./stagedWild.js";
 import type { EventKind } from "@pokemap/core/edit/events";
 import type { InvalidatorList } from "./commitInvalidators.js";
 
@@ -40,6 +41,7 @@ type SignPlanBody = Omit<ReturnType<typeof formatDiffJson>, "refusals"> & {
   tilesetEffects: ReturnType<typeof planSave>["tilesetEffects"];
   refusals: ReturnType<typeof formatDiffJson>["refusals"];
   signNotices: ReturnType<typeof refreshGbaLinkedSigns>["notices"];
+  offTableSigns: ReturnType<typeof gbaOffTableSigns>;
   fingerprint: string | null;
 };
 
