@@ -128,7 +128,7 @@ export function EncounterEditor({ mapName, fields, session, onClose }: Encounter
       {model && variants.length > 0 && <>
         <datalist id={listId}>{model.speciesList.map(s => <option key={s} value={s} />)}</datalist>
         <label>Variant
-          <select aria-label="Encounter variant" value={variant?.id ?? ""} disabled={locked} onChange={e => { setVariantId(e.target.value || null); setTabId(null); setAddId(""); }}>
+          <select aria-label="Encounter variant" value={variant?.id ?? ""} disabled={busy} onChange={e => { setVariantId(e.target.value || null); setTabId(null); setAddId(""); }}>
             {!variant && <option value="">Choose a variant...</option>}
             {variants.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>
