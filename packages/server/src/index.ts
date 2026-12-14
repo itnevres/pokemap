@@ -2,6 +2,9 @@ import { decodeSegment, isCrossOriginRequest, refuseNonJsonBody, refuseOversize,
 import { createGbaBlockEditRoutes } from "./blockEditRoutes.js";
 import { createEncounterRoutes } from "./encounterRoutes.js";
 import { createGbaEncounterOps } from "./gbaEncounterOps.js";
+import { createHeaderRoutes } from "./headerRoutes.js";
+import { createGbaHeaderOps } from "./gbaHeaderOps.js";
+import { loadGbaHeaderOptions, type GbaHeaderOptions } from "@pokemap/core/header/gbaOptions";
 import { createInvalidatorList } from "./commitInvalidators.js";
 import { syncTilesetOverlay, type OverlayState } from "./tilesetOverlay.js";
 import { createGbaAddEventRoutes, type AddEventHooks } from "./addEventRoutes.js";
@@ -181,6 +184,11 @@ export function createProjectHandler(root: string, hooks: HubHooks = {}): Projec
   let speciesCache: string[] | undefined;
   const getSpecies = () => (speciesCache ??= allSpecies(project));
 
+  // The header editor's option lists come from include/constants/*.h, which a save never writes: cached for this
+  // handler's life, and dropped with it when the hub reloads (a new handler is built).
+  let headerOptionsCache: GbaHeaderOptions | undefined;
+  const getHeaderOptions = () => (headerOptionsCache ??= loadGbaHeaderOptions(project.paths.root));
+
   // Plan 3 E10: a commit can write wild_encounters.json, so every cache derived from it (and the species list
   // the encounter editor validates against) is forgotten through ONE named list the commit route runs.
   const invalidators = createInvalidatorList();
@@ -317,6 +325,17 @@ export function createProjectHandler(root: string, hooks: HubHooks = {}): Projec
     },
   });
 
+  // Plan 3 row 2b: GET|POST /api/edit/<name>/header (the map.json scalars; saved through the ordinary jsonEdits).
+  const headerEdits = createHeaderRoutes({
+    store: editSessions, mapExists: name => project.mapNames().includes(name),
+    ops: createGbaHeaderOps(project, getHeaderOptions), syncOverlay,
+    sessionBody: (_name, entry) => {
+      let body: unknown;
+      sendSession((_code, payload) => { body = payload; }, 200, entry);
+      return body;
+    },
+  });
+
   // Plan H I1: the read-only GBA routes. Built here, after every value they read
   // is initialised (the sidecar mount above sits earlier, before `syncOverlay` etc. exist).
   const gbaReadRoute = gbaReadRoutes({
@@ -410,6 +429,7 @@ export function createProjectHandler(root: string, hooks: HubHooks = {}): Projec
         } else send(code, body);
       })) return;
       if (encounterEdits.handle(req, url, send)) return;
+      if (headerEdits.handle(req, url, send)) return;
       // Plan H I1: the read-only GBA routes (event/indicator option lookups, project, groups, defects, map,
       // render, metatile, species icon, encounters, warps, coverage, species, where, world) live in gbaReadRoutes.ts.
       // The option-lookup block used to run after `createEventMatch` (now in gbaEditRoutes.ts): they are disjoint

@@ -7,7 +7,7 @@ import type { MapData } from "@pokemap/core/load/maps";
 const MAP: MapData = {
   id: "MAP_FOO", name: "Foo", layout: "LAYOUT_FOO", music: "MUS_DUMMY",
   regionMapSection: "MAPSEC_NONE", mapType: "MAP_TYPE_TOWN", weather: "WEATHER_NONE",
-  connections: [],
+  header: {}, connections: [],
   objectEvents: [
     { graphicsId: "OBJ_EVENT_GFX_BOY_1", x: 3, y: 4, elevation: 0, movementType: "MOVEMENT_TYPE_FACE_DOWN", movementRangeX: 1, movementRangeY: 1, trainerType: "TRAINER_TYPE_NONE", trainerSightOrBerryTreeId: "0", script: "NULL", flag: "0" },
   ],

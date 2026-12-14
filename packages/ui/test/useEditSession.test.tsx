@@ -20,7 +20,7 @@ function Host({
 const MAP_BEFORE: MapData = {
   id: "MAP_FOO", name: "Foo", layout: "LAYOUT_FOO", music: "MUS_DUMMY",
   regionMapSection: "MAPSEC_NONE", mapType: "MAP_TYPE_TOWN", weather: "WEATHER_NONE",
-  connections: [], objectEvents: [], warpEvents: [], coordEvents: [], bgEvents: [],
+  header: {}, connections: [], objectEvents: [], warpEvents: [], coordEvents: [], bgEvents: [],
 };
 const MAP_AFTER: MapData = {
   ...MAP_BEFORE,
