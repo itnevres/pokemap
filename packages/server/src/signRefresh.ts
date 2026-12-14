@@ -20,7 +20,7 @@ export interface SignNotice { scriptLabel: string; message: string }
 export interface UnrefreshedSign { scriptLabel: string; text: string }
 
 /** Quoted string contents following `textLabel:` up to the next label: raw text of a non-editable block. */
-function rawSignText(text: string, textLabel: string | null): string {
+export function rawSignText(text: string, textLabel: string | null): string {
   if (!textLabel) return "";
   const lines = text.split(/\r?\n/);
   const at = lines.findIndex((line) => line.replace(/\s*[;@].*$/u, "").trim() === `${textLabel}:`);
@@ -30,7 +30,9 @@ function rawSignText(text: string, textLabel: string | null): string {
     if (/^[A-Za-z_.][\w.]*::?\s*(?:[;@].*)?$/u.test(line.trim())) break;
     for (const m of line.matchAll(/"([^"\r\n]*)"/gu)) parts.push(m[1]!);
   }
-  return parts.join(" ");
+  // A GBA text escape (`\n`, `\l`, `\p`, `\r`, as written in the script source) is a line/page break: it must not
+  // glue its letter to the next word and hide a species name from the whole-word matcher.
+  return parts.join(" ").replace(/\\[nlpr]/gu, " ");
 }
 
 /** This sign's text as the player reads it: decoded paragraphs, else the block's raw quoted strings. */

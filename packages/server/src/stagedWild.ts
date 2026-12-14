@@ -47,25 +47,21 @@ function gbcStagedWildEdits(session: GbcEditSession | undefined) {
  * DISK wild table holds but its STAGED table dropped. `before`/`after` hold species display names
  * of everything the map can show (swarm sources included: a sign naming a swarm species is
  * on-table). Both sides are read from a project opened fresh from disk (cached wild data can be
- * stale). Nothing staged -> `[]`. A staged wild file that does not parse also gives `[]`: the save
- * plan reports that file's own refusal, so no second error is raised here.
+ * stale). Nothing staged -> `[]`. Nothing is swallowed: a wild file (disk or staged) that does not
+ * parse, or a species without a display name, throws, and `signPlan`'s existing error paths report it.
  */
 export function gbaOffTableSigns(proj: Project, session: EditSession, unrefreshed: readonly UnrefreshedSign[]): OffTableSign[] {
   if (stagedEncounters(session) === undefined) return [];
-  try {
-    const disk = openProject(proj.paths.root);
-    const before = new Set(linkedSpecies("gba", disk, session.mapName));
-    const after = new Set(linkedSpecies("gba", stagedGbaView(openProject(proj.paths.root), session), session.mapName));
-    return offTableSigns(unrefreshed, before, after);
-  } catch { return []; }
+  const disk = openProject(proj.paths.root);
+  const before = new Set(linkedSpecies("gba", disk, session.mapName));
+  const after = new Set(linkedSpecies("gba", stagedGbaView(openProject(proj.paths.root), session), session.mapName));
+  return offTableSigns(unrefreshed, before, after);
 }
 
 export function gbcOffTableSigns(proj: GbcProject, session: GbcEditSession, unrefreshed: readonly UnrefreshedSign[]): OffTableSign[] {
   if (gbcStagedWildEdits(session).length === 0) return [];
-  try {
-    const opts = { includeSwarm: true };
-    const before = new Set(linkedSpecies("gbc", openGbcProject(proj.root), session.mapName, opts));
-    const after = new Set(linkedSpecies("gbc", stagedGbcWildView(openGbcProject(proj.root), session), session.mapName, opts));
-    return offTableSigns(unrefreshed, before, after);
-  } catch { return []; }
+  const opts = { includeSwarm: true };
+  const before = new Set(linkedSpecies("gbc", openGbcProject(proj.root), session.mapName, opts));
+  const after = new Set(linkedSpecies("gbc", stagedGbcWildView(openGbcProject(proj.root), session), session.mapName, opts));
+  return offTableSigns(unrefreshed, before, after);
 }
