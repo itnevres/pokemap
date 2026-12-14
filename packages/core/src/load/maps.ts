@@ -44,6 +44,25 @@ export interface BgEvent {
   [k: string]: unknown;
 }
 
+/** The ten scalar `map.json` header fields the header editor may change, keyed by their JSON (snake_case) names. */
+export const HEADER_KEYS = ["music", "weather", "map_type", "region_map_section", "battle_scene",
+  "requires_flash", "allow_cycling", "allow_escaping", "allow_running", "show_map_name"] as const;
+export type HeaderKey = typeof HEADER_KEYS[number];
+export const HEADER_STRING_KEYS = ["music", "weather", "map_type", "region_map_section", "battle_scene"] as const;
+export const HEADER_BOOLEAN_KEYS = ["requires_flash", "allow_cycling", "allow_escaping", "allow_running", "show_map_name"] as const;
+/** A key absent from the file, or present with the wrong type, is `undefined`: never coerced. */
+export type MapHeader = Partial<{
+  music: string; weather: string; map_type: string; region_map_section: string; battle_scene: string;
+  requires_flash: boolean; allow_cycling: boolean; allow_escaping: boolean; allow_running: boolean; show_map_name: boolean;
+}>;
+
+function parseHeader(r: Record<string, unknown>): MapHeader {
+  const header: Record<string, string | boolean> = {};
+  for (const key of HEADER_STRING_KEYS) if (typeof r[key] === "string") header[key] = r[key] as string;
+  for (const key of HEADER_BOOLEAN_KEYS) if (typeof r[key] === "boolean") header[key] = r[key] as boolean;
+  return header as MapHeader;
+}
+
 export interface MapData {
   id: string;
   name: string;
@@ -54,6 +73,8 @@ export interface MapData {
   weather: string;
   floorNumber?: number;
   region?: string;
+  /** The editable header scalars, as read from the same JSON (a session's staged map reflects pending edits). */
+  header: MapHeader;
   connections: Connection[];
   objectEvents: ObjectEvent[];
   warpEvents: WarpEvent[];
@@ -95,6 +116,7 @@ export function parseMap(text: string): MapData {
     weather: r.weather,
     floorNumber: r.floor_number,
     region: r.region,
+    header: parseHeader(r),
     // `connections` is the one event array the decomp ever writes as the bare
     // number `0` instead of `null` or `[]` for "no connections" -- measured
     // across the subject repo: 185 maps a real array, 633 the literal `0`, 391

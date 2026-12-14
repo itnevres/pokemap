@@ -10,7 +10,7 @@ import type { UseEditSessionResult } from "../src/hooks/useEditSession.js";
 const DATA: MapLayoutData = {
   map: {
     id: "MAP_FOO", name: "Foo", layout: "LAYOUT_FOO", music: "MUS_DUMMY", regionMapSection: "MAPSEC_NONE",
-    mapType: "MAP_TYPE_TOWN", weather: "WEATHER_NONE", connections: [], objectEvents: [], warpEvents: [], coordEvents: [], bgEvents: [],
+    mapType: "MAP_TYPE_TOWN", weather: "WEATHER_NONE", header: {}, connections: [], objectEvents: [], warpEvents: [], coordEvents: [], bgEvents: [],
   },
   layout: {
     id: "LAYOUT_FOO", name: "Foo_Layout", width: 2, height: 2, borderWidth: 1, borderHeight: 1,

@@ -5,7 +5,7 @@ import type { MapData } from "../../src/load/maps.js";
 
 const BASE_MAP: MapData = {
   id: "MAP_TEST", name: "Test", layout: "LAYOUT_TEST", music: "MUS_ROUTE101",
-  regionMapSection: "MAPSEC_TEST", mapType: "MAP_TYPE_ROUTE", weather: "WEATHER_NONE",
+  regionMapSection: "MAPSEC_TEST", mapType: "MAP_TYPE_ROUTE", weather: "WEATHER_NONE", header: {},
   connections: [],
   objectEvents: [{
     graphicsId: "OBJ_EVENT_GFX_BOY_1", x: 3, y: 4, elevation: 0,
