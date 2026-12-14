@@ -53,6 +53,11 @@ export function requireSharedFileOwnership(entries: Iterable<[string, SharedFile
   if (owner !== undefined) throw new BlockEditRefusal(code, `${path}: ${owner} has unsaved edits to this file; save or discard them there first`);
 }
 
+/** The file's text, or null when it cannot be read. */
+function readOrNull(path: string): string | null {
+  try { return readFileSync(path, "utf8"); } catch { return null; }
+}
+
 /**
  * Refuses (`FILE_CHANGED`) a session state whose staged wild baseline is no
  * longer what is on disk -- the undo/redo mirror of `checkTilesetBaselines`.
@@ -69,17 +74,13 @@ export function checkWildBaselines(session: EditSession | GbcEditSession, root: 
   if ("eventsText" in session) {
     for (const edit of session.constEdits ?? []) {
       if (!edit.path.startsWith("data/wild/")) continue;
-      let disk: string | null = null;
-      try { disk = readFileSync(resolve(root, edit.path), "utf8"); } catch { disk = null; }
-      if (disk !== edit.before) throw new BlockEditRefusal("FILE_CHANGED", `${edit.path}: changed on disk since the wild edit was staged`);
+      if (readOrNull(resolve(root, edit.path)) !== edit.before) throw new BlockEditRefusal("FILE_CHANGED", `${edit.path}: changed on disk since the wild edit was staged`);
     }
     return;
   }
   if (!holdsSharedFile(session, root, GBA_WILD_ENCOUNTERS_PATH)) return;
   const baseline = session.encounterEdits?.originalJson;
-  let disk: string | null = null;
-  try { disk = readFileSync(resolve(root, GBA_WILD_ENCOUNTERS_PATH), "utf8"); } catch { disk = null; }
-  if (baseline === undefined || disk !== baseline) {
+  if (baseline === undefined || readOrNull(resolve(root, GBA_WILD_ENCOUNTERS_PATH)) !== baseline) {
     throw new BlockEditRefusal("FILE_CHANGED", `${GBA_WILD_ENCOUNTERS_PATH}: changed on disk since the wild edit was staged`);
   }
 }
