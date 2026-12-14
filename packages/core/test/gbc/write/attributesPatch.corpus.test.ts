@@ -9,18 +9,35 @@ import {
   type NewConnection,
 } from "../../../src/gbc/write/attributesPatch.js";
 import { parseMapAttributes, type MapAttributesEntry } from "../../../src/gbc/load/map.js";
-import { gbcCorpusRoots, itWithGbcCorpus } from "../helpers/corpus.js";
+import { gbcCorpusRoots, gbcRootLabel, itWithGbcCorpus } from "../helpers/corpus.js";
 
 const ORDER = ["north", "south", "west", "east"] as const;
 type Dir = (typeof ORDER)[number];
 const rank = (d: string): number => ORDER.indexOf(d as Dir);
 const FLAG = (d: string): string => d.toUpperCase();
 
+/**
+ * Vanilla pret/pokecrystal still writes `map_attributes Name, CONST, border`
+ * (3 arguments; its `connection` macro builds the direction set), while the
+ * subject writes the 4-argument form this patcher edits. The patcher must
+ * refuse every pret block rather than guess, so the loops below assert that
+ * for the "pret" root and the full behaviour for the subject.
+ */
+function expectEveryBlockUnsupported(text: string): void {
+  const entries = parseMapAttributes(text);
+  expect(entries.length).toBeGreaterThan(300);
+  for (const e of entries) {
+    const err = errorOf(() => addGbcConnection(text, e.name, { direction: "north", targetName: "ZzNew", targetConst: "ZZ_NEW", offset: 1 }));
+    expect(err.code).toBe("NEIGHBOUR_UNSUPPORTED");
+    expect(err.message).toContain(e.name);
+  }
+}
+
 /** Every corpus root's attributes.asm text. Read-only: nothing is written to a real root. */
-function corpusTexts(): { root: string; text: string }[] {
+function corpusTexts(): { root: string; label: "subject" | "pret"; text: string }[] {
   const roots = gbcCorpusRoots();
   expect(roots.length).toBeGreaterThan(0);
-  return roots.map((root) => ({ root, text: readFileSync(`${root}/data/maps/attributes.asm`, "utf8") }));
+  return roots.map((root) => ({ root, label: gbcRootLabel(root), text: readFileSync(`${root}/data/maps/attributes.asm`, "utf8") }));
 }
 
 function errorOf(fn: () => unknown): AttributesPatchError {
@@ -70,7 +87,13 @@ describe("attributes.asm patcher over the real corpus", () => {
   itWithGbcCorpus(
     "adds a connection in every free direction of every map, changing only the intended lines",
     () => {
-      for (const { text } of corpusTexts()) {
+      let subjects = 0;
+      for (const { text, label } of corpusTexts()) {
+        if (label === "pret") {
+          expectEveryBlockUnsupported(text);
+          continue;
+        }
+        subjects++;
         const before = parseMapAttributes(text);
         const beforeLines = text.split("\n");
         let patches = 0;
@@ -108,12 +131,16 @@ describe("attributes.asm patcher over the real corpus", () => {
         }
         expect(patches).toBeGreaterThan(300);
       }
+      expect(subjects).toBe(1);
     },
     300_000,
   );
 
   itWithGbcCorpus("refuses every taken direction", () => {
-    for (const { text } of corpusTexts()) {
+    let subjects = 0;
+    for (const { text, label } of corpusTexts()) {
+      if (label === "pret") continue; // every pret block is NEIGHBOUR_UNSUPPORTED, asserted above
+      subjects++;
       let refused = 0;
       for (const entry of parseMapAttributes(text)) {
         for (const c of entry.connections) {
@@ -127,6 +154,7 @@ describe("attributes.asm patcher over the real corpus", () => {
       }
       expect(refused).toBeGreaterThan(0);
     }
+    expect(subjects).toBe(1);
   });
 
   itWithGbcCorpus("inserts a map_attributes entry after every block, and at the end for null", () => {
