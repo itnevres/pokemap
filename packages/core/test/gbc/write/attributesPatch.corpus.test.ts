@@ -163,5 +163,5 @@ describe("attributes.asm patcher over the real corpus", () => {
         expect([...afterLines.slice(0, start!), ...afterLines.slice(start! + d)]).toEqual(beforeLines);
       }
     }
-}, 300_000);
+  }, 300_000);
 });
