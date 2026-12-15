@@ -3472,3 +3472,16 @@ input {
   align-items: center;
   gap: var(--space-2);
 }
+
+/* EncounterEditor (Plan 3 row 3e): native controls only; rod boundaries are a heavier rule. */
+.encounter-editor { width: min(760px, calc(100vw - 48px)); }
+.encounter-editor__bar { display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); }
+.encounter-editor__pending { margin-right: auto; color: var(--warn); }
+.encounter-editor__tabs, .encounter-editor__closest, .encounter-editor__add { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; margin: var(--space-2) 0; }
+.encounter-editor__tabs [aria-pressed="true"] { background: var(--bg-selected); border-color: var(--accent); }
+.encounter-editor__table h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-base); }
+.encounter-editor__table table { width: 100%; border-collapse: collapse; }
+.encounter-editor__table th, .encounter-editor__table td { text-align: left; padding: var(--space-1); }
+.encounter-editor__table td input { width: 100%; }
+.encounter-editor__rod th { border-top: 2px solid var(--border-strong); color: var(--text-secondary); }
+.encounter-editor__unreachable { color: var(--warn); }
