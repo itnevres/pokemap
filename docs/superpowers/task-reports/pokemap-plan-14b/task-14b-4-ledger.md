@@ -7,3 +7,15 @@ Tier: **High** (shared engine: undo, unsaved-block guard over repaired cells, hu
 
 ## Review routing (2026-12-14)
 User directive via master 9: no Codex until told. Spec and quality reviews by Claude Opus high-risk-reviewer (separate). Briefs: OVERNIGHT\h-14b-tools\review-{spec,quality}-14b-4.md.
+
+## Mutation checks (green: 36/36 in terrainPaint.test.ts, both hubs)
+Each mutation applied to both hubs, then the file rerun; every one fails named tests in GBA and GBC.
+- a. guard over targets only (not repaired cells): fails test 3 (unsaved-block guard over repaired cells), both hubs.
+- b. apply only the first target: fails tests 1, 2, 3, 4, 10, both hubs.
+- c. re-snapshot the stroke start on every apply (undo covers the last apply only): fails test 1 (one undo/redo for a 3-apply stroke), both hubs.
+- d. cache the brush by id across requests: fails test 7 (brush edited between two applies), both hubs.
+- e. no guard at all: fails test 3, both hubs.
+- f. wrong effective block count (GBA: split only; GBC: 1): fails 5f, 3 (GBA) and 1, 2, 3, 4, 7, 8, 10 (GBC).
+
+## Review findings (Opus spec + quality) and outcome
+Both reviews: route code correct; old test file could not pass (duplicate brush names, 3-cell stroke expecting 3x3, guard test never reached the guard, number where the tie check wants the split object, isolated cell expected centre id). Test file rewritten from scratch (parametrized, both hubs). Not changed, logged in decisions-14b.md: GBA block count accepts the primary gap (design), GBC opens the session before the brush loads, error-text/validation duplication, raw vs canonical tileset path (harmless). Added a comment on the GBC `paint` closure.

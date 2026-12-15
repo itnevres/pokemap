@@ -233,6 +233,7 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
       if (!loaded.ok) return { code: 409, body: { error: `brush ${brushId}: ${loaded.error}`, kind: loaded.kind } };
       const result = applyTerrain(entry.session.blocks, w, h, loaded.brush, mode, targets);
       ids = result.changed.map(({ x, y }) => result.blocks[y * w + x]!.metatileId);
+      // Computed above from this same entry in this synchronous call, so the (blocks, w, h) arguments are not needed.
       paint = () => result.blocks;
     } else if (tool === "shift") {
       const [dx, dy] = [int(body, "dx"), int(body, "dy")];
