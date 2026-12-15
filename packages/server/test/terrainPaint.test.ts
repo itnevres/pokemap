@@ -17,7 +17,6 @@
  */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { AddressInfo } from "node:net";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { beforeAll, afterAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
@@ -59,6 +58,7 @@ const POND_ERASED = [[18, 11, 15], [14, 20, 16], [17, 16, GROUND]];
 let counter = 0;
 const postJson = (base: string, path: string, body: unknown) =>
   fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const jsonOf = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const getJson = (base: string, path: string) => fetch(`${base}${path}`).then((r) => r.json());
 
 function suite(family: Family): void {
@@ -283,7 +283,7 @@ function suite(family: Family): void {
 
     await edit("paint/begin");
     const refused = await terrain(repair.id, "erase", [{ x: 3, y: 3 }]);
-    const refusal = await refused.json();
+    const refusal = await jsonOf(refused);
     expect(refused.status).toBe(409);
     expect(refusal.code).toBe("UNSAVED_BLOCK");
     expect(refusal.error).toContain(ownerMap);
@@ -312,7 +312,7 @@ function suite(family: Family): void {
       const before = (await session()).blocks;
       await edit("paint/begin");
       const res = await terrain(brushId, "paint", [{ x: 1, y: 1 }]);
-      const body = await res.json();
+      const body = await jsonOf(res);
       expect((await session()).blocks).toEqual(before);
       return { status: res.status, body };
     }
@@ -417,7 +417,7 @@ function suite(family: Family): void {
       const before = (await session()).blocks;
       await edit("paint/begin");
       const res = await edit("paint/apply", { tool: "terrain", ...body });
-      const json = await res.json();
+      const json = await jsonOf(res);
       expect((await session()).blocks).toEqual(before);
       return { status: res.status, error: String(json.error) };
     };
