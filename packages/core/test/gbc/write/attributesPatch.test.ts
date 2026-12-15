@@ -449,6 +449,7 @@ describe("input guards (RangeError, nothing written)", () => {
     ["non-GBC direction", () => addGbcConnection(FIXTURE, "Alpha", conn("up" as never, "Zed", "ZED", 0))],
     ["map name with a semicolon", () => addMapAttributes(FIXTURE, "Alpha", entry("Io;ta", "IOTA", 0))],
     ["map const with a space", () => addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IO TA", 0))],
+    ["offset too large to print as an integer", () => addGbcConnection(FIXTURE, "Alpha", conn("north", "Zed", "ZED", 1e21))],
     ["border above 255", () => addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IOTA", 256))],
     ["negative border", () => addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IOTA", -1))],
     ["fractional border", () => addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IOTA", 5.5))],
@@ -462,5 +463,162 @@ describe("input guards (RangeError, nothing written)", () => {
   it("border 255 and 0 are written as $FF and $00", () => {
     expect(addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IOTA", 255))).toContain("map_attributes Iota, IOTA, $FF, 0");
     expect(addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IOTA", 0))).toContain("map_attributes Iota, IOTA, $00, 0");
+  });
+});
+
+describe("vanilla pret 3-argument map_attributes", () => {
+  const P = file([
+    "\tmap_attributes Pa, PA, $05",
+    "\tconnection north, Alpha, ALPHA, 1",
+    "\tconnection east, Beta, BETA, 0",
+    "",
+    "\tmap_attributes Pb, PB, $07",
+  ]);
+
+  it("a block with no connections: the line goes right after map_attributes and nothing else changes", () => {
+    expect(addGbcConnection(P, "Pb", conn("south", "Zed", "ZED", 2))).toBe(
+      file([
+        "\tmap_attributes Pa, PA, $05",
+        "\tconnection north, Alpha, ALPHA, 1",
+        "\tconnection east, Beta, BETA, 0",
+        "",
+        "\tmap_attributes Pb, PB, $07",
+        "\tconnection south, Zed, ZED, 2",
+      ]),
+    );
+  });
+
+  it("a middle direction goes between the existing lines, with no flags to splice", () => {
+    expect(addGbcConnection(P, "Pa", conn("west", "Zed", "ZED", -3))).toBe(
+      file([
+        "\tmap_attributes Pa, PA, $05",
+        "\tconnection north, Alpha, ALPHA, 1",
+        "\tconnection west, Zed, ZED, -3",
+        "\tconnection east, Beta, BETA, 0",
+        "",
+        "\tmap_attributes Pb, PB, $07",
+      ]),
+    );
+  });
+
+  it("EDGE_TAKEN for a direction the block already has", () => {
+    expect(errorOf(() => addGbcConnection(P, "Pa", conn("east", "Zed", "ZED", 1))).code).toBe("EDGE_TAKEN");
+  });
+
+  it("addMapAttributes copies the anchor's 3-argument shape", () => {
+    expect(addMapAttributes(P, "Pa", entry("Pc", "PC", 16, [conn("north", "Zed", "ZED", 3)]))).toBe(
+      file([
+        "\tmap_attributes Pa, PA, $05",
+        "\tconnection north, Alpha, ALPHA, 1",
+        "\tconnection east, Beta, BETA, 0",
+        "",
+        "\tmap_attributes Pc, PC, $10",
+        "\tconnection north, Zed, ZED, 3",
+        "",
+        "\tmap_attributes Pb, PB, $07",
+      ]),
+    );
+  });
+
+  it("a map_attributes line with 2 or 5 arguments is NEIGHBOUR_UNSUPPORTED, as neighbour and as anchor", () => {
+    for (const bad of ["\tmap_attributes Pa, PA", "\tmap_attributes Pa, PA, $05, NORTH, 0"]) {
+      const broken = file([bad, "\tconnection north, Alpha, ALPHA, 1"]);
+      expect(errorOf(() => addGbcConnection(broken, "Pa", conn("south", "Zed", "ZED", 1))).code).toBe("NEIGHBOUR_UNSUPPORTED");
+      expect(errorOf(() => addMapAttributes(broken, "Pa", entry("Pc", "PC", 1))).code).toBe("NEIGHBOUR_UNSUPPORTED");
+    }
+  });
+});
+
+describe("remaining cells of the add-a-connection grid", () => {
+  it("one connection (east) takes west before it", () => {
+    const text = file(["\tmap_attributes Eps, EPS, $01, EAST", "\tconnection east, Alpha, ALPHA, 0"]);
+    expect(addGbcConnection(text, "Eps", conn("west", "Zed", "ZED", 2))).toBe(
+      file([
+        "\tmap_attributes Eps, EPS, $01, WEST | EAST",
+        "\tconnection west, Zed, ZED, 2",
+        "\tconnection east, Alpha, ALPHA, 0",
+      ]),
+    );
+  });
+
+  const tri = (flags: string, dirs: string[]): string =>
+    file([`\tmap_attributes Tri, TRI, $02, ${flags}`, ...dirs.map((d) => `\tconnection ${d}, Alpha, ALPHA, 0`)]);
+
+  it("three connections missing south: south goes in the middle", () => {
+    expect(addGbcConnection(tri("NORTH | WEST | EAST", ["north", "west", "east"]), "Tri", conn("south", "Zed", "ZED", 4))).toBe(
+      file([
+        "\tmap_attributes Tri, TRI, $02, NORTH | SOUTH | WEST | EAST",
+        "\tconnection north, Alpha, ALPHA, 0",
+        "\tconnection south, Zed, ZED, 4",
+        "\tconnection west, Alpha, ALPHA, 0",
+        "\tconnection east, Alpha, ALPHA, 0",
+      ]),
+    );
+  });
+
+  it("three connections missing west: west goes before east", () => {
+    expect(addGbcConnection(tri("NORTH | SOUTH | EAST", ["north", "south", "east"]), "Tri", conn("west", "Zed", "ZED", -1))).toBe(
+      file([
+        "\tmap_attributes Tri, TRI, $02, NORTH | SOUTH | WEST | EAST",
+        "\tconnection north, Alpha, ALPHA, 0",
+        "\tconnection south, Alpha, ALPHA, 0",
+        "\tconnection west, Zed, ZED, -1",
+        "\tconnection east, Alpha, ALPHA, 0",
+      ]),
+    );
+  });
+
+  it("three connections missing east: east is appended after the last line", () => {
+    expect(addGbcConnection(tri("NORTH | SOUTH | WEST", ["north", "south", "west"]), "Tri", conn("east", "Zed", "ZED", 6))).toBe(
+      file([
+        "\tmap_attributes Tri, TRI, $02, NORTH | SOUTH | WEST | EAST",
+        "\tconnection north, Alpha, ALPHA, 0",
+        "\tconnection south, Alpha, ALPHA, 0",
+        "\tconnection west, Alpha, ALPHA, 0",
+        "\tconnection east, Zed, ZED, 6",
+      ]),
+    );
+  });
+});
+
+describe("source spelling the loader tolerates", () => {
+  const mixed = file([
+    "\tmap_attributes Beta, BETA, $35, NORTH | EAST",
+    "\tconnection North, Alpha, ALPHA, 5",
+    "\tconnection East, Gamma, GAMMA, -2",
+  ]);
+
+  it("a capitalised existing direction still counts as taken", () => {
+    expect(errorOf(() => addGbcConnection(mixed, "Beta", conn("north", "Zed", "ZED", 1))).code).toBe("EDGE_TAKEN");
+  });
+
+  it("a capitalised later direction still sorts after the new one", () => {
+    expect(addGbcConnection(mixed, "Beta", conn("south", "Zed", "ZED", 1))).toBe(
+      file([
+        "\tmap_attributes Beta, BETA, $35, NORTH | SOUTH | EAST",
+        "\tconnection North, Alpha, ALPHA, 5",
+        "\tconnection south, Zed, ZED, 1",
+        "\tconnection East, Gamma, GAMMA, -2",
+      ]),
+    );
+  });
+
+  it("a lone trailing CR at end of file is kept when inserting after the last line", () => {
+    const text = HEAD + "\tmap_attributes Delta, DELTA, $15, WEST\r\n\tconnection west, Gamma, GAMMA, -1\r";
+    expect(addGbcConnection(text, "Delta", conn("east", "Zed", "ZED", 1))).toBe(
+      HEAD +
+        "\tmap_attributes Delta, DELTA, $15, WEST | EAST\r\n\tconnection west, Gamma, GAMMA, -1\r\n\tconnection east, Zed, ZED, 1\r",
+    );
+  });
+
+  it("MAP_EXISTS when the new const is already used by a block", () => {
+    const err = errorOf(() => addMapAttributes(FIXTURE, "Alpha", entry("Iota", "BETA", 0)));
+    expect(err.code).toBe("MAP_EXISTS");
+    expect(err.message).toContain("BETA");
+  });
+
+  it("an unrecognised anchor is NEIGHBOUR_UNSUPPORTED for addMapAttributes too", () => {
+    const broken = FIXTURE.replace("NORTH | EAST", "NORTH + SOUTH");
+    expect(errorOf(() => addMapAttributes(broken, "Beta", entry("Iota", "IOTA", 0))).code).toBe("NEIGHBOUR_UNSUPPORTED");
   });
 });

@@ -126,7 +126,8 @@ export function checkNewGbcConnection(
   const nameByConst = new Map(proj.maps.map((m) => [m.constName, m.name]));
   for (const c of nMap.connections) {
     const targetName = nameByConst.get(c.targetConst);
-    if (!targetName) continue; // a dangling const is not a placement, so it cannot be one-way either
+    // `buildGbcWorld` above already throws for a dangling const anywhere in the project, so this only narrows the type.
+    if (!targetName) continue;
     const back = gbcReciprocal(c.direction, c.offset);
     const reciprocated = proj
       .map(targetName)

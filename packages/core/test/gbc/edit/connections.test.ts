@@ -309,6 +309,14 @@ describe("checkNewGbcConnection", () => {
     expect(checkNewGbcConnection(proj, "Hub", "south", 0, { width: 1, height: 1 }).warnings).toEqual(["ONE_WAY"]);
   });
 
+  it("a dangling targetConst anywhere in the project makes the check throw (buildGbcWorld's own error)", () => {
+    const proj = projectOf([
+      map("Hub", "HUB", 6, 4),
+      map("Broken", "BROKEN", 2, 2, [link("north", "Ghost", "NO_SUCH_CONST", 0)]),
+    ]);
+    expect(() => checkNewGbcConnection(proj, "Hub", "south", 0, { width: 1, height: 1 })).toThrow(/NO_SUCH_CONST/);
+  });
+
   it("throws RangeError for a fractional offset", () => {
     expect(() => checkNewGbcConnection(worldE(), "Hub", "north", 1.5, { width: 1, height: 1 })).toThrow(RangeError);
   });

@@ -99,18 +99,28 @@ function parseFlagWords(flagsText: string): Set<GbcDirection> | null {
 }
 
 /**
- * Rule-2 recognition of a block's shape: 4-argument `map_attributes` (a
- * trailing comment is fine -- comments never reach the args), flags that
- * parse, 4-argument `connection` lines whose direction words name a GBC
- * direction (case-insensitively -- see the loop below), and the connection
- * set equal to the flags set. Null when recognised, else the reason for a
+ * Rule-2 recognition of a block's shape: `map_attributes` with 4 arguments
+ * (the subject's form; a trailing comment is fine -- comments never reach the
+ * args) or 3 (vanilla pret, no flags), flags that parse, 4-argument
+ * `connection` lines whose direction words name a GBC direction
+ * (case-insensitively -- see the loop below), and, when there are flags, the
+ * connection set equal to the flags set. Null when recognised, else the reason for a
  * NEIGHBOUR_UNSUPPORTED message.
  */
 function unsupportedReason(block: BlockInfo): string | null {
-  if (block.ma.args.length !== 4) return "map_attributes line must have exactly 4 arguments (Name, CONST, border, flags)";
-  const flagsText = block.ma.args[3]!.text;
-  const flags = parseFlagWords(flagsText);
-  if (!flags) return `unsupported connection flags "${flagsText.trim()}"`;
+  const argc = block.ma.args.length;
+  if (argc !== 3 && argc !== 4) {
+    return "map_attributes line must have 3 (Name, CONST, border) or 4 (Name, CONST, border, flags) arguments";
+  }
+  // Vanilla pret takes 3: its `connection` macro builds the direction set, so
+  // there is no flags text to keep in step. The subject's 4-argument form is
+  // checked against its connection lines below.
+  let flags: Set<GbcDirection> | null = null;
+  if (argc === 4) {
+    const flagsText = block.ma.args[3]!.text;
+    flags = parseFlagWords(flagsText);
+    if (!flags) return `unsupported connection flags "${flagsText.trim()}"`;
+  }
   const dirs = new Set<GbcDirection>();
   for (const c of block.conns) {
     if (c.args.length !== 4) return "connection line must have exactly 4 arguments";
@@ -121,7 +131,7 @@ function unsupportedReason(block: BlockInfo): string | null {
     if (!(GBC_DIRECTIONS as readonly string[]).includes(d)) return `unsupported connection direction "${c.args[0]!.text}"`;
     dirs.add(d as GbcDirection);
   }
-  if (dirs.size !== flags.size || [...dirs].some((d) => !flags.has(d))) {
+  if (flags && (dirs.size !== flags.size || [...dirs].some((d) => !flags.has(d)))) {
     return "connection lines do not match the map_attributes flags";
   }
   return null;
@@ -146,7 +156,8 @@ function insertAfter(text: string, anchor: AsmCall, newLines: string[], eol: str
     const at = anchor.lineEnd + term.length;
     return text.slice(0, at) + newLines.map((l) => l + eol).join("") + text.slice(at);
   }
-  return text.slice(0, anchor.lineEnd) + eol + newLines.join(eol);
+  // `lineEnd` can sit before a lone trailing `\r` (the loader trims it); keep it.
+  return text.slice(0, anchor.lineEnd) + eol + newLines.join(eol) + text.slice(anchor.lineEnd);
 }
 
 /** A block's indent and line ending both come from its `map_attributes` line, so edits match the block, not the caller. */
@@ -170,7 +181,7 @@ function assertNewConnection(c: NewConnection): void {
   }
   assertIdent("connection target name", c.targetName);
   assertIdent("connection target const", c.targetConst);
-  if (!Number.isInteger(c.offset)) throw new RangeError(`connection offset must be an integer, got ${c.offset}`);
+  if (!Number.isSafeInteger(c.offset)) throw new RangeError(`connection offset must be a safe integer, got ${c.offset}`);
 }
 
 /**
@@ -206,7 +217,8 @@ export function addGbcConnection(text: string, neighbourName: string, conn: NewC
     ? text.slice(0, later.lineStart) + newLine + eol + text.slice(later.lineStart)
     : insertAfter(text, block.conns[block.conns.length - 1] ?? block.ma, [newLine], eol);
 
-  const flagsArg = block.ma.args[3]!;
+  const flagsArg = block.ma.args[3];
+  if (!flagsArg) return out; // 3-argument (pret) block: the connection line is the whole edit
   const flags = parseFlagWords(flagsArg.text)!; // shape check passed
   const union = GBC_DIRECTIONS.filter((d) => d === conn.direction || flags.has(d))
     .map((d) => d.toUpperCase())
@@ -219,9 +231,11 @@ export function addGbcConnection(text: string, neighbourName: string, conn: NewC
  * Inserts one whole block (a blank separator, the `map_attributes` line, then
  * its `connection` lines in canonical direction order) directly after the
  * anchor block's last connection line -- or its `map_attributes` line when it
- * has none -- before the blank lines/comments that followed it. Block shapes
- * elsewhere in the file are never validated: only the anchor's structure is
- * read.
+ * has none -- before the blank lines/comments that followed it. The new
+ * `map_attributes` line copies the anchor's arity (4 arguments with a flags
+ * set, or vanilla pret's 3). The anchor must be a recognised shape
+ * (`NEIGHBOUR_UNSUPPORTED` otherwise); blocks elsewhere in the file are never
+ * validated.
  */
 export function addMapAttributes(text: string, afterMapName: string | null, entry: NewAttributesEntry): string {
   assertIdent("map name", entry.name);
@@ -240,8 +254,14 @@ export function addMapAttributes(text: string, afterMapName: string | null, entr
         : `map "${afterMapName}": no map_attributes block in data/maps/attributes.asm`,
     );
   }
+  const unsupported = unsupportedReason(anchor);
+  if (unsupported) throw new AttributesPatchError("NEIGHBOUR_UNSUPPORTED", `map "${anchor.name}": ${unsupported}`);
   if (blocks.some((b) => b.name === entry.name)) {
     throw new AttributesPatchError("MAP_EXISTS", `map "${entry.name}": already has a map_attributes block`);
+  }
+  // Connections resolve by const, so a repeated const would silently re-point every link to it.
+  if (blocks.some((b) => b.ma.args[1]?.text === entry.constName)) {
+    throw new AttributesPatchError("MAP_EXISTS", `map "${entry.name}": const ${entry.constName} is already used by a map_attributes block`);
   }
   const dirs = new Set<GbcDirection>();
   for (const c of entry.connections) {
@@ -260,6 +280,7 @@ export function addMapAttributes(text: string, afterMapName: string | null, entr
       .filter((c) => c.direction === d)
       .map((c) => `${indent}connection ${c.direction}, ${c.targetName}, ${c.targetConst}, ${c.offset}`),
   );
-  const newLines = ["", `${indent}map_attributes ${entry.name}, ${entry.constName}, $${hex(entry.border)}, ${flags}`, ...connLines];
+  const flagsPart = anchor.ma.args.length === 4 ? `, ${flags}` : "";
+  const newLines = ["", `${indent}map_attributes ${entry.name}, ${entry.constName}, $${hex(entry.border)}${flagsPart}`, ...connLines];
   return insertAfter(text, anchor.conns[anchor.conns.length - 1] ?? anchor.ma, newLines, eol);
 }

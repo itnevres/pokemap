@@ -9,7 +9,7 @@ import {
   type NewConnection,
 } from "../../../src/gbc/write/attributesPatch.js";
 import { parseMapAttributes, type MapAttributesEntry } from "../../../src/gbc/load/map.js";
-import { gbcCorpusRoots, gbcRootLabel, itWithGbcCorpus } from "../helpers/corpus.js";
+import { gbcCorpusRoots, itWithGbcCorpus } from "../helpers/corpus.js";
 
 const ORDER = ["north", "south", "west", "east"] as const;
 type Dir = (typeof ORDER)[number];
@@ -17,27 +17,19 @@ const rank = (d: string): number => ORDER.indexOf(d as Dir);
 const FLAG = (d: string): string => d.toUpperCase();
 
 /**
- * Vanilla pret/pokecrystal still writes `map_attributes Name, CONST, border`
- * (3 arguments; its `connection` macro builds the direction set), while the
- * subject writes the 4-argument form this patcher edits. The patcher must
- * refuse every pret block rather than guess, so the loops below assert that
- * for the "pret" root and the full behaviour for the subject.
+ * Vanilla pret/pokecrystal writes `map_attributes Name, CONST, border` (3
+ * arguments; its `connection` macro builds the direction set) while the
+ * subject writes the 4-argument form with a flags set. The patcher edits
+ * both, so every loop below runs over both roots; a 3-argument block has no
+ * flags to keep in step (the loader reports them as undefined).
  */
-function expectEveryBlockUnsupported(text: string): void {
-  const entries = parseMapAttributes(text);
-  expect(entries.length).toBeGreaterThan(300);
-  for (const e of entries) {
-    const err = errorOf(() => addGbcConnection(text, e.name, { direction: "north", targetName: "ZzNew", targetConst: "ZZ_NEW", offset: 1 }));
-    expect(err.code).toBe("NEIGHBOUR_UNSUPPORTED");
-    expect(err.message).toContain(e.name);
-  }
-}
+const flagless = (e: MapAttributesEntry): boolean => (e.connectionFlags as string | undefined) === undefined;
 
 /** Every corpus root's attributes.asm text. Read-only: nothing is written to a real root. */
-function corpusTexts(): { root: string; label: "subject" | "pret"; text: string }[] {
+function corpusTexts(): { root: string; text: string }[] {
   const roots = gbcCorpusRoots();
   expect(roots.length).toBeGreaterThan(0);
-  return roots.map((root) => ({ root, label: gbcRootLabel(root), text: readFileSync(`${root}/data/maps/attributes.asm`, "utf8") }));
+  return roots.map((root) => ({ root, text: readFileSync(`${root}/data/maps/attributes.asm`, "utf8") }));
 }
 
 function errorOf(fn: () => unknown): AttributesPatchError {
@@ -87,13 +79,9 @@ describe("attributes.asm patcher over the real corpus", () => {
   itWithGbcCorpus(
     "adds a connection in every free direction of every map, changing only the intended lines",
     () => {
-      let subjects = 0;
-      for (const { text, label } of corpusTexts()) {
-        if (label === "pret") {
-          expectEveryBlockUnsupported(text);
-          continue;
-        }
-        subjects++;
+      let roots = 0;
+      for (const { text } of corpusTexts()) {
+        roots++;
         const before = parseMapAttributes(text);
         const beforeLines = text.split("\n");
         let patches = 0;
@@ -113,9 +101,13 @@ describe("attributes.asm patcher over the real corpus", () => {
             const at = entry.connections.findIndex((c) => rank(c.direction) > rank(direction));
             const connections = [...entry.connections];
             connections.splice(at === -1 ? connections.length : at, 0, conn);
-            const wantedFlags = ORDER.filter((d) => d === direction || entry.connections.some((c) => c.direction === d))
-              .map(FLAG)
-              .join(" | ");
+            const wantedFlags = (
+              flagless(entry)
+                ? undefined
+                : ORDER.filter((d) => d === direction || entry.connections.some((c) => c.direction === d))
+                    .map(FLAG)
+                    .join(" | ")
+            ) as string;
             const expected: MapAttributesEntry[] = before.map((e, j) =>
               j === i ? { ...e, connectionFlags: wantedFlags, connections } : e,
             );
@@ -131,16 +123,15 @@ describe("attributes.asm patcher over the real corpus", () => {
         }
         expect(patches).toBeGreaterThan(300);
       }
-      expect(subjects).toBe(1);
+      expect(roots).toBeGreaterThan(0);
     },
     300_000,
   );
 
   itWithGbcCorpus("refuses every taken direction", () => {
-    let subjects = 0;
-    for (const { text, label } of corpusTexts()) {
-      if (label === "pret") continue; // every pret block is NEIGHBOUR_UNSUPPORTED, asserted above
-      subjects++;
+    let roots = 0;
+    for (const { text } of corpusTexts()) {
+      roots++;
       let refused = 0;
       for (const entry of parseMapAttributes(text)) {
         for (const c of entry.connections) {
@@ -154,7 +145,7 @@ describe("attributes.asm patcher over the real corpus", () => {
       }
       expect(refused).toBeGreaterThan(0);
     }
-    expect(subjects).toBe(1);
+    expect(roots).toBeGreaterThan(0);
   });
 
   itWithGbcCorpus("inserts a map_attributes entry after every block, and at the end for null", () => {
@@ -172,7 +163,7 @@ describe("attributes.asm patcher over the real corpus", () => {
         name: "ZzEntry",
         constName: "ZZ_ENTRY",
         border: 7,
-        connectionFlags: "NORTH",
+        connectionFlags: (flagless(before[0]!) ? undefined : "NORTH") as string,
         connections: [{ direction: "north", targetName: "ZzNew", targetConst: "ZZ_NEW", offset: 2 }],
       };
       const anchors: (string | null)[] = [...before.map((e) => e.name), null];
@@ -187,7 +178,8 @@ describe("attributes.asm patcher over the real corpus", () => {
         const start = findRunStart(beforeLines, afterLines, d);
         expect(start).not.toBeNull();
         const run = afterLines.slice(start!, start! + d);
-        expect(run.some((l) => l.trim() === "map_attributes ZzEntry, ZZ_ENTRY, $07, NORTH")).toBe(true);
+        const flagsPart = flagless(before[0]!) ? "" : ", NORTH";
+        expect(run.some((l) => l.trim() === `map_attributes ZzEntry, ZZ_ENTRY, $07${flagsPart}`)).toBe(true);
         expect([...afterLines.slice(0, start!), ...afterLines.slice(start! + d)]).toEqual(beforeLines);
       }
     }
