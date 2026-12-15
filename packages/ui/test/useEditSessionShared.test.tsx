@@ -18,7 +18,7 @@ function Host({ mapName, blocks, map, onResult }: { mapName: string; blocks: Blo
   return null;
 }
 const seed = [{ metatileId: 1, collision: 0, elevation: 0 }];
-const mapA: MapData = { id: "MAP_A", name: "A", layout: "LAYOUT_A", music: "MUS_DUMMY", regionMapSection: "MAPSEC_NONE", mapType: "MAP_TYPE_TOWN", weather: "WEATHER_NONE", connections: [], objectEvents: [], warpEvents: [], coordEvents: [], bgEvents: [] };
+const mapA: MapData = { id: "MAP_A", name: "A", layout: "LAYOUT_A", music: "MUS_DUMMY", regionMapSection: "MAPSEC_NONE", mapType: "MAP_TYPE_TOWN", weather: "WEATHER_NONE", header: {}, connections: [], objectEvents: [], warpEvents: [], coordEvents: [], bgEvents: [] };
 const mapB: MapData = { ...mapA, id: "MAP_B", name: "B" };
 const response = (data: unknown) => ({ ok: true, status: 200, json: async () => data }) as Response;
 const painted = (id: number) => ({ blocks: [{ metatileId: id, collision: 0, elevation: 0 }], border: [], isDirty: true, canUndo: true, canRedo: false });

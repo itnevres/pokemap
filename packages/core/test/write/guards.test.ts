@@ -120,7 +120,7 @@ describe("guardLayoutSave", () => {
 describe("guardMapSave", () => {
   const BASE_MAP: MapData = {
     id: "MAP_TEST", name: "Test", layout: "LAYOUT_TEST", music: "MUS_ROUTE101",
-    regionMapSection: "MAPSEC_TEST", mapType: "MAP_TYPE_ROUTE", weather: "WEATHER_NONE",
+    regionMapSection: "MAPSEC_TEST", mapType: "MAP_TYPE_ROUTE", weather: "WEATHER_NONE", header: {},
     connections: [], objectEvents: [], warpEvents: [{ x: 5, y: 5, elevation: 0, destMap: "MAP_OTHER", destWarpId: "0" }],
     coordEvents: [], bgEvents: [],
   };

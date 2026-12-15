@@ -6,6 +6,8 @@ import { MapEditingWorkspace, type MapEditingCanvasProps } from "../components/M
 import { MapCanvas, compositeOrigin } from "../components/MapCanvas.js";
 import { WorldCanvas } from "../components/WorldCanvas.js";
 import { PokemonIndicatorDialog } from "../components/PokemonIndicatorDialog.js";
+import { EncounterEditor } from "../shared/EncounterEditor.js";
+import { gbaEncounterFields } from "./encounterFields.js";
 import { useMapGroups } from "../hooks/useMapGroups.js";
 import { brokenPathToDefect, useMapLayout } from "../hooks/useMapLayout.js";
 import { useWorldVisibility } from "../hooks/useWorldVisibility.js";
@@ -61,6 +63,10 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
   // rendered.
   const editSession = useEditSession(selected, layout.data?.blocks, layout.data?.map);
   const [switchError, setSwitchError] = useState<string | null>(null);
+  // Plan 3 row 3e: the map the EncounterEditor is open for; cleared on a map switch.
+  const [encountersFor, setEncountersFor] = useState<string | null>(null);
+  useEffect(() => { setEncountersFor(null); }, [selected]);
+  const openEncounters = GBA_CAPABILITIES.encounters && selected ? () => setEncountersFor(selected) : undefined;
   const selectedNow = useRef(selected);
   useEffect(() => { selectedNow.current = selected; }, [selected]);
 
@@ -128,7 +134,7 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
       <div className="app__map-editing" key="world-host">
         {contextLayout && defectsBanner}
         {contextLayout ? (
-          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} mapName={contextLayout.map.name} data={contextLayout} editSession={editSession} editing={editing} renderCanvas={world} />
+          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} onOpenEncounters={contextLayout.map.name === selected ? openEncounters : undefined} mapName={contextLayout.map.name} data={contextLayout} editSession={editSession} editing={editing} renderCanvas={world} />
         ) : (
           <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} active={false} mapName={selected} data={layout.data} editSession={editSession} editing={editing} renderCanvas={world} />
         )}
@@ -151,7 +157,7 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
       selected && layout.data ? (
         <div className="app__map-editing">
           {defectsBanner}
-          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} mapName={selected} data={layout.data} editSession={editSession} editing={editing} />
+          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} onOpenEncounters={openEncounters} mapName={selected} data={layout.data} editSession={editSession} editing={editing} />
         </div>
       ) : null,
     renderWorld,
@@ -171,8 +177,8 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
        SaveDialog above (Step 10's own design correction) -- App.tsx
        just conditionally renders it as a sibling, same stacking-
        context reasoning as SaveDialog's own comment just above. */
-    modals:
-      editing.indicatorOpen && selected ? (
+    modals: <>
+      {editing.indicatorOpen && selected ? (
         <PokemonIndicatorDialog
           key={`${selected}:${editing.indicatorEdit?.index ?? "add"}`}
           mapName={selected}
@@ -184,8 +190,14 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
             editing.setSignAddedMessage(`${editing.indicatorEdit ? "Updated" : "Placed"} Pok\u00e9mon Indicator: ${scriptLabel}`);
           }}
           onCancel={() => editing.setIndicatorOpen(false)}
+          onEditEncounters={GBA_CAPABILITIES.encounters ? () => { editing.setIndicatorOpen(false); setEncountersFor(selected); } : undefined}
         />
-      ) : null,
+      ) : null}
+      {encountersFor !== null && encountersFor === selected ? (
+        <EncounterEditor key={encountersFor} mapName={encountersFor} fields={gbaEncounterFields} onClose={() => setEncountersFor(null)}
+          session={{ canUndo: editSession.canUndo, canRedo: editSession.canRedo, undo: editSession.undo, redo: editSession.redo, applyFlags: flags => editSession.applyFlags?.(flags) }} />
+      ) : null}
+    </>,
     saveDialog: {
       open: editing.saveDialogOpen, setOpen: editing.setSaveDialogOpen,
       // A commit closes the server session and writes the map to disk, which can change the effective
