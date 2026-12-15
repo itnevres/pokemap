@@ -180,6 +180,7 @@ function suite(family: Family): void {
       const project: GbcProject = openGbcProject(root);
       const byFile = new Map<string, string[]>();
       for (const map of project.maps) {
+        if (map.width < 6 || map.height < 6) continue; // the strokes need a 6x6 corner
         const file = canonicalTilesetPath(project.tileset(map.tileset).metatilesPath);
         byFile.set(file, [...(byFile.get(file) ?? []), map.name]);
       }
