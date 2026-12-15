@@ -1,889 +1,458 @@
 /**
  * Plan 14B Task 14B-4 — oracle tests for `tool: "terrain"` in both hubs' paint/apply.
- * Temp copies only; every test cleans up after itself.
- * Red by construction: the feature does not exist yet; tests must fail for the
- * right reason (400 "unknown tool"/"must be one of pencil..." today).
+ *
+ * Temp project copies only. Every grid below is derived by hand from the rules
+ * (mask bits N=1 NE=2 E=4 SE=8 S=16 SW=32 W=64 NW=128; a diagonal counts only
+ * when both adjacent orthogonals are terrain; an isolated cell resolves to the
+ * nearest mapped mask, ties to the lowest, which is 7), never from the code
+ * under test. Test brush roles (mask -> block id):
+ *   255 -> 10 centre   124 -> 11 edge N   241 -> 12 edge E   199 -> 13 edge S   31 -> 14 edge W
+ *   112 -> 15 outer NE 193 -> 16 outer SE   7 -> 17 outer SW   28 -> 18 outer NW
+ *   253 -> 19 inner NE 247 -> 20 inner SE 223 -> 21 inner SW  127 -> 22 inner NW
+ * Land ("ground") is block 1, which is also the brush's erase block. GBA role cells
+ * carry collision id % 4 and elevation (id * 3) % 16; the GBA erase cell is {1, 2, 5}.
+ *
+ * Every test starts from a fresh session store and a freshly written library; nothing
+ * is saved to disk, so block grids always start from the copied project's files.
  */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import type { AddressInfo } from "node:net";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { beforeAll, afterAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { openProject, type Project } from "@pokemap/core/project";
 import { openGbcProject, type GbcProject } from "@pokemap/core/gbc/project";
+import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
+import { TERRAIN_LIBRARY_PATH } from "@pokemap/core/config/paths";
+import { applyTerrain } from "@pokemap/core/terrain/apply";
+import type { TerrainBrush } from "@pokemap/core/terrain/model";
+import { SUBJECT_ROOT, hasProject } from "@pokemap/core/test/helpers/corpus.js";
+import { copyGbaTilesetProject, removeGbaTemp } from "@pokemap/core/test/helpers/gbaTilesetProject.js";
+import { copyGbcSubjectToTemp, removeTemp, hasGbcProject, GBC_SUBJECT_ROOT } from "@pokemap/core/test/gbc/helpers/corpus.js";
+import { stageTilesetPlan, type BlockEditPlan } from "../src/blockEditOwnership.js";
 import { createProjectHandler } from "../src/index.js";
 import { createGbcProjectHandler } from "../src/gbcRoutes.js";
 import * as editSessions from "../src/editSessions.js";
 import * as gbcEditSessions from "../src/gbcEditSessions.js";
-import { SUBJECT_ROOT, hasProject } from "@pokemap/core/test/helpers/corpus.js";
-import { copyGbaTilesetProject, removeGbaTemp } from "@pokemap/core/test/helpers/gbaTilesetProject.js";
-import { copyGbcSubjectToTemp, removeTemp, hasGbcProject, GBC_SUBJECT_ROOT } from "@pokemap/core/test/gbc/helpers/corpus.js";
-import { TERRAIN_LIBRARY_PATH } from "@pokemap/core/config/paths";
-import { isTerrainLibraryFile } from "@pokemap/core/terrain/library";
-import type { TerrainBrush } from "@pokemap/core/terrain/model";
-import { applyTerrain } from "@pokemap/core/terrain/apply";
-import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
+
+type Family = "gba" | "gbc";
+interface Cell { metatileId: number; collision?: number; elevation?: number }
+interface Body {
+  blocks: Cell[];
+  canUndo: boolean;
+  canRedo: boolean;
+  map?: unknown;
+  events?: unknown;
+}
 
 const NEW_METATILE = Buffer.alloc(16, 0x5a);
-
-/** Snapshot files before a risky flow; hand back an undo function for `finally`. */
-const restoreBytes = (paths: string[]) => {
-  const snapshot = paths.map((path) => [path, readFileSync(path)] as const);
-  return () => {
-    for (const [path, bytes] of snapshot) writeFileSync(path, bytes);
-  };
+const GROUND = 1;
+const ROLE_IDS: Record<string, number> = {
+  255: 10, 124: 11, 241: 12, 199: 13, 31: 14, 112: 15, 193: 16, 7: 17, 28: 18, 253: 19, 247: 20, 223: 21, 127: 22,
 };
+/** The 3x3 pond painted at (1..3, 1..3) on land, row by row. */
+const POND = [[18, 11, 15], [14, 10, 12], [17, 13, 16]];
+/** The same pond after erasing its SE corner (3,3): (2,2) gains a missing-SE mask 247, (3,2) and (2,3) lose a side (mask 193). */
+const POND_ERASED = [[18, 11, 15], [14, 20, 16], [17, 16, GROUND]];
 
-/** GBA: decode the 10-bit id, 2-bit collision, 4-bit elevation directly from disk. */
-const diskGbaBlocks = (root: string, layout: { blockdataFilepath: string }) => {
-  const bytes = readFileSync(resolve(root, layout.blockdataFilepath));
-  return Array.from({ length: bytes.length / 2 }, (_, index) => {
-    const word = bytes.readUInt16LE(index * 2);
-    return { metatileId: word & 0x3ff, collision: (word >>> 10) & 3, elevation: (word >>> 12) & 15 };
-  });
-};
-
-/** GBC: blocks are just metatileId bytes. */
-const diskGbcBlocks = (root: string, blkPath: string) =>
-  [...readFileSync(resolve(root, blkPath))].map((metatileId) => ({ metatileId }));
-
-/** Build a tiny 13-role water brush for the given family, tied to the given tileset files. */
-function buildBrush(family: "gba" | "gbc", tilesetFiles: string[], split: unknown, blockCount: number): TerrainBrush {
-  const roleIds = {
-    255: 10,   // centre
-    124: 11,   // edge-N
-    241: 12,   // edge-E
-    199: 13,   // edge-S
-    31: 14,    // edge-W
-    112: 15,   // outer-NE
-    193: 16,   // outer-SE
-    7: 17,     // outer-SW
-    28: 18,    // outer-NW
-    253: 19,   // inner-NE
-    247: 20,   // inner-SE
-    223: 21,   // inner-SW
-    127: 22,   // inner-NW
-  };
-  const roles: Record<string, { metatileId: number; collision?: number; elevation?: number }> = {};
-  for (const [mask, id] of Object.entries(roleIds)) {
-    if (family === "gba") {
-      roles[mask] = { metatileId: id, collision: id % 4, elevation: (id * 3) % 16 };
-    } else {
-      roles[mask] = { metatileId: id };
-    }
-  }
-  const erase = family === "gba"
-    ? { metatileId: 1, collision: 0, elevation: 0 }
-    : { metatileId: 1 };
-  const brush: TerrainBrush = {
-    id: "test-brush-" + Date.now(),
-    name: "Test Pond",
-    family,
-    tilesetFiles,
-    ...(family === "gba" ? { split } : {}),
-    roles,
-    extraMembers: [60],
-    erase,
-    createdAt: Date.now(),
-  };
-  for (const cell of Object.values(roles)) {
-    if (cell.metatileId >= blockCount) throw new Error(`role id ${cell.metatileId} >= blockCount ${blockCount}`);
-  }
-  if (erase.metatileId >= blockCount) throw new Error(`erase id ${erase.metatileId} >= blockCount ${blockCount}`);
-  return brush;
-}
-
-/** Write the terrain library file under the temp root. */
-function writeTerrainLibrary(root: string, brushes: TerrainBrush[]): void {
-  mkdirSync(join(root, "pokemap"), { recursive: true });
-  writeFileSync(join(root, TERRAIN_LIBRARY_PATH), `${JSON.stringify({ version: 1, brushes }, null, 2)}\n`);
-}
-
-/** Read the terrain library file. */
-function readTerrainLibrary(root: string): TerrainBrush[] {
-  const file = join(root, TERRAIN_LIBRARY_PATH);
-  try {
-    const raw = readFileSync(file, "utf8");
-    const parsed = JSON.parse(raw);
-    if (!isTerrainLibraryFile(parsed)) return [];
-    return parsed.brushes;
-  } catch {
-    return [];
-  }
-}
-
-/** POST helper. */
-const postJson = async (base: string, path: string, body: unknown) =>
+let counter = 0;
+const postJson = (base: string, path: string, body: unknown) =>
   fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const getJson = (base: string, path: string) => fetch(`${base}${path}`).then((r) => r.json());
 
-/** GET helper. */
-const getJson = async (base: string, path: string) => fetch(`${base}${path}`).then(r => r.json());
+function suite(family: Family): void {
+  const gba = family === "gba";
+  const cellOf = (id: number): Cell => (gba ? { metatileId: id, collision: id % 4, elevation: (id * 3) % 16 } : { metatileId: id });
+  const eraseCell: Cell = gba ? { metatileId: GROUND, collision: 2, elevation: 5 } : { metatileId: GROUND };
+  const groundCell: Cell = gba ? { metatileId: GROUND, collision: 0, elevation: 0 } : { metatileId: GROUND };
 
-// ============================================================
-// GBA TESTS
-// ============================================================
-
-describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA terrain paint/apply (Plan 14B-4)", () => {
   let root: string;
-  let handler: ReturnType<typeof createProjectHandler>;
   let server: Server;
   let base: string;
-  let project: Project;
-  let store: ReturnType<typeof editSessions.createEditSessionStore>;
-  let mapName: string;
-  let layout: { width: number; height: number; primaryTileset: string; secondaryTileset: string; blockdataFilepath: string; borderFilepath: string };
+  let store: { closeAll(): void; open(name: string): unknown };
+  let pondMap: string; // the map the strokes paint on
+  let ownerMap: string; // a second map sharing the same metatiles file (stages the unsaved block)
+  let width: number;
+  let height: number;
   let tilesetFiles: string[];
-  let split: number;
+  let split: unknown;
   let blockCount: number;
-  let brushId: string;
+  let sharedPath: string; // canonical metatiles file both maps share
+  let newBlockId: number; // the id an appended block would get
+  let good: TerrainBrush;
 
-  beforeAll(async () => {
-    root = copyGbaTilesetProject().replace(/\\/g, "/");
-    project = openProject(root);
-    mapName = project.mapNames()[0]!;
-    layout = project.layoutForMap(mapName);
-    const primaryPath = canonicalTilesetPath(project.tilesetPaths(layout.primaryTileset).metatilesBin);
-    const secondaryPath = canonicalTilesetPath(project.tilesetPaths(layout.secondaryTileset).metatilesBin);
-    tilesetFiles = [primaryPath, secondaryPath];
-    split = project.splitFor(layout).metatiles;
-    blockCount = split + project.tileset(layout.secondaryTileset).metatileCount;
-    const brush = buildBrush("gba", tilesetFiles, split, blockCount);
-    writeTerrainLibrary(root, [brush]);
-    brushId = brush.id;
-
-    const factory = editSessions.createEditSessionStore;
-    vi.spyOn(editSessions, "createEditSessionStore").mockImplementation((p) => {
-      store = factory(p);
-      return store;
-    });
-    handler = createProjectHandler(root);
-    server = createServer(handler.handle);
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  }, 60_000);
-
-  beforeEach(() => { store.closeAll(); });
-  afterEach(() => { store.closeAll(); });
-  afterAll(async () => {
-    vi.restoreAllMocks();
-    await new Promise<void>((r) => server.close(() => r()));
-    removeGbaTemp(root);
-  });
-
-  const edit = (route: string, body?: unknown) => postJson(base, `/api/edit/${mapName}/${route}`, body);
-  const session = async () => (await getJson(base, `/api/edit/${mapName}/session`)) as {
-    blocks: Array<{ metatileId: number; collision: number; elevation: number }>;
-    canUndo: boolean;
-    canRedo: boolean;
-    isDirty: boolean;
-    map: unknown;
+  function buildBrush(tweak?: (b: TerrainBrush) => void): TerrainBrush {
+    const n = ++counter;
+    const roles: TerrainBrush["roles"] = {};
+    for (const [mask, id] of Object.entries(ROLE_IDS)) roles[mask] = cellOf(id);
+    const brush: TerrainBrush = {
+      id: `t14b4-${family}-${n}`, name: `Pond ${family} ${n}`, family, tilesetFiles,
+      ...(gba ? { split } : {}), roles, extraMembers: [60], erase: { ...eraseCell }, createdAt: 1_700_000_000_000 + n,
+    };
+    tweak?.(brush);
+    return brush;
+  }
+  const libFile = () => join(root, TERRAIN_LIBRARY_PATH);
+  const writeLibrary = (brushes: TerrainBrush[]) => {
+    mkdirSync(join(root, "pokemap"), { recursive: true });
+    writeFileSync(libFile(), `${JSON.stringify({ version: 1, brushes }, null, 2)}\n`);
   };
 
-  // Pre-clear a small 3x3 area at (1,1) with pencil so expectations are hand-drawn grids.
+  const edit = (route: string, body?: unknown, map = pondMap) => postJson(base, `/api/edit/${map}/${route}`, body ?? {});
+  const session = (map = pondMap) => getJson(base, `/api/edit/${map}/session`) as Promise<Body>;
+  const terrain = (brushId: string, mode: "paint" | "erase", targets: { x: number; y: number }[]) =>
+    edit("paint/apply", { tool: "terrain", brushId, mode, targets });
+  const gridTargets = (x0: number, y0: number, w: number, h: number) => {
+    const out: { x: number; y: number }[] = [];
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) out.push({ x, y });
+    return out;
+  };
+  /** Pencil land over the 6x6 corner so every grid starts from known non-terrain cells. */
   async function clearArea() {
-    await edit("paint/begin", {});
-    const groundId = (await session()).blocks[1 * layout.width + 1]!.metatileId;
-    await edit("paint/apply", {
-      tool: "pencil",
-      targets: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 },
-                { x: 1, y: 2 }, { x: 2, y: 2 }, { x: 3, y: 2 },
-                { x: 1, y: 3 }, { x: 2, y: 3 }, { x: 3, y: 3 }],
-      stamp: { width: 1, height: 1, cells: [{ metatileId: groundId, collision: 0, elevation: 0 }] },
-      origin: { x: 1, y: 1 },
+    await edit("paint/begin");
+    const res = await edit("paint/apply", {
+      tool: "pencil", targets: gridTargets(0, 0, 6, 6), origin: { x: 0, y: 0 },
+      stamp: { width: 1, height: 1, cells: [{ ...groundCell }] },
     });
-    await edit("paint/end", {});
+    expect(res.status).toBe(200);
+    await edit("paint/end");
   }
-
-  // Expected 3x3 pond grid (metatileIds only). GBA also checks collision/elevation per role.
-  // Land = 1. Brush roles: centre=10, edge-N=11, edge-E=12, edge-S=13, edge-W=14,
-  // outer-NE=15, outer-SE=16, outer-SW=17, outer-NW=18, inner-NE=19, inner-SE=20, inner-SW=21, inner-NW=22.
-  // A 3x3 pond on land produces:
-  // 18 11 15
-  // 14 10 12
-  // 17 13 16
-  const pond3x3 = [18, 11, 15, 14, 10, 12, 17, 13, 16];
-
-  function expectPond3x3(blocks: Array<{ metatileId: number; collision: number; elevation: number }>, w: number) {
-    const start = 1 * w + 1;
-    for (let y = 0; y < 3; y++) {
-      for (let x = 0; x < 3; x++) {
-        const idx = start + y * w + x;
-        expect(blocks[idx]!.metatileId).toBe(pond3x3[y * 3 + x]);
-        const roleId = pond3x3[y * 3 + x];
-        expect(blocks[idx]!.collision).toBe(roleId % 4);
-        expect(blocks[idx]!.elevation).toBe((roleId * 3) % 16);
-      }
-    }
+  /** A whole stroke of one terrain apply. */
+  async function stroke(brushId: string, mode: "paint" | "erase", targets: { x: number; y: number }[]) {
+    await edit("paint/begin");
+    const res = await terrain(brushId, mode, targets);
+    expect(res.status).toBe(200);
+    await edit("paint/end");
   }
-
-  // --- Test 1: three-apply stroke is ONE undo step ---
-  it("1. a three-apply stroke (begin, 3 applies painting 3x3 pond cell by cell, end) is ONE undo step", async () => {
-    await clearArea();
-    const before = await session();
-    const beforeBlocks = structuredClone(before.blocks);
-
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 2, y: 1 }] });
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1, y: 2 }] });
-    await edit("paint/end", {});
-
-    const after = await session();
-    expect(after.canUndo).toBe(true);
-    expectPond3x3(after.blocks, layout.width);
-
-    // One undo returns pre-stroke blocks byte-exactly
-    await edit("undo", {});
-    const afterUndo1 = await session();
-    expect(afterUndo1.blocks).toEqual(beforeBlocks);
-    expect(afterUndo1.canUndo).toBe(false);
-
-    // Second undo is a no-op
-    await edit("undo", {});
-    expect((await session()).blocks).toEqual(beforeBlocks);
-
-    // Redo restores the pond
-    await edit("redo", {});
-    expectPond3x3((await session()).blocks, layout.width);
-    // mutation pinned: write repair before begin snapshot
-  }, 300_000);
-
-  // --- Test 2: erase in middle of pond repairs neighbours, one undo step ---
-  it("2. an erase in the middle of a 3x3+ pond that repairs neighbours is one undo step", async () => {
-    await clearArea();
-    const beforePond = await session();
-    const beforePondBlocks = structuredClone(beforePond.blocks);
-
-    // First stroke: paint a 4x4 pond
-    await edit("paint/begin", {});
-    const targets4x4 = [];
-    for (let y = 1; y <= 4; y++) for (let x = 1; x <= 4; x++) targets4x4.push({ x, y });
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: targets4x4 });
-    await edit("paint/end", {});
-    const afterPond = await session();
-    expect(afterPond.canUndo).toBe(true);
-
-    // Second stroke: erase the centre cell (2,2) -- this repairs its 8 neighbours
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "erase", targets: [{ x: 2, y: 2 }] });
-    await edit("paint/end", {});
-    const afterErase = await session();
-    expect(afterErase.canUndo).toBe(true);
-
-    // Undo restores the full pond
-    await edit("undo", {});
-    const afterUndo1 = await session();
-    expect(afterUndo1.blocks[2 * layout.width + 2]!.metatileId).toBe(10); // centre
-    expect(afterUndo1.canUndo).toBe(true);
-
-    // One more undo restores pre-pond (cleared area)
-    await edit("undo", {});
-    const afterUndo2 = await session();
-    expect(afterUndo2.blocks).toEqual(beforePondBlocks);
-    expect(afterUndo2.canUndo).toBe(false);
-    // mutation pinned: push one undo command per apply
-  }, 300_000);
-
-  // --- Test 3: guard over repaired cells (UNSAVED_BLOCK on neighbour repair) ---
-  it("3. guard over repaired cells: map A stages appended block; brush whose REPAIRED shape holds unsaved id used on map B -> 409 UNSAVED_BLOCK", async () => {
-    // Find a second map sharing the same secondary metatiles file
-    let mapB: string | undefined;
-    for (const name of project.mapNames()) {
-      if (name !== mapName) {
-        const otherLayout = project.layoutForMap(name);
-        if (canonicalTilesetPath(project.tilesetPaths(otherLayout.secondaryTileset).metatilesBin) === tilesetFiles[1]) {
-          mapB = name; break;
+  /** Assert the 3x3 region at (1,1) matches `ids`, then everything else equals `rest`. */
+  function expectRegion(blocks: Cell[], ids: number[][], rest: Cell[]) {
+    expect(blocks).toHaveLength(width * height);
+    const inRegion = (x: number, y: number) => x >= 1 && x <= 3 && y >= 1 && y <= 3;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const index = y * width + x;
+        if (inRegion(x, y)) {
+          const id = ids[y - 1]![x - 1]!;
+          const expected = id === GROUND ? eraseCell : cellOf(id);
+          expect(blocks[index], `cell (${x},${y})`).toMatchObject(expected);
+          if (!gba) expect(Object.keys(blocks[index]!), `cell (${x},${y}) keys`).toEqual(["metatileId"]);
+        } else {
+          expect(blocks[index], `cell (${x},${y}) outside the region`).toEqual(rest[index]);
         }
       }
     }
-    if (!mapB) throw new Error("no second map sharing secondary metatiles file");
-    const mapBLayout = project.layoutForMap(mapB);
-
-    // Stage an appended block on map A (the shared secondary file)
-    const sharedPath = tilesetFiles[1];
-    const sharedAbs = resolve(root, sharedPath);
-    const disk = readFileSync(sharedAbs);
-    const appended = Buffer.concat([disk, NEW_METATILE]);
-    writeFileSync(sharedAbs, appended);
-    const newVisibleId = split + (appended.length / 16) - 1; // secondary visible id = split + localIndex
-
-    // Create a brush where a REPAIR role (outer-SW, mask 7) uses the unsaved id
-    const repairBrush = buildBrush("gba", tilesetFiles, split, blockCount);
-    repairBrush.roles["7"] = { metatileId: newVisibleId, collision: newVisibleId % 4, elevation: (newVisibleId * 3) % 16 };
-    writeTerrainLibrary(root, [buildBrush("gba", tilesetFiles, split, blockCount), repairBrush]);
-    const repairBrushId = repairBrush.id;
-
-    try {
-      // Paint a 2x2 pond on map B with a GOOD brush (so map B has terrain to repair)
-      const goodBrush = readTerrainLibrary(root)[0]!;
-      await postJson(base, `/api/edit/${mapB}/paint/begin`, {});
-      await postJson(base, `/api/edit/${mapB}/paint/apply`, {
-        tool: "terrain", brushId: goodBrush.id, mode: "paint", targets: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }],
-      });
-      await postJson(base, `/api/edit/${mapB}/paint/end`, {});
-      const beforeBlocks = (await getJson(base, `/api/edit/${mapB}/session`)).blocks;
-
-      // Now use repairBrush to paint at (0,0) adjacent to the pond.
-      // The existing pond cells are terrain; they will be repaired.
-      // The repair of cell (1,1) (which was centre) gains E, SE, S neighbours -> mask includes outer-SW (7).
-      await postJson(base, `/api/edit/${mapB}/paint/begin`, {});
-      const res = await postJson(base, `/api/edit/${mapB}/paint/apply`, {
-        tool: "terrain", brushId: repairBrushId, mode: "paint", targets: [{ x: 0, y: 0 }],
-      });
-      expect(res.status).toBe(409);
-      const body = await res.json();
-      expect(body.code).toBe("UNSAVED_BLOCK");
-      expect(body.error).toContain(mapName); // names map A as owner
-
-      // session.blocks of B unchanged
-      const after = await getJson(base, `/api/edit/${mapB}/session`);
-      expect(after.blocks).toEqual(beforeBlocks);
-
-      // Same stroke on map A itself succeeds
-      await edit("paint/begin", {});
-      const resA = await edit("paint/apply", { tool: "terrain", brushId: repairBrushId, mode: "paint", targets: [{ x: 0, y: 0 }] });
-      expect(resA.status).toBe(200);
-      await edit("paint/end", {});
-      // mutation pinned: skip guard over repaired cells
-    } finally {
-      writeFileSync(sharedAbs, disk);
-    }
-  }, 300_000);
-
-  // --- Test 4: events byte-identical before and after ---
-  it("4. events are byte-identical before and after a terrain stroke", async () => {
-    await clearArea();
-    const beforeSession = await session();
-    const beforeMapJson = JSON.stringify(beforeSession.map);
-
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    await edit("paint/end", {});
-
-    const afterSession = await session();
-    const afterMapJson = JSON.stringify(afterSession.map);
-    expect(afterMapJson).toBe(beforeMapJson);
-  }, 300_000);
-
-  // --- Test 5: incompatible/missing/corrupt/invalid brush errors ---
-  it("5a. incompatible brush (other tileset files) -> 409 kind:incompatible", async () => {
-    await clearArea();
-    const otherBrush = buildBrush("gba", ["data/tilesets/primary/other"], split, blockCount);
-    writeTerrainLibrary(root, [brushId ? { ...buildBrush("gba", tilesetFiles, split, blockCount), id: brushId } : buildBrush("gba", tilesetFiles, split, blockCount), otherBrush]);
-    const otherId = otherBrush.id;
-
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId: otherId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.kind).toBe("incompatible");
-    expect(body.error).toContain(otherId);
-  }, 300_000);
-
-  it("5b. unknown brush id -> 409 kind:missing", async () => {
-    await clearArea();
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId: "no-such-brush", mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.kind).toBe("missing");
-    expect(body.error).toContain("no-such-brush");
-  }, 300_000);
-
-  it("5c. corrupt library file -> 409 kind:corrupt, file bytes unchanged", async () => {
-    await clearArea();
-    const libPath = join(root, TERRAIN_LIBRARY_PATH);
-    const original = readFileSync(libPath);
-    writeFileSync(libPath, "{ not valid json }");
-
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.kind).toBe("corrupt");
-
-    // file bytes unchanged
-    expect(readFileSync(libPath)).toEqual(original);
-    writeFileSync(libPath, original);
-  }, 300_000);
-
-  it("5d. invalid brush (erase block is a member) -> 409 kind:invalid", async () => {
-    await clearArea();
-    const badBrush = buildBrush("gba", tilesetFiles, split, blockCount);
-    badBrush.erase = { metatileId: 10, collision: 0, elevation: 0 };
-    writeTerrainLibrary(root, [badBrush]);
-    const badId = badBrush.id;
-
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId: badId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.kind).toBe("invalid");
-    expect(body.error).toContain("erase block is also a terrain block");
-  }, 300_000);
-
-  it("5e. invalid brush (block id past effective count) -> 409 kind:invalid", async () => {
-    await clearArea();
-    const badBrush = buildBrush("gba", tilesetFiles, split, blockCount);
-    badBrush.roles["255"] = { metatileId: blockCount + 5, collision: 0, elevation: 0 };
-    writeTerrainLibrary(root, [badBrush]);
-    const badId = badBrush.id;
-
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId: badId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.kind).toBe("invalid");
-    expect(body.error).toContain("past the tileset's");
-  }, 300_000);
-
-  // --- Test 6: brush edited between applies ---
-  it("6. brush edited between two applies of one stroke: second apply uses NEW block", async () => {
-    await clearArea();
-    const brush1 = buildBrush("gba", tilesetFiles, split, blockCount);
-    writeTerrainLibrary(root, [brush1]);
-    const bid = brush1.id;
-
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId: bid, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    const afterFirst = await session();
-    expect(afterFirst.blocks[1 * layout.width + 1]!.metatileId).toBe(10);
-
-    // Edit the brush: change centre to 99
-    const brush2 = { ...brush1, roles: { ...brush1.roles, "255": { metatileId: 99, collision: 3, elevation: 5 } } };
-    writeTerrainLibrary(root, [brush2]);
-
-    await edit("paint/apply", { tool: "terrain", brushId: bid, mode: "paint", targets: [{ x: 2, y: 1 }] });
-    const afterSecond = await session();
-    expect(afterSecond.blocks[1 * layout.width + 2]!.metatileId).toBe(99);
-    expect(afterSecond.blocks[1 * layout.width + 1]!.metatileId).toBe(10);
-
-    await edit("paint/end", {});
-    // mutation pinned: apply with previous request's brush
-  }, 300_000);
-
-  // --- Test 7: GBA written cells carry role's collision and elevation ---
-  it("7. GBA: written cells carry the role's collision and elevation exactly", async () => {
-    await clearArea();
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    await edit("paint/end", {});
-
-    const after = await session();
-    const cell = after.blocks[1 * layout.width + 1]!;
-    expect(cell.metatileId).toBe(10); // centre
-    expect(cell.collision).toBe(10 % 4); // 2
-    expect(cell.elevation).toBe((10 * 3) % 16); // 14
-  }, 300_000);
-
-  // --- Test 8: body validation ---
-  it("8a. bad mode -> 400 naming the field", async () => {
-    await clearArea();
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId, mode: "badmode", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain("mode");
-  }, 300_000);
-
-  it("8b. missing brushId -> 400 naming the field", async () => {
-    await clearArea();
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain("brushId");
-  }, 300_000);
-
-  it("8c. non-integer target -> 400 naming the field", async () => {
-    await clearArea();
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1.5, y: 1 }] });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain("targets");
-  }, 300_000);
-
-  // --- Test 9: cross-check with core applyTerrain ---
-  it("9. server result blocks equals applyTerrain(blocksBefore, w, h, brush, mode, targets).blocks for one stroke", async () => {
-    await clearArea();
-    const before = await session();
-    const blocksBefore = before.blocks.map(b => ({ ...b }));
-
-    const lib = readTerrainLibrary(root);
-    const brush = lib.find(b => b.id === brushId)!;
-
-    const targets = [];
-    for (let y = 1; y <= 3; y++) for (let x = 1; x <= 3; x++) targets.push({ x, y });
-
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets });
-    await edit("paint/end", {});
-
-    const after = await session();
-    const coreResult = applyTerrain(blocksBefore, layout.width, layout.height, brush, "paint", targets);
-    expect(after.blocks).toEqual(coreResult.blocks);
-    // This is the ONLY place we call core applyTerrain in tests
-  }, 300_000);
-});
-
-// ============================================================
-// GBC TESTS
-// ============================================================
-
-describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC terrain paint/apply (Plan 14B-4)", () => {
-  let root: string;
-  let handler: ReturnType<typeof createGbcProjectHandler>;
-  let server: Server;
-  let base: string;
-  let project: GbcProject;
-  let store: ReturnType<typeof gbcEditSessions.createGbcEditSessionStore>;
-  let mapName: string;
-  let map: { name: string; width: number; height: number; tileset: string; blkPath: string };
-  let tilesetFiles: string[];
-  let blockCount: number;
-  let brushId: string;
+  }
 
   beforeAll(async () => {
-    root = copyGbcSubjectToTemp().replace(/\\/g, "/");
-    project = openGbcProject(root);
-    mapName = project.maps[0]!.name;
-    map = project.map(mapName);
-    const tileset = project.tileset(map.tileset);
-    tilesetFiles = [canonicalTilesetPath(tileset.metatilesPath)];
-    blockCount = tileset.metatiles.length;
-    const brush = buildBrush("gbc", tilesetFiles, undefined, blockCount);
-    writeTerrainLibrary(root, [brush]);
-    brushId = brush.id;
-
-    const factory = gbcEditSessions.createGbcEditSessionStore;
-    vi.spyOn(gbcEditSessions, "createGbcEditSessionStore").mockImplementation((p) => {
-      store = factory(p);
-      return store;
-    });
-    handler = createGbcProjectHandler(root);
-    server = createServer(handler.handle);
+    if (gba) {
+      root = copyGbaTilesetProject().replace(/\\/g, "/");
+      const project: Project = openProject(root);
+      // Two maps sharing one secondary metatiles file under the same split; the first is the pond map.
+      const groups = new Map<string, string[]>();
+      for (const name of project.mapNames()) {
+        const layout = project.layoutForMap(name);
+        const key = `${canonicalTilesetPath(project.tilesetPaths(layout.secondaryTileset).metatilesBin)}|${JSON.stringify(project.splitFor(layout))}`;
+        groups.set(key, [...(groups.get(key) ?? []), name]);
+      }
+      const pair = [...groups.values()].map((names) => [...names].sort()).filter((names) => names.length >= 2)
+        .sort((a, b) => (a[0]! < b[0]! ? -1 : 1))[0];
+      expect(pair, "two maps sharing a secondary metatiles file").toBeDefined();
+      [pondMap, ownerMap] = [pair![0]!, pair![1]!];
+      const layout = project.layoutForMap(pondMap);
+      width = layout.width; height = layout.height;
+      split = project.splitFor(layout);
+      const metatileSplit = project.splitFor(layout).metatiles;
+      tilesetFiles = [canonicalTilesetPath(project.tilesetPaths(layout.primaryTileset).metatilesBin),
+        canonicalTilesetPath(project.tilesetPaths(layout.secondaryTileset).metatilesBin)];
+      sharedPath = tilesetFiles[1]!;
+      blockCount = metatileSplit + project.tileset(layout.secondaryTileset).metatileCount;
+      newBlockId = metatileSplit + readFileSync(resolve(root, sharedPath)).length / 16;
+      const factory = editSessions.createEditSessionStore;
+      vi.spyOn(editSessions, "createEditSessionStore").mockImplementation((p) => {
+        const created = factory(p);
+        store = created;
+        return created;
+      });
+      server = createServer(createProjectHandler(root).handle);
+    } else {
+      root = copyGbcSubjectToTemp().replace(/\\/g, "/");
+      const project: GbcProject = openGbcProject(root);
+      const byFile = new Map<string, string[]>();
+      for (const map of project.maps) {
+        const file = canonicalTilesetPath(project.tileset(map.tileset).metatilesPath);
+        byFile.set(file, [...(byFile.get(file) ?? []), map.name]);
+      }
+      const found = [...byFile.entries()].filter(([, names]) => names.length >= 2)
+        .map(([file, names]) => [file, [...names].sort()] as const).sort((a, b) => (a[0] < b[0] ? -1 : 1))[0];
+      expect(found, "two maps sharing a metatiles file").toBeDefined();
+      sharedPath = found![0];
+      [pondMap, ownerMap] = [found![1][0]!, found![1][1]!];
+      const map = project.map(pondMap);
+      width = map.width; height = map.height;
+      const tileset = project.tileset(map.tileset);
+      tilesetFiles = [sharedPath];
+      blockCount = tileset.metatiles.length;
+      newBlockId = readFileSync(resolve(root, sharedPath)).length / 16;
+      const factory = gbcEditSessions.createGbcEditSessionStore;
+      vi.spyOn(gbcEditSessions, "createGbcEditSessionStore").mockImplementation((p) => {
+        const created = factory(p);
+        store = created;
+        return created;
+      });
+      server = createServer(createGbcProjectHandler(root).handle);
+    }
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  }, 60_000);
+    expect(width, "pond map width").toBeGreaterThanOrEqual(6);
+    expect(height, "pond map height").toBeGreaterThanOrEqual(6);
+    // Fixture ids must exist in the tileset, else every brush is refused for the wrong reason.
+    expect(blockCount, "tileset block count").toBeGreaterThan(61);
+    expect(store, "the edit store was created by the handler").toBeDefined();
+    good = buildBrush();
+  }, 120_000);
 
-  beforeEach(async () => {
+  beforeEach(() => {
     store.closeAll();
-    for (const m of project.maps.map(m => m.name)) {
-      await postJson(base, `/api/edit/${m}/discard`, {});
-    }
+    writeLibrary([good]);
   });
   afterEach(() => { store.closeAll(); });
   afterAll(async () => {
     vi.restoreAllMocks();
     await new Promise<void>((r) => server.close(() => r()));
-    removeTemp(root);
+    if (gba) removeGbaTemp(root); else removeTemp(root);
   });
 
-  const edit = (route: string, body?: unknown, name = mapName) => postJson(base, `/api/edit/${name}/${route}`, body);
-  const session = async (name = mapName) => (await getJson(base, `/api/edit/${name}/session`)) as {
-    blocks: Array<{ metatileId: number }>;
-    events: unknown;
-    canUndo: boolean;
-    canRedo: boolean;
-    isDirty: boolean;
-  };
-
-  async function clearArea(name = mapName) {
-    await edit("paint/begin", {}, name);
-    const groundId = (await session(name)).blocks[1 * map.width + 1]!.metatileId;
-    await edit("paint/apply", {
-      tool: "pencil",
-      targets: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 },
-                { x: 1, y: 2 }, { x: 2, y: 2 }, { x: 3, y: 2 },
-                { x: 1, y: 3 }, { x: 2, y: 3 }, { x: 3, y: 3 }],
-      stamp: { width: 1, height: 1, cells: [{ metatileId: groundId }] },
-      origin: { x: 1, y: 1 },
-    }, name);
-    await edit("paint/end", {}, name);
-  }
-
-  // GBC 3x3 pond expected (same roles, blocks are just { metatileId })
-  const pond3x3 = [18, 11, 15, 14, 10, 12, 17, 13, 16];
-
-  function expectPond3x3(blocks: Array<{ metatileId: number }>, w: number) {
-    const start = 1 * w + 1;
-    for (let y = 0; y < 3; y++) {
-      for (let x = 0; x < 3; x++) {
-        const idx = start + y * w + x;
-        expect(blocks[idx]!.metatileId).toBe(pond3x3[y * 3 + x]);
-      }
-    }
-  }
-
-  // --- Test 1: three-apply stroke is ONE undo step ---
-  it("1. a three-apply stroke (begin, 3 applies painting 3x3 pond cell by cell, end) is ONE undo step", async () => {
+  it("1. a three-apply stroke painting a 3x3 pond is ONE undo and ONE redo step", async () => {
     await clearArea();
-    const before = await session();
-    const beforeBlocks = structuredClone(before.blocks);
-
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 2, y: 1 }] });
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1, y: 2 }] });
-    await edit("paint/end", {});
+    const before = (await session()).blocks;
+    await edit("paint/begin");
+    for (const row of [1, 2, 3]) expect((await terrain(good.id, "paint", gridTargets(1, row, 3, 1))).status).toBe(200);
+    await edit("paint/end");
 
     const after = await session();
+    expectRegion(after.blocks, POND, before);
     expect(after.canUndo).toBe(true);
-    expectPond3x3(after.blocks, map.width);
 
-    await edit("undo", {});
-    const afterUndo1 = await session();
-    expect(afterUndo1.blocks).toEqual(beforeBlocks);
-    expect(afterUndo1.canUndo).toBe(false);
+    await edit("undo");
+    const undone = await session();
+    expect(undone.blocks).toEqual(before); // the whole stroke is gone in one step
+    expect(undone.canUndo).toBe(true); // the clearing stroke is still on the stack
+    expect(undone.canRedo).toBe(true);
 
-    await edit("undo", {});
-    expect((await session()).blocks).toEqual(beforeBlocks);
-
-    await edit("redo", {});
-    expectPond3x3((await session()).blocks, map.width);
+    await edit("redo");
+    const redone = await session();
+    expect(redone.blocks).toEqual(after.blocks);
+    expect(redone.canRedo).toBe(false);
   }, 300_000);
 
-  // --- Test 2: erase in middle of pond ---
-  it("2. an erase in the middle of a 3x3+ pond that repairs neighbours is one undo step", async () => {
+  it("2. an erase that repairs neighbours is one undo step and writes the repaired shapes", async () => {
     await clearArea();
-    const beforePond = await session();
-    const beforePondBlocks = structuredClone(beforePond.blocks);
+    const land = (await session()).blocks;
+    await stroke(good.id, "paint", gridTargets(1, 1, 3, 3));
+    const pond = (await session()).blocks;
+    expectRegion(pond, POND, land);
 
-    await edit("paint/begin", {});
-    const targets4x4 = [];
-    for (let y = 1; y <= 4; y++) for (let x = 1; x <= 4; x++) targets4x4.push({ x, y });
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: targets4x4 });
-    await edit("paint/end", {});
+    await stroke(good.id, "erase", [{ x: 3, y: 3 }]);
+    const erased = await session();
+    expectRegion(erased.blocks, POND_ERASED, land);
 
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "erase", targets: [{ x: 2, y: 2 }] });
-    await edit("paint/end", {});
-
-    await edit("undo", {});
-    const afterUndo1 = await session();
-    expect(afterUndo1.blocks[2 * map.width + 2]!.metatileId).toBe(10);
-    expect(afterUndo1.canUndo).toBe(true);
-
-    await edit("undo", {});
-    const afterUndo2 = await session();
-    expect(afterUndo2.blocks).toEqual(beforePondBlocks);
-    expect(afterUndo2.canUndo).toBe(false);
+    await edit("undo");
+    expect((await session()).blocks).toEqual(pond); // target and repairs revert together
+    await edit("undo");
+    expect((await session()).blocks).toEqual(land);
   }, 300_000);
 
-  // --- Test 3: guard over repaired cells ---
-  it("3. guard over repaired cells: map A stages appended block; brush with REPAIRED shape holding unsaved id used on map B -> 409 UNSAVED_BLOCK", async () => {
-    let mapB: string | undefined;
-    for (const m of project.maps) {
-      if (m.name !== mapName && canonicalTilesetPath(project.tileset(m.tileset).metatilesPath) === tilesetFiles[0]) {
-        mapB = m.name; break;
-      }
-    }
-    if (!mapB) throw new Error("no second map sharing metatiles file");
+  it("3. the unsaved-block guard runs over REPAIRED cells: a repair that needs an unsaved id is refused and writes nothing", async () => {
+    await clearArea();
+    await stroke(good.id, "paint", gridTargets(1, 1, 3, 3));
+    const pond = (await session()).blocks;
 
-    const sharedPath = tilesetFiles[0];
-    const sharedAbs = resolve(root, sharedPath);
-    const disk = readFileSync(sharedAbs);
-    const appended = Buffer.concat([disk, NEW_METATILE]);
-    writeFileSync(sharedAbs, appended);
-    const newVisibleId = appended.length / 16 - 1; // GBC: file-local ids
+    // The owner map stages an appended block in the shared metatiles file (unsaved).
+    const disk = readFileSync(resolve(root, sharedPath));
+    const plan: BlockEditPlan = {
+      edits: [{ path: sharedPath, before: disk, after: Buffer.concat([disk, NEW_METATILE]) }],
+      warnings: [], usage: { files: [], tilesets: [], maps: [], sharedGrids: [] }, confirm: false, revision: "",
+    };
+    stageTilesetPlan(store as unknown as Parameters<typeof stageTilesetPlan>[0], ownerMap, plan, "block edit");
 
-    const repairBrush = buildBrush("gbc", tilesetFiles, undefined, blockCount);
-    repairBrush.roles["7"] = { metatileId: newVisibleId };
-    writeTerrainLibrary(root, [buildBrush("gbc", tilesetFiles, undefined, blockCount), repairBrush]);
-    const repairBrushId = repairBrush.id;
+    // Only the inner-SE role (mask 247) uses the unsaved id. Erasing (3,3) puts the erase block (saved) at
+    // the target and repairs (2,2) to mask 247, so only the repaired cell holds the unsaved id.
+    const repair = buildBrush((b) => { b.roles["247"] = cellOf(newBlockId); });
+    writeLibrary([good, repair]);
 
-    try {
-      const goodBrush = readTerrainLibrary(root)[0]!;
-      await postJson(base, `/api/edit/${mapB}/paint/begin`, {});
-      await postJson(base, `/api/edit/${mapB}/paint/apply`, {
-        tool: "terrain", brushId: goodBrush.id, mode: "paint", targets: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }],
-      });
-      await postJson(base, `/api/edit/${mapB}/paint/end`, {});
-      const beforeBlocks = (await session(mapB)).blocks;
+    await edit("paint/begin");
+    const refused = await terrain(repair.id, "erase", [{ x: 3, y: 3 }]);
+    const refusal = await refused.json();
+    expect(refused.status).toBe(409);
+    expect(refusal.code).toBe("UNSAVED_BLOCK");
+    expect(refusal.error).toContain(ownerMap);
+    expect((await session()).blocks).toEqual(pond); // nothing written
 
-      await postJson(base, `/api/edit/${mapB}/paint/begin`, {});
-      const res = await postJson(base, `/api/edit/${mapB}/paint/apply`, {
-        tool: "terrain", brushId: repairBrushId, mode: "paint", targets: [{ x: 0, y: 0 }],
-      });
-      expect(res.status).toBe(409);
+    // The same stroke with the saved-only brush goes through.
+    const ok = await terrain(good.id, "erase", [{ x: 3, y: 3 }]);
+    expect(ok.status).toBe(200);
+    await edit("paint/end");
+    expectRegion((await session()).blocks, POND_ERASED, pond);
+  }, 300_000);
+
+  it("4. events are untouched by a terrain stroke", async () => {
+    await clearArea();
+    const before = await session();
+    const eventsBefore = JSON.stringify(gba ? before.map : before.events);
+    await stroke(good.id, "paint", gridTargets(1, 1, 3, 3));
+    const after = await session();
+    expectRegion(after.blocks, POND, before.blocks);
+    expect(JSON.stringify(gba ? after.map : after.events)).toBe(eventsBefore);
+  }, 300_000);
+
+  describe("a refused brush is 409 with its kind and changes nothing", () => {
+    async function refusedWith(brushId: string) {
+      await clearArea();
+      const before = (await session()).blocks;
+      await edit("paint/begin");
+      const res = await terrain(brushId, "paint", [{ x: 1, y: 1 }]);
       const body = await res.json();
-      expect(body.code).toBe("UNSAVED_BLOCK");
-      expect(body.error).toContain(mapName);
+      expect((await session()).blocks).toEqual(before);
+      return { status: res.status, body };
+    }
 
-      const after = await session(mapB);
-      expect(after.blocks).toEqual(beforeBlocks);
+    it("5a. a brush tied to other tileset files -> incompatible", async () => {
+      const other = buildBrush((b) => { b.tilesetFiles = ["data/tilesets/nowhere/metatiles.bin"]; });
+      writeLibrary([good, other]);
+      const { status, body } = await refusedWith(other.id);
+      expect(status).toBe(409);
+      expect(body.kind).toBe("incompatible");
+      expect(body.error).toContain(other.id);
+    }, 300_000);
 
-      await edit("paint/begin", {});
-      const resA = await edit("paint/apply", { tool: "terrain", brushId: repairBrushId, mode: "paint", targets: [{ x: 0, y: 0 }] });
-      expect(resA.status).toBe(200);
-      await edit("paint/end", {});
+    it("5b. an unknown brush id -> missing", async () => {
+      const { status, body } = await refusedWith("no-such-brush");
+      expect(status).toBe(409);
+      expect(body.kind).toBe("missing");
+      expect(body.error).toContain("no-such-brush");
+    }, 300_000);
+
+    it("5c. a corrupt library file -> corrupt, and the file bytes are not touched", async () => {
+      writeFileSync(libFile(), "{ not valid json }");
+      const bytes = readFileSync(libFile());
+      const { status, body } = await refusedWith(good.id);
+      expect(status).toBe(409);
+      expect(body.kind).toBe("corrupt");
+      expect(readFileSync(libFile())).toEqual(bytes);
+    }, 300_000);
+
+    it("5d. an erase block that is a member -> invalid", async () => {
+      const bad = buildBrush((b) => { b.erase = cellOf(10); });
+      writeLibrary([good, bad]);
+      const { status, body } = await refusedWith(bad.id);
+      expect(status).toBe(409);
+      expect(body.kind).toBe("invalid");
+      expect(body.error).toContain("erase block");
+    }, 300_000);
+
+    it("5e. a block id at the effective block count -> invalid", async () => {
+      expect(blockCount).toBeLessThanOrEqual(gba ? 1023 : 255); // else no representable id is out of range
+      const bad = buildBrush((b) => { b.roles["255"] = cellOf(blockCount); });
+      writeLibrary([good, bad]);
+      const { status, body } = await refusedWith(bad.id);
+      expect(status).toBe(409);
+      expect(body.kind).toBe("invalid");
+      expect(body.error).toContain(`block ${blockCount}`);
+    }, 300_000);
+
+    it("5f. a block id just inside the effective block count is accepted", async () => {
+      const edge = buildBrush((b) => { b.extraMembers = [blockCount - 1]; });
+      writeLibrary([good, edge]);
+      await clearArea();
+      await edit("paint/begin");
+      expect((await terrain(edge.id, "paint", [{ x: 1, y: 1 }])).status).toBe(200);
+    }, 300_000);
+  });
+
+  it("6. a plain I/O failure reading the library is a 500, not a 400 or a hang", async () => {
+    rmSync(libFile(), { force: true });
+    mkdirSync(libFile()); // a directory where the file should be: readFileSync throws EISDIR
+    try {
+      await clearArea();
+      await edit("paint/begin");
+      const res = await terrain(good.id, "paint", [{ x: 1, y: 1 }]);
+      expect(res.status).toBe(500);
     } finally {
-      writeFileSync(sharedAbs, disk);
+      rmSync(libFile(), { recursive: true, force: true });
     }
   }, 300_000);
 
-  // --- Test 4: events byte-identical ---
-  it("4. events are byte-identical before and after a terrain stroke", async () => {
+  it("7. a brush edited between two applies of one stroke: the second apply uses the NEW brush", async () => {
     await clearArea();
-    const before = await session();
-    const beforeEventsJson = JSON.stringify(before.events);
-
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    await edit("paint/end", {});
-
-    const after = await session();
-    expect(JSON.stringify(after.events)).toBe(beforeEventsJson);
+    const land = (await session()).blocks;
+    const edited = { ...good, roles: { ...good.roles, "7": cellOf(30) } }; // isolated cells resolve to mask 7
+    await edit("paint/begin");
+    expect((await terrain(good.id, "paint", [{ x: 1, y: 1 }])).status).toBe(200);
+    writeLibrary([edited]);
+    expect((await terrain(good.id, "paint", [{ x: 4, y: 4 }])).status).toBe(200);
+    await edit("paint/end");
+    const after = (await session()).blocks;
+    expect(after[1 * width + 1]).toMatchObject(cellOf(17)); // the first apply used the old brush
+    expect(after[4 * width + 4]).toMatchObject(cellOf(30)); // the second used the edited one
+    expect(land[4 * width + 4]).toEqual(groundCell);
   }, 300_000);
 
-  // --- Test 5: brush errors ---
-  it("5a. incompatible brush (other tileset files) -> 409 kind:incompatible", async () => {
+  it(gba ? "8. GBA: written cells carry the role's collision and elevation, the erase cell its own" : "8. GBC: only block ids are written", async () => {
     await clearArea();
-    const otherBrush = buildBrush("gbc", ["gfx/tilesets/other.png"], undefined, blockCount);
-    writeTerrainLibrary(root, [readTerrainLibrary(root)[0]!, otherBrush]);
-    const otherId = otherBrush.id;
-
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId: otherId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.kind).toBe("incompatible");
-    expect(body.error).toContain(otherId);
+    await stroke(good.id, "paint", [{ x: 1, y: 1 }]); // isolated -> mask 7 -> id 17
+    const cell = (await session()).blocks[1 * width + 1]!;
+    expect(cell).toMatchObject(cellOf(17));
+    if (gba) expect([cell.collision, cell.elevation]).toEqual([1, 3]);
+    else expect(Object.keys(cell)).toEqual(["metatileId"]);
+    await stroke(good.id, "erase", [{ x: 1, y: 1 }]);
+    const erased = (await session()).blocks[1 * width + 1]!;
+    expect(erased).toMatchObject(eraseCell);
+    if (gba) expect([erased.collision, erased.elevation]).toEqual([2, 5]);
   }, 300_000);
 
-  it("5b. unknown brush id -> 409 kind:missing", async () => {
+  describe("a malformed body is 400 naming the field", () => {
+    const bad = async (body: Record<string, unknown>) => {
+      await clearArea();
+      const before = (await session()).blocks;
+      await edit("paint/begin");
+      const res = await edit("paint/apply", { tool: "terrain", ...body });
+      const json = await res.json();
+      expect((await session()).blocks).toEqual(before);
+      return { status: res.status, error: String(json.error) };
+    };
+    it("9a. bad mode", async () => {
+      const r = await bad({ brushId: good.id, mode: "badmode", targets: [{ x: 1, y: 1 }] });
+      expect(r.status).toBe(400);
+      expect(r.error).toContain("mode");
+    }, 300_000);
+    it("9b. missing brushId", async () => {
+      const r = await bad({ mode: "paint", targets: [{ x: 1, y: 1 }] });
+      expect(r.status).toBe(400);
+      expect(r.error).toContain("brushId");
+    }, 300_000);
+    it("9c. non-integer target", async () => {
+      const r = await bad({ brushId: good.id, mode: "paint", targets: [{ x: 1.5, y: 1 }] });
+      expect(r.status).toBe(400);
+      expect(r.error).toContain("targets");
+    }, 300_000);
+    it("9d. targets not an array", async () => {
+      const r = await bad({ brushId: good.id, mode: "paint", targets: "all" });
+      expect(r.status).toBe(400);
+      expect(r.error).toContain("targets");
+    }, 300_000);
+  });
+
+  it("10. one stroke equals applyTerrain over the same blocks, brush and targets", async () => {
     await clearArea();
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId: "no-such-brush", mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.kind).toBe("missing");
-    expect(body.error).toContain("no-such-brush");
+    const blocksBefore = (await session()).blocks.map((b) => ({ ...b }));
+    const targets = [...gridTargets(1, 1, 3, 3), ...gridTargets(2, 4, 3, 1)];
+    await stroke(good.id, "paint", targets);
+    const expected = applyTerrain(blocksBefore as never, width, height, good, "paint", targets);
+    expect((await session()).blocks).toEqual(expected.blocks);
+    expect(expected.changed.length).toBeGreaterThan(9);
   }, 300_000);
+}
 
-  it("5c. corrupt library file -> 409 kind:corrupt, file bytes unchanged", async () => {
-    await clearArea();
-    const libPath = join(root, TERRAIN_LIBRARY_PATH);
-    const original = readFileSync(libPath);
-    writeFileSync(libPath, "{ not valid json }");
-
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.kind).toBe("corrupt");
-    expect(readFileSync(libPath)).toEqual(original);
-    writeFileSync(libPath, original);
-  }, 300_000);
-
-  it("5d. invalid brush (erase block is a member) -> 409 kind:invalid", async () => {
-    await clearArea();
-    const badBrush = buildBrush("gbc", tilesetFiles, undefined, blockCount);
-    badBrush.erase = { metatileId: 10 };
-    writeTerrainLibrary(root, [badBrush]);
-    const badId = badBrush.id;
-
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId: badId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.kind).toBe("invalid");
-    expect(body.error).toContain("erase block is also a terrain block");
-  }, 300_000);
-
-  it("5e. invalid brush (block id past effective count) -> 409 kind:invalid", async () => {
-    await clearArea();
-    const badBrush = buildBrush("gbc", tilesetFiles, undefined, blockCount);
-    badBrush.roles["255"] = { metatileId: blockCount + 5 };
-    writeTerrainLibrary(root, [badBrush]);
-    const badId = badBrush.id;
-
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId: badId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.kind).toBe("invalid");
-    expect(body.error).toContain("past the tileset's");
-  }, 300_000);
-
-  // --- Test 6: brush edited between applies ---
-  it("6. brush edited between two applies of one stroke: second apply uses NEW block", async () => {
-    await clearArea();
-    const brush1 = buildBrush("gbc", tilesetFiles, undefined, blockCount);
-    writeTerrainLibrary(root, [brush1]);
-    const bid = brush1.id;
-
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId: bid, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    const afterFirst = await session();
-    expect(afterFirst.blocks[1 * map.width + 1]!.metatileId).toBe(10);
-
-    const brush2 = { ...brush1, roles: { ...brush1.roles, "255": { metatileId: 99 } } };
-    writeTerrainLibrary(root, [brush2]);
-
-    await edit("paint/apply", { tool: "terrain", brushId: bid, mode: "paint", targets: [{ x: 2, y: 1 }] });
-    const afterSecond = await session();
-    expect(afterSecond.blocks[1 * map.width + 2]!.metatileId).toBe(99);
-    expect(afterSecond.blocks[1 * map.width + 1]!.metatileId).toBe(10);
-
-    await edit("paint/end", {});
-  }, 300_000);
-
-  // --- Test 7: GBC writes block ids only (no extra keys) ---
-  it("7. GBC: apply writes block ids only (every written block equals {metatileId} shape)", async () => {
-    await clearArea();
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1, y: 1 }] });
-    await edit("paint/end", {});
-
-    const after = await session();
-    const cell = after.blocks[1 * map.width + 1]!;
-    expect(Object.keys(cell).sort()).toEqual(["metatileId"]);
-    expect(cell.metatileId).toBe(10);
-  }, 300_000);
-
-  // --- Test 8: body validation ---
-  it("8a. bad mode -> 400 naming the field", async () => {
-    await clearArea();
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId, mode: "badmode", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain("mode");
-  }, 300_000);
-
-  it("8b. missing brushId -> 400 naming the field", async () => {
-    await clearArea();
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", mode: "paint", targets: [{ x: 1, y: 1 }] });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain("brushId");
-  }, 300_000);
-
-  it("8c. non-integer target -> 400 naming the field", async () => {
-    await clearArea();
-    await edit("paint/begin", {});
-    const res = await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets: [{ x: 1.5, y: 1 }] });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain("targets");
-  }, 300_000);
-
-  // --- Test 9: cross-check with core applyTerrain ---
-  it("9. server result blocks equals applyTerrain(blocksBefore, w, h, brush, mode, targets).blocks for one stroke", async () => {
-    await clearArea();
-    const before = await session();
-    const blocksBefore = before.blocks.map(b => ({ ...b }));
-
-    const lib = readTerrainLibrary(root);
-    const brush = lib.find(b => b.id === brushId)!;
-
-    const targets = [];
-    for (let y = 1; y <= 3; y++) for (let x = 1; x <= 3; x++) targets.push({ x, y });
-
-    await edit("paint/begin", {});
-    await edit("paint/apply", { tool: "terrain", brushId, mode: "paint", targets });
-    await edit("paint/end", {});
-
-    const after = await session();
-    const coreResult = applyTerrain(blocksBefore, map.width, map.height, brush, "paint", targets);
-    expect(after.blocks).toEqual(coreResult.blocks);
-  }, 300_000);
-});
+describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA terrain paint/apply (Plan 14B-4)", () => suite("gba"));
+describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC terrain paint/apply (Plan 14B-4)", () => suite("gbc"));
