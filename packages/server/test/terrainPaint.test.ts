@@ -24,6 +24,7 @@ import { openProject, type Project } from "@pokemap/core/project";
 import { openGbcProject, type GbcProject } from "@pokemap/core/gbc/project";
 import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
 import { TERRAIN_LIBRARY_PATH } from "@pokemap/core/config/paths";
+import { patchGbcCollision, readGbcCollisionRecords } from "@pokemap/core/blockEdit/gbcPatch";
 import { applyTerrain } from "@pokemap/core/terrain/apply";
 import type { TerrainBrush } from "@pokemap/core/terrain/model";
 import { SUBJECT_ROOT, hasProject } from "@pokemap/core/test/helpers/corpus.js";
@@ -271,8 +272,18 @@ function suite(family: Family): void {
 
     // The owner map stages an appended block in the shared metatiles file (unsaved).
     const disk = readFileSync(resolve(root, sharedPath));
+    const edits = [{ path: sharedPath, before: disk, after: Buffer.concat([disk, NEW_METATILE]) }];
+    if (!gba) {
+      // A GBC tileset needs one collision record per metatile, so a real append edits both files.
+      const collisionPath = sharedPath.replace(/_metatiles\.bin$/, "_collision.asm");
+      expect(collisionPath, "collision file next to the metatiles file").not.toBe(sharedPath);
+      const text = readFileSync(resolve(root, collisionPath), "utf8");
+      const records = readGbcCollisionRecords(text);
+      const names = records[records.length - 1]! as unknown as [string, string, string, string];
+      edits.push({ path: collisionPath, before: Buffer.from(text), after: Buffer.from(patchGbcCollision(text, records.length, names, collisionPath)) });
+    }
     const plan: BlockEditPlan = {
-      edits: [{ path: sharedPath, before: disk, after: Buffer.concat([disk, NEW_METATILE]) }],
+      edits,
       warnings: [], usage: { files: [], tilesets: [], maps: [], sharedGrids: [] }, confirm: false, revision: "",
     };
     stageTilesetPlan(store as unknown as Parameters<typeof stageTilesetPlan>[0], ownerMap, plan, "block edit");
