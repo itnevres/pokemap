@@ -19,3 +19,13 @@ Each mutation applied to both hubs, then the file rerun; every one fails named t
 
 ## Review findings (Opus spec + quality) and outcome
 Both reviews: route code correct; old test file could not pass (duplicate brush names, 3-cell stroke expecting 3x3, guard test never reached the guard, number where the tie check wants the split object, isolated cell expected centre id). Test file rewritten from scratch (parametrized, both hubs). Not changed, logged in decisions-14b.md: GBA block count accepts the primary gap (design), GBC opens the session before the brush loads, error-text/validation duplication, raw vs canonical tileset path (harmless). Added a comment on the GBC `paint` closure.
+
+## Re-review of the rewritten tests (Opus, read-only)
+`TESTS: APPROVED`, no blockers or should-fix; all earlier findings resolved, every hand-derived grid re-checked. Four nits left as is: assert `canUndo` after `clearArea`, guard `afterAll` against a failed `beforeAll`, stale overlay until next reply, `>=` vs `>` on the extra-member/erase block-count checks has no test (test 10 uses core `applyTerrain` as oracle).
+
+## Gate (after merging origin/master)
+- typecheck: pass. UI build: pass.
+- `npm test -- --no-file-parallelism`: 380 of 381 files pass; 7563 tests pass, 5 skipped. One failure, the known env failure `packages/core/test/config/engine.test.ts` (the subject repo's porymap.project.cfg; unrelated).
+- terrainPaint.test.ts: 36/36 (18 GBA, 18 GBC); six mutations each fail named tests (above).
+- CI pin `EXPECTED_SKIPPED` ("798" in ci.yml) not changed: this PR adds no skipped tests; CI arbitrates.
+- Reviewers: Claude Opus (user directive: no Codex).
