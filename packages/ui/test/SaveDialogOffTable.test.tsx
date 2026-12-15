@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SaveDialog } from "../src/components/SaveDialog.js";
 import { Toolbar } from "../src/components/Toolbar.js";
 
@@ -13,9 +13,11 @@ describe("SaveDialog off-table signs (Plan 3 E11)", () => {
     ] };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve(plan) }));
     render(<SaveDialog mapName="Route29" onCommitted={vi.fn()} onCancel={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText("sign Route29Sign1 would end off-table: PIDGEY, HOOTHOOT")).toBeTruthy());
-    expect(screen.getByText("sign Route29Sign2 would end off-table: RATTATA")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Refresh|Unlink/ })).toBeNull();
+    const notice = await screen.findByRole("region", { name: "Signs ending off-table" });
+    expect(within(notice).getByText("sign Route29Sign1 would end off-table: PIDGEY, HOOTHOOT")).toBeTruthy();
+    expect(within(notice).getByText("sign Route29Sign2 would end off-table: RATTATA")).toBeTruthy();
+    // The sign entries offer no control at all: the species is never rewritten from here.
+    expect(within(notice).queryAllByRole("button")).toEqual([]);
   });
 
   it("shows no off-table section when the plan carries none", async () => {

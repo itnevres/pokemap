@@ -4,7 +4,7 @@ import { EncounterEditor } from "../../src/shared/EncounterEditor.js";
 import type { EncounterFields, EncounterSessionLink } from "../../src/shared/encounterModel.js";
 import { gbaEncounterFields } from "../../src/gba/encounterFields.js";
 import { gbcEncounterFields } from "../../src/gbc/encounterFields.js";
-import { gbaPayload, gbaSingleVariant, gbcPayload } from "./encounterFixtures.js";
+import { gbaNightWithWater, gbaPayload, gbaSingleVariant, gbcPayload } from "./encounterFixtures.js";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -85,7 +85,7 @@ describe("EncounterEditor", () => {
 
   it("a refused species shows the server text, offers the closest matches, and a click retries with that match", async () => {
     const refused = { status: 400, body: { error: "Route101: unknown species SPECIES_ZIGZAGOO", code: "UNKNOWN_SPECIES", closest: ["SPECIES_ZIGZAGOON", "SPECIES_ZIGZAG"] } };
-    const server = hub(() => gbaPayload(), [refused, { body: { ...gbaPayload({ species0: "SPECIES_ZIGZAGOON" }), session: SESSION } }]);
+    const server = hub(() => gbaPayload(), [refused, { body: { ...gbaPayload({ species0: "SPECIES_ZIGZAG" }), session: SESSION } }]);
     open(gbaEncounterFields);
     await screen.findByLabelText("Encounter variant");
     pick("Encounter variant", "gRoute101");
@@ -96,6 +96,8 @@ describe("EncounterEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "SPECIES_ZIGZAG" }));
     await waitFor(() => expect(server.posts()).toHaveLength(2));
     expect(server.posts()[1]!.body).toEqual({ op: "slot", baseLabel: "gRoute101", method: "land_mons", slot: 0, field: "species", value: "SPECIES_ZIGZAG" });
+    // The retry's reply stages the picked species: the field shows it.
+    await waitFor(() => expect((screen.getByLabelText("Land (grass) slot 1 species") as HTMLInputElement).value).toBe("SPECIES_ZIGZAG"));
     await waitFor(() => expect(screen.queryByText(/unknown species/)).toBeNull());
   });
 
@@ -112,7 +114,7 @@ describe("EncounterEditor", () => {
   });
 
   it("adds a missing method through a form built from the addable list", async () => {
-    const server = hub(() => gbaPayload(), [{ body: { ...gbaPayload(), session: SESSION } }]);
+    const server = hub(() => gbaPayload(), [{ body: { ...gbaNightWithWater(), session: SESSION } }]);
     open(gbaEncounterFields);
     await screen.findByLabelText("Encounter variant");
     pick("Encounter variant", "gRoute101_Night");
@@ -123,6 +125,8 @@ describe("EncounterEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add method" }));
     await waitFor(() => expect(server.posts()).toHaveLength(1));
     expect(server.posts()[0]!.body).toEqual({ op: "addMethod", baseLabel: "gRoute101_Night", method: "water_mons", rate: 4, species: "SPECIES_WURMPLE", level: 12 });
+    // The reply's payload has the method: it now shows as an editable table.
+    expect((await screen.findByLabelText("Surf slot 1 species") as HTMLInputElement).value).toBe("SPECIES_WURMPLE");
   });
 
   it("re-reads the staged tables after Undo", async () => {
@@ -168,5 +172,170 @@ describe("EncounterEditor", () => {
     pick("Encounter variant", "data/wild/johto_water.asm:ROUTE_29");
     expect((await screen.findByLabelText("water slot 1 species") as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText("water rate") as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("keeps the dialog open while a POST is pending and applies the late session flags (S1)", async () => {
+    let resolvePost: (response: Response) => void = () => {};
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit): Promise<Response> => {
+      if ((init?.method ?? "GET") === "POST") return new Promise<Response>(resolve => { resolvePost = resolve; });
+      return { ok: true, status: 200, json: async () => gbaPayload() } as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { session, onClose } = open(gbaEncounterFields);
+    await screen.findByLabelText("Encounter variant");
+    pick("Encounter variant", "gRoute101");
+    commit("Land (grass) slot 2 min level", "4");
+    // The POST is in flight: Escape, the backdrop and Close all wait for it to settle.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(document.querySelector(".add-event-dialog__backdrop")!);
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => { resolvePost({ ok: true, status: 200, json: async () => ({ ...gbaPayload({ pending: true }), session: SESSION }) } as Response); });
+    await waitFor(() => expect(session.applyFlags).toHaveBeenCalledWith(SESSION));
+    // Settled: Escape closes after all.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses an empty or non-numeric rate or level draft without sending it (S2)", async () => {
+    const server = hub(() => gbaPayload(), [{ body: { ...gbaPayload(), session: SESSION } }]);
+    open(gbaEncounterFields);
+    await screen.findByLabelText("Encounter variant");
+    pick("Encounter variant", "gRoute101");
+    commit("Land (grass) rate", "");
+    expect(await screen.findByText("rate must be a number")).toBeTruthy();
+    expect(server.posts()).toHaveLength(0);
+    commit("Land (grass) slot 2 min level", "");
+    expect(await screen.findByText("level must be a number")).toBeTruthy();
+    expect(server.posts()).toHaveLength(0);
+    // A real number still sends, so the staged rate was never clobbered by a 0.
+    commit("Land (grass) rate", "35");
+    await waitFor(() => expect(server.posts()).toHaveLength(1));
+    expect(server.posts()[0]!.body).toEqual({ op: "rate", baseLabel: "gRoute101", method: "land_mons", value: 35 });
+  });
+
+  it("offers closest matches for the add-method species; a click fills the form and retries (S3)", async () => {
+    let resolveRetry: (response: Response) => void = () => {};
+    let posts = 0;
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit): Promise<Response> => {
+      if ((init?.method ?? "GET") === "GET") return { ok: true, status: 200, json: async () => gbaPayload() } as Response;
+      posts += 1;
+      if (posts === 1) return { ok: false, status: 400, json: async () => ({ error: "unknown species SPECIES_WURMPL", code: "UNKNOWN_SPECIES", closest: ["SPECIES_WURMPLE"] }) } as Response;
+      return new Promise<Response>(resolve => { resolveRetry = resolve; });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    open(gbaEncounterFields);
+    await screen.findByLabelText("Encounter variant");
+    pick("Encounter variant", "gRoute101_Night");
+    pick("Method to add", "water_mons");
+    fireEvent.change(await screen.findByLabelText("New method rate"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("New method species"), { target: { value: "SPECIES_WURMPL" } });
+    fireEvent.change(screen.getByLabelText("New method level"), { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add method" }));
+    expect(await screen.findByText("unknown species SPECIES_WURMPL")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "SPECIES_WURMPLE" }));
+    // The click filled the species and kept rate and level as typed, and retried without a second Add click.
+    expect((screen.getByLabelText("New method species") as HTMLInputElement).value).toBe("SPECIES_WURMPLE");
+    expect((screen.getByLabelText("New method rate") as HTMLInputElement).value).toBe("4");
+    expect((screen.getByLabelText("New method level") as HTMLInputElement).value).toBe("12");
+    await act(async () => { resolveRetry({ ok: true, status: 200, json: async () => ({ ...gbaNightWithWater(), session: SESSION }) } as Response); });
+    const bodies = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST").map(([, init]) => JSON.parse(init!.body as string) as Record<string, unknown>);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual({ op: "addMethod", baseLabel: "gRoute101_Night", method: "water_mons", rate: 4, species: "SPECIES_WURMPLE", level: 12 });
+    // The reply's payload has the method, so it shows as an editable table.
+    expect((await screen.findByLabelText("Surf slot 1 species") as HTMLInputElement).value).toBe("SPECIES_WURMPLE");
+  });
+
+  it("on a network failure shows the error, restores the shown values and re-reads the payload (S4)", async () => {
+    let gets = 0;
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit): Promise<Response> => {
+      if ((init?.method ?? "GET") === "GET") {
+        gets += 1;
+        return { ok: true, status: 200, json: async () => gbaPayload() } as Response;
+      }
+      throw new TypeError("the network dropped");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    open(gbaEncounterFields);
+    await screen.findByLabelText("Encounter variant");
+    pick("Encounter variant", "gRoute101");
+    expect(gets).toBe(1);
+    commit("Land (grass) slot 1 species", "SPECIES_WURMPLE");
+    expect((await screen.findByRole("alert")).textContent).toContain("the network dropped");
+    // Nothing was staged: the field shows the previous species again.
+    expect((screen.getByLabelText("Land (grass) slot 1 species") as HTMLInputElement).value).toBe("SPECIES_ZIGZAGOON");
+    await waitFor(() => expect(gets).toBe(2)); // the staged payload was re-read
+  });
+
+  it("undoes and redoes from the keyboard, but leaves native undo to text inputs (S5)", async () => {
+    let species = "SPECIES_ZIGZAGOON";
+    hub(() => gbaPayload({ species0: species }));
+    const session = link({
+      undo: vi.fn(async () => { species = "SPECIES_WURMPLE"; }),
+      redo: vi.fn(async () => { species = "SPECIES_ZIGZAGOON"; }),
+    });
+    open(gbaEncounterFields, session);
+    await screen.findByLabelText("Encounter variant");
+    pick("Encounter variant", "gRoute101");
+    const dialog = screen.getByRole("dialog");
+    fireEvent.keyDown(dialog, { key: "z", ctrlKey: true });
+    await waitFor(() => expect((screen.getByLabelText("Land (grass) slot 1 species") as HTMLInputElement).value).toBe("SPECIES_WURMPLE"));
+    expect(session.undo).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(dialog, { key: "y", ctrlKey: true });
+    await waitFor(() => expect((screen.getByLabelText("Land (grass) slot 1 species") as HTMLInputElement).value).toBe("SPECIES_ZIGZAGOON"));
+    expect(session.redo).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(dialog, { key: "z", ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(session.redo).toHaveBeenCalledTimes(2));
+    // A text input keeps the browser's own undo: no history call from it.
+    fireEvent.keyDown(screen.getByLabelText("Land (grass) slot 1 species"), { key: "z", ctrlKey: true });
+    expect(session.undo).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks the pickers and fields disabled while a request is pending and queues a tab pick until it settles (S6)", async () => {
+    let resolvePost: (response: Response) => void = () => {};
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit): Promise<Response> => {
+      if ((init?.method ?? "GET") === "GET") return { ok: true, status: 200, json: async () => gbcPayload() } as Response;
+      return new Promise<Response>(resolve => { resolvePost = resolve; });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { session } = open(gbcEncounterFields);
+    await screen.findByLabelText("Encounter variant");
+    pick("Encounter variant", "data/wild/johto_grass.asm:ROUTE_29");
+    await screen.findByRole("group", { name: "Time of day" });
+    commit("grass, Morning slot 2 level", "9");
+    // Everything a stray click could hit is out of action while the POST is in flight...
+    expect(screen.getByLabelText("Encounter variant").getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getByRole("button", { name: "Night" }).getAttribute("aria-disabled")).toBe("true");
+    expect((screen.getByLabelText("grass, Morning rate") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("grass, Morning slot 2 level") as HTMLInputElement).disabled).toBe(true);
+    // ...and the tab click is not lost: it applies once the request settles.
+    fireEvent.click(screen.getByRole("button", { name: "Night" }));
+    await act(async () => { resolvePost({ ok: true, status: 200, json: async () => ({ ...gbcPayload(), session: SESSION }) } as Response); });
+    expect((screen.getByLabelText("grass, Night slot 1 species") as HTMLInputElement).value).toBe("HOOTHOOT");
+    expect(screen.queryByLabelText("grass, Morning slot 1 species")).toBeNull();
+    expect(session.applyFlags).toHaveBeenCalledWith(SESSION);
+  });
+
+  it("applies a variant picked while a request is pending once it settles (S6)", async () => {
+    let resolvePost: (response: Response) => void = () => {};
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit): Promise<Response> => {
+      if ((init?.method ?? "GET") === "GET") return { ok: true, status: 200, json: async () => gbaPayload() } as Response;
+      return new Promise<Response>(resolve => { resolvePost = resolve; });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { session } = open(gbaEncounterFields);
+    await screen.findByLabelText("Encounter variant");
+    pick("Encounter variant", "gRoute101");
+    await screen.findByLabelText("Land (grass) slot 1 species");
+    commit("Land (grass) slot 1 species", "SPECIES_POOCHYENA");
+    pick("Encounter variant", "gRoute101_Night"); // while the POST is in flight
+    await act(async () => { resolvePost({ ok: true, status: 200, json: async () => ({ ...gbaPayload({ pending: true }), session: SESSION }) } as Response); });
+    // The queued pick applied after the reply: the night variant is shown.
+    await waitFor(() => expect((screen.getByLabelText("Encounter variant") as HTMLSelectElement).value).toBe("gRoute101_Night"));
+    await waitFor(() => expect(screen.queryByLabelText("Land (grass) slot 3 species")).toBeNull());
+    expect((screen.getByLabelText("Land (grass) slot 2 species") as HTMLInputElement).value).toBe("SPECIES_ZIGZAGOON");
+    expect(session.applyFlags).toHaveBeenCalledWith(SESSION);
   });
 });

@@ -32,6 +32,15 @@ export function gbaPayload(over: { zigzagoonPercent?: number; species0?: string;
 
 export const gbaSingleVariant = (): EncountersPayload => { const p = gbaPayload(); return { ...p, variants: [p.variants[0]!] }; };
 
+/** gRoute101_Night after its water method was added: it is an editable table now, no longer addable. */
+export function gbaNightWithWater(): EncountersPayload {
+  const p = gbaPayload();
+  const night = p.variants[1]!;
+  night.addable = [];
+  night.methods = { ...night.methods, water_mons: { encounterRate: 4, weights: [100], chances: [], slots: [{ species: "SPECIES_WURMPLE", minLevel: 12, maxLevel: 12, percent: 100, unreachable: false }] } };
+  return p;
+}
+
 const rate = (percent: number | null): GbcRatePayload => ({ raw: percent === null ? "DEFAULT_RATE" : `${percent} percent`, resolved: 25, percent });
 const rows = (time: GbcWildTime): GbcWildRowPayload[] => [
   { slot: 0, level: time === "morn" ? 2 : time === "day" ? 3 : 4, species: time === "nite" ? "HOOTHOOT" : "PIDGEY", percent: 30 },
