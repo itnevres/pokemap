@@ -157,6 +157,22 @@ function lineStyle(text: string, ma: AsmCall): { indent: string; eol: string } {
   };
 }
 
+/** An asm symbol: the only text safe to splice into a generated line (no commas, `;`, spaces or newlines). */
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function assertIdent(what: string, value: string): void {
+  if (!IDENT.test(value)) throw new RangeError(`${what} must be an asm identifier, got ${JSON.stringify(value)}`);
+}
+
+function assertNewConnection(c: NewConnection): void {
+  if (!(GBC_DIRECTIONS as readonly string[]).includes(c.direction)) {
+    throw new RangeError(`connection direction must be north, south, west or east, got ${JSON.stringify(c.direction)}`);
+  }
+  assertIdent("connection target name", c.targetName);
+  assertIdent("connection target const", c.targetConst);
+  if (!Number.isInteger(c.offset)) throw new RangeError(`connection offset must be an integer, got ${c.offset}`);
+}
+
 /**
  * Adds one `connection` line to a map's block: the flags argument becomes the
  * union in canonical order (the rest of the line untouched) and the new line
@@ -166,6 +182,7 @@ function lineStyle(text: string, ma: AsmCall): { indent: string; eol: string } {
  * and the one inserted line is byte-identical.
  */
 export function addGbcConnection(text: string, neighbourName: string, conn: NewConnection): string {
+  assertNewConnection(conn);
   const block = analyze(text).find((b) => b.name === neighbourName);
   if (!block) {
     throw new AttributesPatchError("MAP_NOT_FOUND", `map "${neighbourName}": no map_attributes block in data/maps/attributes.asm`);
@@ -207,6 +224,12 @@ export function addGbcConnection(text: string, neighbourName: string, conn: NewC
  * read.
  */
 export function addMapAttributes(text: string, afterMapName: string | null, entry: NewAttributesEntry): string {
+  assertIdent("map name", entry.name);
+  assertIdent("map const", entry.constName);
+  if (!Number.isInteger(entry.border) || entry.border < 0 || entry.border > 0xff) {
+    throw new RangeError(`border block must be an integer 0..255, got ${entry.border}`);
+  }
+  for (const c of entry.connections) assertNewConnection(c);
   const blocks = analyze(text);
   const anchor = afterMapName === null ? blocks[blocks.length - 1] : blocks.find((b) => b.name === afterMapName);
   if (!anchor) {
@@ -230,7 +253,7 @@ export function addMapAttributes(text: string, afterMapName: string | null, entr
 
   const { indent, eol } = lineStyle(text, anchor.ma);
   // One metatile id, so two hex digits is the whole value space.
-  const hex = (n: number): string => (n & 0xff).toString(16).toUpperCase().padStart(2, "0");
+  const hex = (n: number): string => n.toString(16).toUpperCase().padStart(2, "0");
   const flags = dirs.size === 0 ? "0" : GBC_DIRECTIONS.filter((d) => dirs.has(d)).map((d) => d.toUpperCase()).join(" | ");
   const connLines = GBC_DIRECTIONS.flatMap((d) =>
     entry.connections

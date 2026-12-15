@@ -438,3 +438,29 @@ describe("addMapAttributes", () => {
     expect(err.code).toBe("EDGE_TAKEN");
   });
 });
+
+describe("input guards (RangeError, nothing written)", () => {
+  const bad: [string, () => unknown][] = [
+    ["connection target name with a comma", () => addGbcConnection(FIXTURE, "Alpha", conn("north", "Zed, EVIL", "ZED", 0))],
+    ["connection target const with a newline", () => addGbcConnection(FIXTURE, "Alpha", conn("north", "Zed", "ZED\nX", 0))],
+    ["empty target name", () => addGbcConnection(FIXTURE, "Alpha", conn("north", "", "ZED", 0))],
+    ["fractional offset", () => addGbcConnection(FIXTURE, "Alpha", conn("north", "Zed", "ZED", 1.5))],
+    ["NaN offset", () => addGbcConnection(FIXTURE, "Alpha", conn("north", "Zed", "ZED", NaN))],
+    ["non-GBC direction", () => addGbcConnection(FIXTURE, "Alpha", conn("up" as never, "Zed", "ZED", 0))],
+    ["map name with a semicolon", () => addMapAttributes(FIXTURE, "Alpha", entry("Io;ta", "IOTA", 0))],
+    ["map const with a space", () => addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IO TA", 0))],
+    ["border above 255", () => addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IOTA", 256))],
+    ["negative border", () => addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IOTA", -1))],
+    ["fractional border", () => addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IOTA", 5.5))],
+    ["entry connection with a bad target", () =>
+      addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IOTA", 0, [conn("north", "Zed Zed", "ZED", 0)]))],
+  ];
+  it.each(bad)("%s", (_label, fn) => {
+    expect(fn).toThrow(RangeError);
+  });
+
+  it("border 255 and 0 are written as $FF and $00", () => {
+    expect(addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IOTA", 255))).toContain("map_attributes Iota, IOTA, $FF, 0");
+    expect(addMapAttributes(FIXTURE, "Alpha", entry("Iota", "IOTA", 0))).toContain("map_attributes Iota, IOTA, $00, 0");
+  });
+});

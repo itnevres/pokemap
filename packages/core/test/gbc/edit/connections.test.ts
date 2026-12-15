@@ -9,6 +9,7 @@ import {
   checkNewGbcConnection,
   type GbcDirection,
 } from "../../../src/gbc/edit/connections.js";
+import { buildGbcWorld } from "../../../src/gbc/world/connections.js";
 import type { GbcMap, Connection } from "../../../src/gbc/model/types.js";
 import { stubGbcProject as stubGbcProjectBase } from "../helpers/stubGbcProject.js";
 
@@ -260,6 +261,52 @@ describe("checkNewGbcConnection", () => {
       refusals: [],
       warnings: ["PLACEMENT_OVERLAP", "ONE_WAY"],
     });
+  });
+
+  it("maps that merely touch the new map are not a PLACEMENT_OVERLAP", () => {
+    // South of Hub at offset 3, 3x1: world rect (3,4)-(6,5). Low is (6,3)-(8,5): shares the line x=6 only.
+    expect(checkNewGbcConnection(worldE(), "Hub", "south", 3, { width: 3, height: 1 })).toEqual({
+      refusals: [],
+      warnings: [],
+    });
+  });
+
+  it("places the new map from the neighbour's world position, not from the origin", () => {
+    // Side sits at (6,0). East of Side at offset 0, 1x1: world rect (9,0)-(10,1), clear of everything.
+    // Measured from the origin it would be (3,0), on top of Hub.
+    expect(checkNewGbcConnection(worldE(), "Side", "east", 0, { width: 1, height: 1 })).toEqual({
+      refusals: [],
+      warnings: [],
+    });
+  });
+
+  it("ignores maps of other components, even where the shelf-pack put one under the new map", () => {
+    const proj = projectOf([map("Hub", "HUB", 6, 4), map("Lone", "LONE", 2, 2)]);
+    const big = { width: 60, height: 60 };
+    const lone = buildGbcWorld(proj).placements.get("Lone")!;
+    // Precondition: Lone's shelf-pack spot lies inside the world rect of a 60x60 map east of Hub, (6,0)-(66,60).
+    expect(lone.x + lone.width).toBeGreaterThan(6);
+    expect(lone.x).toBeLessThan(66);
+    expect(lone.y + lone.height).toBeGreaterThan(0);
+    expect(lone.y).toBeLessThan(60);
+    expect(checkNewGbcConnection(proj, "Hub", "east", 0, big)).toEqual({ refusals: [], warnings: [] });
+  });
+
+  it("ONE_WAY when the reverse link has the wrong offset", () => {
+    const proj = projectOf([
+      map("Hub", "HUB", 6, 4, [link("east", "Solo", "SOLO", 0)]),
+      map("Solo", "SOLO", 3, 3, [link("west", "Hub", "HUB", 1)]),
+    ]);
+    expect(checkNewGbcConnection(proj, "Hub", "south", 0, { width: 1, height: 1 }).warnings).toEqual(["ONE_WAY"]);
+  });
+
+  it("ONE_WAY when the reverse link points at a different map", () => {
+    const proj = projectOf([
+      map("Hub", "HUB", 6, 4, [link("east", "Solo", "SOLO", 0)]),
+      map("Solo", "SOLO", 3, 3, [link("west", "Other", "OTHER", 0)]),
+      map("Other", "OTHER", 2, 2, [link("east", "Solo", "SOLO", 0)]),
+    ]);
+    expect(checkNewGbcConnection(proj, "Hub", "south", 0, { width: 1, height: 1 }).warnings).toEqual(["ONE_WAY"]);
   });
 
   it("throws RangeError for a fractional offset", () => {
