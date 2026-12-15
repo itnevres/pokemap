@@ -10,6 +10,8 @@ import { useGbcMap } from "./hooks/useGbcMap.js";
 import { PokemonIndicatorDialog } from "../components/PokemonIndicatorDialog.js";
 import { EncounterEditor } from "../shared/EncounterEditor.js";
 import { gbcEncounterFields } from "./encounterFields.js";
+import { WildTablesDialog } from "../shared/WildTablesDialog.js";
+import { gbcWildTablesFields } from "./wildTablesFields.js";
 import type { IndicatorBlock } from "@pokemap/core/indicator/gba";
 import { useGbcEditSession, isSessionBody } from "./hooks/useGbcEditSession.js";
 import { useGbcWorld } from "./hooks/useGbcWorld.js";
@@ -72,7 +74,9 @@ export function useGbcRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
   const [indicatorMessage, setIndicatorMessage] = useState<string | null>(null);
   // Plan 3 row 3e: the map the EncounterEditor is open for; cleared on a map switch like the Indicator.
   const [encountersFor, setEncountersFor] = useState<string | null>(null);
-  useEffect(() => { setIndicator(null); setEncountersFor(null); }, [selected]);
+  // Plan 3 row 3i: the map the WildTablesDialog (fishing, headbutt, roamers, contest) is open for, stacked on the EncounterEditor.
+  const [wildTablesFor, setWildTablesFor] = useState<string | null>(null);
+  useEffect(() => { setIndicator(null); setEncountersFor(null); setWildTablesFor(null); }, [selected]);
   // A failed discard-before-switch (or post-save reload): the switch is abandoned and this says why.
   const [switchError, setSwitchError] = useState<string | null>(null);
 
@@ -202,7 +206,12 @@ export function useGbcRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
         onEditEncounters={GBC_CAPABILITIES.encounters ? () => { setIndicator(null); setEncountersFor(indicator.mapName); } : undefined} />
     ) : null}
     {encountersFor !== null && encountersFor === selected ? (
-      <EncounterEditor key={encountersFor} mapName={encountersFor} fields={gbcEncounterFields} onClose={() => setEncountersFor(null)}
+      <EncounterEditor key={encountersFor} mapName={encountersFor} fields={gbcEncounterFields} onClose={() => { setWildTablesFor(null); setEncountersFor(null); }}
+        onOpenWildTables={() => setWildTablesFor(encountersFor)}
+        session={{ canUndo: session.canUndo, canRedo: session.canRedo, undo: session.undo, redo: session.redo, applyFlags: flags => session.applyFlags?.(flags) }} />
+    ) : null}
+    {wildTablesFor !== null && wildTablesFor === selected ? (
+      <WildTablesDialog key={wildTablesFor} mapName={wildTablesFor} fields={gbcWildTablesFields} onClose={() => setWildTablesFor(null)}
         session={{ canUndo: session.canUndo, canRedo: session.canRedo, undo: session.undo, redo: session.redo, applyFlags: flags => session.applyFlags?.(flags) }} />
     ) : null}</>,
     saveDialog: {

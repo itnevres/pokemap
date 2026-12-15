@@ -318,6 +318,20 @@ describe("EncounterEditor", () => {
     expect(session.applyFlags).toHaveBeenCalledWith(SESSION);
   });
 
+  it("row 3i: the GBA editor shows no wild-tables button, the GBC editor does and the button opens the dialog", async () => {
+    hub(() => gbaPayload());
+    render(<EncounterEditor mapName="Route101" fields={gbaEncounterFields} session={link()} onClose={vi.fn()} />);
+    await screen.findByLabelText("Encounter variant");
+    expect(screen.queryByRole("button", { name: "More wild tables..." })).toBeNull();
+    cleanup();
+    hub(() => gbcPayload());
+    const onOpenWildTables = vi.fn();
+    render(<EncounterEditor mapName="Route29" fields={gbcEncounterFields} session={link()} onClose={vi.fn()} onOpenWildTables={onOpenWildTables} />);
+    await screen.findByLabelText("Encounter variant");
+    fireEvent.click(screen.getByRole("button", { name: "More wild tables..." }));
+    expect(onOpenWildTables).toHaveBeenCalledTimes(1);
+  });
+
   it("applies a variant picked while a request is pending once it settles (S6)", async () => {
     let resolvePost: (response: Response) => void = () => {};
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit): Promise<Response> => {
