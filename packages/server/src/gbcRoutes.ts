@@ -374,6 +374,10 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
   invalidators.add("warp", () => { warpCache = undefined; });
   invalidators.add("coverage", () => { coverageCache = undefined; });
   invalidators.add("wild", () => proj.forgetWild());
+  // Plan 3 row 2c (H5): a commit can write data/maps/maps.asm; the six header fields are refreshed IN PLACE on
+  // the existing GbcMap objects (identity kept), and the render/warp/coverage/symbol entries above drop what
+  // was derived from them.
+  invalidators.add("headers", () => proj.refreshHeaders());
 
   // Plan H H-b: the seven sidecar routes both families share. GBC's own
   // deps: the `mapNames` Set above for `knownMap`, `gbcWarpConnectedMapsFrom`
