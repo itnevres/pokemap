@@ -20,14 +20,15 @@ export interface Capabilities {
   signTool: boolean;            // read: toolbar Sign tool
   blockEditor: boolean;         // read: toolbar Edit block tool (toolsFor)
   timeOfDay: boolean;           // read: header slot
+  encounters: boolean;          // read: toolbar "Encounters" button and the Indicator dialog's "Edit encounters" (Plan 3 row 3e)
 }
 
 export const GBA_CAPABILITIES: Capabilities = {
-  collisionTool: true, elevationOverlay: true, addEvent: true, pokemonIndicator: true, signTool: true, blockEditor: true, timeOfDay: false,
+  collisionTool: true, elevationOverlay: true, addEvent: true, pokemonIndicator: true, signTool: true, blockEditor: true, timeOfDay: false, encounters: true,
 };
 
 export const GBC_CAPABILITIES: Capabilities = {
-  collisionTool: false, elevationOverlay: false, addEvent: false, pokemonIndicator: true, signTool: true, blockEditor: true, timeOfDay: true,
+  collisionTool: false, elevationOverlay: false, addEvent: false, pokemonIndicator: true, signTool: true, blockEditor: true, timeOfDay: true, encounters: true,
 };
 
 export const ALL_TOOLS: ToolKind[] = ["pencil", "rect", "bucket", "dropper", "shift", "collision", "sign", "editBlock"];

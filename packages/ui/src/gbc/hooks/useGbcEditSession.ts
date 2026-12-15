@@ -49,6 +49,8 @@ export interface UseGbcEditSessionResult {
   deleteEvent(kind: GbcEventKind, index: number): Promise<{ warpRenumberWarnings: GbcWarpRenumberWarning[] }>;
   /** Applies the full session body returned by SignEditor without a second request. */
   applyExternalSession?(body: unknown): void;
+  /** Plan 3 row 3e: mirrors the EncounterEditor reply's session flags (it carries no blocks or events). */
+  applyFlags?(flags: { isDirty: boolean; canUndo: boolean; canRedo: boolean }): void;
 }
 
 interface SessionBody {
@@ -200,8 +202,10 @@ export function useGbcEditSession(mapName: string | null, initialBlocks?: Block[
     apply({ state: (prev) => stateFrom(body, nextEvents, prev), isDirty: body.isDirty, canUndo: body.canUndo, canRedo: body.canRedo });
   }, [apply]);
 
+  const applyFlags = useCallback((flags: { isDirty: boolean; canUndo: boolean; canRedo: boolean }) => { apply(flags); }, [apply]);
+
   return {
     blocks, events, metatileCount, isDirty, canUndo, canRedo,
-    beginStroke, applyPaint, endStroke, undo, redo, discard, markClean, createEvent, barrier, blockCheck, blockPreview, blockApply, moveEvent, addEvent, deleteEvent, applyExternalSession,
+    beginStroke, applyPaint, endStroke, undo, redo, discard, markClean, createEvent, barrier, blockCheck, blockPreview, blockApply, moveEvent, addEvent, deleteEvent, applyExternalSession, applyFlags,
   };
 }

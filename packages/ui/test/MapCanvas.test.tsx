@@ -20,7 +20,7 @@ const DATA: MapLayoutData = {
     regionMapSection: "MAPSEC_NONE",
     mapType: "MAP_TYPE_TOWN",
     weather: "WEATHER_NONE",
-    connections: [],
+    header: {}, connections: [],
     objectEvents: [
       { graphicsId: "OBJ_EVENT_GFX_BOY", x: 0, y: 0, elevation: 3, movementType: "MOVEMENT_TYPE_NONE", movementRangeX: 1, movementRangeY: 1, trainerType: "TRAINER_TYPE_NONE", trainerSightOrBerryTreeId: "0", script: "NULL", flag: "0" },
     ],

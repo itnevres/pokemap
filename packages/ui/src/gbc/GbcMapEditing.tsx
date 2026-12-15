@@ -52,6 +52,8 @@ export interface GbcMapEditingProps {
   /** Opens `SaveDialog`, which `GbcApp` mounts at `<main>` level for stacking (as GBA's `App` does). */
   onOpenSave: () => void;
   onOpenIndicator?: (edit?: { index: number; block: IndicatorBlock }) => void;
+  /** Plan 3 row 3e: opens the EncounterEditor (the runtime owns the dialog); absent renders no toolbar button. */
+  onOpenEncounters?: () => void;
   indicatorMessage?: string | null;
   onDismissIndicatorMessage?: () => void;
   /** After a successful toolbar Discard: the runtime clears its stale failed-discard-before-switch banner (Plan 9 O1). */
@@ -75,7 +77,7 @@ export interface GbcMapEditingProps {
  * callbacks, including A -> B -> A. The chosen TOOL deliberately survives; tileset picks must not.
 
  */
-export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId, onHoverMetatile, onOpenSave, onOpenIndicator, indicatorMessage, onDismissIndicatorMessage, onDiscarded, active = true, renderCanvas, blockEditorSpec, patterns, onStrokeChain }: GbcMapEditingProps) {
+export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId, onHoverMetatile, onOpenSave, onOpenIndicator, onOpenEncounters, indicatorMessage, onDismissIndicatorMessage, onDiscarded, active = true, renderCanvas, blockEditorSpec, patterns, onStrokeChain }: GbcMapEditingProps) {
   const [toolKind, setToolKind] = useState<ToolKind | null>(null);
   const placement = useEventPlacement(mapName, toolKind, active);
   // Plan 14.2 (Task 14a/14b): a map cell (`from: "map"`, canvas or Edit block tool) or a palette block
@@ -244,6 +246,7 @@ export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId,
         onOpenSave={() => { placement.clear(); onOpenSave(); }}
         onDiscard={onDiscard}
         onOpenIndicator={GBC_CAPABILITIES.pokemonIndicator && onOpenIndicator ? () => onOpenIndicator() : undefined}
+        onOpenEncounters={GBC_CAPABILITIES.encounters ? onOpenEncounters : undefined}
       />
       {indicatorMessage && <div className="app__sign-added" role="status"><span>{indicatorMessage}</span><button type="button" className="app__sign-added-dismiss" aria-label="Dismiss" onClick={onDismissIndicatorMessage}>x</button></div>}
       {error && (

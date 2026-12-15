@@ -8,6 +8,8 @@ import { DefectsBanner } from "../shared/DefectsBanner.js";
 import { useGbcGroups } from "./hooks/useGbcGroups.js";
 import { useGbcMap } from "./hooks/useGbcMap.js";
 import { PokemonIndicatorDialog } from "../components/PokemonIndicatorDialog.js";
+import { EncounterEditor } from "../shared/EncounterEditor.js";
+import { gbcEncounterFields } from "./encounterFields.js";
 import type { IndicatorBlock } from "@pokemap/core/indicator/gba";
 import { useGbcEditSession, isSessionBody } from "./hooks/useGbcEditSession.js";
 import { useGbcWorld } from "./hooks/useGbcWorld.js";
@@ -68,7 +70,9 @@ export function useGbcRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
   const [saveOpen, setSaveOpen] = useState(false);
   const [indicator, setIndicator] = useState<{ mapName: string; edit?: { index: number; block: IndicatorBlock } } | null>(null);
   const [indicatorMessage, setIndicatorMessage] = useState<string | null>(null);
-  useEffect(() => { setIndicator(null); }, [selected]);
+  // Plan 3 row 3e: the map the EncounterEditor is open for; cleared on a map switch like the Indicator.
+  const [encountersFor, setEncountersFor] = useState<string | null>(null);
+  useEffect(() => { setIndicator(null); setEncountersFor(null); }, [selected]);
   // A failed discard-before-switch (or post-save reload): the switch is abandoned and this says why.
   const [switchError, setSwitchError] = useState<string | null>(null);
 
@@ -92,6 +96,7 @@ export function useGbcRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
     onHoverMetatile: setHoveredMetatileId,
     onOpenSave: () => setSaveOpen(true),
     onOpenIndicator: (edit?: { index: number; block: IndicatorBlock }) => { if (selected) setIndicator({ mapName: selected, edit }); },
+    onOpenEncounters: () => { if (selected) setEncountersFor(selected); },
     indicatorMessage,
     onDismissIndicatorMessage: () => setIndicatorMessage(null),
     onDiscarded: () => setSwitchError(null),
@@ -185,7 +190,7 @@ export function useGbcRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
         </button>
       </div>
     ),
-    modals: indicator && indicator.mapName === selected ? (
+    modals: <>{indicator && indicator.mapName === selected ? (
       <PokemonIndicatorDialog key={`${selected}:${indicator.edit?.index ?? "add"}`} mapName={indicator.mapName} edit={indicator.edit}
         onCancel={() => setIndicator(null)}
         onDone={(scriptLabel, payload) => {
@@ -193,8 +198,13 @@ export function useGbcRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
           session.applyExternalSession?.(payload);
           setIndicator(null);
           setIndicatorMessage(`${indicator.edit ? "Updated" : "Placed"} Pok\u00e9mon Indicator: ${scriptLabel}`);
-        }} />
-    ) : null,
+        }}
+        onEditEncounters={GBC_CAPABILITIES.encounters ? () => { setIndicator(null); setEncountersFor(indicator.mapName); } : undefined} />
+    ) : null}
+    {encountersFor !== null && encountersFor === selected ? (
+      <EncounterEditor key={encountersFor} mapName={encountersFor} fields={gbcEncounterFields} onClose={() => setEncountersFor(null)}
+        session={{ canUndo: session.canUndo, canRedo: session.canRedo, undo: session.undo, redo: session.redo, applyFlags: flags => session.applyFlags?.(flags) }} />
+    ) : null}</>,
     saveDialog: {
       open: saveOpen,
       setOpen: setSaveOpen,

@@ -33,7 +33,7 @@ const GBA_BLOCKS = [
 ];
 const GBA_DATA: MapLayoutData = {
   map: { id: "MAP_FOO", name: "Foo", layout: "LAYOUT_FOO", music: "MUS_DUMMY", regionMapSection: "MAPSEC_NONE", mapType: "MAP_TYPE_TOWN",
-    weather: "WEATHER_NONE", connections: [], objectEvents: [], warpEvents: [], coordEvents: [], bgEvents: [] },
+    weather: "WEATHER_NONE", header: {}, connections: [], objectEvents: [], warpEvents: [], coordEvents: [], bgEvents: [] },
   layout: { id: "LAYOUT_FOO", name: "Foo_Layout", width: 3, height: 2, borderWidth: 1, borderHeight: 1, primaryTileset: "gTileset_General",
     secondaryTileset: "gTileset_Petalburg", borderFilepath: "data/layouts/Foo/border.bin", blockdataFilepath: "data/layouts/Foo/map.bin" },
   split: { version: "emerald", tiles: 512, metatiles: 512, pals: 6 }, blocks: GBA_BLOCKS, primaryCount: 512, secondaryCount: 144,

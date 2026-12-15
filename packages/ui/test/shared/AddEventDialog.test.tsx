@@ -28,7 +28,7 @@ function options(family: "gba" | "gbc"): EventOptions { return {
 }; }
 const blocks = Array.from({ length: 12 }, () => ({ metatileId: 0, collision: 0, elevation: 3, behavior: 0 }));
 const gbaData: MapLayoutData = {
-  map: { id: "MAP_A", name: "A", layout: "LAYOUT_A", music: "MUS_DUMMY", regionMapSection: "MAPSEC_NONE", mapType: "MAP_TYPE_TOWN", weather: "WEATHER_NONE", connections: [], objectEvents: [], warpEvents: [], coordEvents: [], bgEvents: [] },
+  map: { id: "MAP_A", name: "A", layout: "LAYOUT_A", music: "MUS_DUMMY", regionMapSection: "MAPSEC_NONE", mapType: "MAP_TYPE_TOWN", weather: "WEATHER_NONE", header: {}, connections: [], objectEvents: [], warpEvents: [], coordEvents: [], bgEvents: [] },
   layout: { id: "LAYOUT_A", name: "A_Layout", width: 4, height: 3, borderWidth: 2, borderHeight: 2, primaryTileset: "T", secondaryTileset: "T2", borderFilepath: "border.bin", blockdataFilepath: "map.bin" },
   blocks, split: { version: "emerald", tiles: 512, metatiles: 512, pals: 6 }, primaryCount: 512, secondaryCount: 4,
 };
