@@ -20,7 +20,8 @@ import { SUBJECT_ROOT, hasProject } from "@pokemap/core/test/helpers/corpus.js";
 import { copyGbaTilesetProject, removeGbaTemp } from "@pokemap/core/test/helpers/gbaTilesetProject.js";
 import { copyGbcSubjectToTemp, removeTemp, hasGbcProject, GBC_SUBJECT_ROOT } from "@pokemap/core/test/gbc/helpers/corpus.js";
 import { TERRAIN_LIBRARY_PATH } from "@pokemap/core/config/paths";
-import { isTerrainLibraryFile, type TerrainBrush } from "@pokemap/core/terrain/library";
+import { isTerrainLibraryFile } from "@pokemap/core/terrain/library";
+import type { TerrainBrush } from "@pokemap/core/terrain/model";
 import { applyTerrain } from "@pokemap/core/terrain/apply";
 import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
 
@@ -151,11 +152,12 @@ describe.skipIf(!hasProject(SUBJECT_ROOT))("GBA terrain paint/apply (Plan 14B-4)
     writeTerrainLibrary(root, [brush]);
     brushId = brush.id;
 
-    handler = createProjectHandler(root);
+    const factory = editSessions.createEditSessionStore;
     vi.spyOn(editSessions, "createEditSessionStore").mockImplementation((p) => {
-      store = editSessions.createEditSessionStore(p);
+      store = factory(p);
       return store;
     });
+    handler = createProjectHandler(root);
     server = createServer(handler.handle);
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -552,11 +554,12 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC terrain paint/apply (Plan
     writeTerrainLibrary(root, [brush]);
     brushId = brush.id;
 
-    handler = createGbcProjectHandler(root);
+    const factory = gbcEditSessions.createGbcEditSessionStore;
     vi.spyOn(gbcEditSessions, "createGbcEditSessionStore").mockImplementation((p) => {
-      store = gbcEditSessions.createGbcEditSessionStore(p);
+      store = factory(p);
       return store;
     });
+    handler = createGbcProjectHandler(root);
     server = createServer(handler.handle);
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -883,4 +886,4 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC terrain paint/apply (Plan
     const coreResult = applyTerrain(blocksBefore, map.width, map.height, brush, "paint", targets);
     expect(after.blocks).toEqual(coreResult.blocks);
   }, 300_000);
-});
+});
