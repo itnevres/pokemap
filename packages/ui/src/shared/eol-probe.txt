@@ -1,3 +1,0 @@
-Scratch file from the 3e fix round (used to probe the write tool's line-ending
-behaviour after an edit accidentally flipped two files to CRLF). Untracked and
-unused - safe to delete.
