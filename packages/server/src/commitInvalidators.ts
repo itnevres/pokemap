@@ -7,6 +7,9 @@
 export interface InvalidatorList {
   /** Registers `fn` under `name`; a second registration under the same name replaces the first. */
   add(name: string, fn: () => void): void;
+  /** Like `add`, but an error from `fn` goes to `onError` and never reaches `run()` (a refresh that cannot
+   *  read a file an outside editor broke must not turn an already-committed save into a failed reply). */
+  addGuarded(name: string, fn: () => void, onError: (error: unknown) => void): void;
   /** Runs every hook in registration order, even when one throws; then rethrows the first error. */
   run(): void;
   /** The registered names, in registration order. */
@@ -17,6 +20,7 @@ export function createInvalidatorList(): InvalidatorList {
   const hooks = new Map<string, () => void>();
   return {
     add(name, fn) { hooks.set(name, fn); },
+    addGuarded(name, fn, onError) { hooks.set(name, () => { try { fn(); } catch (error) { onError(error); } }); },
     run() {
       let failed = false, first: unknown;
       for (const fn of hooks.values()) {

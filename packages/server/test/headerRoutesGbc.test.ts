@@ -184,7 +184,7 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC header routes (temporary 
 
   it("the commit hook list names the header refresh next to the caches it stales", () => {
     const names = s.h.family === "gbc" ? s.h.commitHookNames?.() : undefined;
-    expect(names).toEqual(expect.arrayContaining(["headers", "symbols", "render", "warp", "coverage"]));
+    expect(names).toEqual(expect.arrayContaining(["headers", "metatile", "symbols", "render", "warp", "coverage"]));
   });
 
   it("file-changed-on-disk: a save after an outside edit of maps.asm is refused and writes nothing", async () => {
