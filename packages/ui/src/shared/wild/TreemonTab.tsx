@@ -38,10 +38,9 @@ export function TreemonTab({ tables, tab }: { tables: WildTreemonTable[]; tab: W
       {table.usedBy && <p role="status">{table.usedBy}</p>}
       {table.sharesWith && <p role="status">{table.sharesWith}</p>}
       <label className="encounter-editor__rate">Set
-        <select aria-label={`${table.heading} set`} value={table.setConst} disabled={tab.disabled}
-          onChange={e => tab.send(table.setBody(e.target.value), table.setBody)}>
-          {table.setOptions.map(option => <option key={option} value={option}>{option}</option>)}
-        </select>
+        <CommitInput label={`${table.heading} set`} list={`wild-set-${table.kind}`} value={table.setConst} disabled={tab.disabled}
+          onCommit={v => tab.commitText({ body: table.setBody }, "set", v)} />
+        <datalist id={`wild-set-${table.kind}`}>{table.setOptions.map(option => <option key={option} value={option} />)}</datalist>
       </label>
       {table.yieldsNothing && <p role="status">this set yields no Pokemon</p>}
       {table.lists.map(list => <ListEditor key={list.list} heading={table.heading} list={list} tab={tab} />)}

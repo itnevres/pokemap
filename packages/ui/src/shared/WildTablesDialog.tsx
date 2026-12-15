@@ -109,7 +109,7 @@ export function WildTablesDialog({ mapName, fields, session, onClose }: WildTabl
     void send(field.body(value), field.body);
   };
 
-  useLayoutEffect(() => { (panel.current?.querySelector<HTMLElement>("select, button, input") ?? panel.current)?.focus(); }, [Boolean(model)]);
+  useLayoutEffect(() => { (panel.current?.querySelector<HTMLElement>(":is(select, button, input):not(:disabled)") ?? panel.current)?.focus(); }, [Boolean(model)]);
   useLayoutEffect(() => {
     const escape = (event: globalThis.KeyboardEvent) => {
       // A request in flight holds the dialog open so its reply can reach applyFlags (S1).

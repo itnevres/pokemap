@@ -178,9 +178,10 @@ describe("WildTablesDialog", () => {
     ]);
     await open();
     tab("Headbutt");
-    const treeSet = screen.getByLabelText("Headbutt set TREEMON_SET_CANYON set") as HTMLSelectElement;
-    expect([...treeSet.options].map(o => o.value)).toEqual(["TREEMON_SET_CANYON", "TREEMON_SET_ROCK"]);
-    fireEvent.change(screen.getByLabelText("Rock Smash set TREEMON_SET_ROCK set"), { target: { value: "TREEMON_SET_CANYON" } });
+    const treeSet = screen.getByLabelText("Headbutt set TREEMON_SET_CANYON set") as HTMLInputElement;
+    const datalist = document.getElementById(treeSet.getAttribute("list")!)!;
+    expect([...datalist.querySelectorAll("option")].map(o => o.getAttribute("value"))).toEqual(["TREEMON_SET_CANYON", "TREEMON_SET_ROCK"]);
+    commit("Rock Smash set TREEMON_SET_ROCK set", "TREEMON_SET_CANYON");
     await waitFor(() => expect(screen.getByLabelText("Rock Smash set TREEMON_SET_CANYON set")).toBeTruthy());
     await idle();
     commit("Headbutt set TREEMON_SET_CANYON Common row 1 percent", "60");
@@ -197,6 +198,16 @@ describe("WildTablesDialog", () => {
     ]);
   });
 
+  it("an empty set draft is not sent and the first control gets focus even when Undo is disabled", async () => {
+    const server = hub(() => payload(), []);
+    await open(link({ canUndo: false, canRedo: false }));
+    expect(document.activeElement).not.toBe(document.body);
+    expect((document.activeElement as HTMLElement).closest('[aria-modal="true"]')).toBeTruthy();
+    tab("Headbutt");
+    commit("Headbutt set TREEMON_SET_CANYON set", "  ");
+    expect(screen.getByText("set must not be empty")).toBeTruthy();
+    expect(server.posts()).toHaveLength(0);
+  });
   it("a set that yields no Pokemon says so and has no row editors", async () => {
     hub(() => payload(p => { p.treemon.tree!.yieldsNothing = true; }));
     await open();
