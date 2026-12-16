@@ -30,9 +30,7 @@ information architecture: "this is data, this is chrome."
 
 ## Colour tokens
 
-Dark is the primary/default theme — this is a night-work tool — but light is
-first-class, not an afterthought, because Electron will happily launch into
-whatever OS theme is active.
+PokeMap has one theme, dark: it is a night-work tool, and the UI does not follow the OS theme.
 
 ```css
 :root {
@@ -72,17 +70,17 @@ whatever OS theme is active.
   /* Encounter gutter (Task 28): one hue per wild-encounter method, its own
      small semantic group -- not a reuse of the event-kind colours above,
      which already mean something else (object/warp/coord/bg event) and
-     could co-occur on screen with these in principle. Not overridden in
-     light mode, matching the event-kind and elevation tokens' own
+     could co-occur on screen with these in principle. Not overridden per
+     theme, matching the event-kind and elevation tokens' own
      precedent just above: these sit on small swatches/borders, not body
-     text, so a single value clears contrast in both themes. */
+     text, so a single value clears contrast on any background. */
   --encounter-land: #65a30d;
   --encounter-water: #06b6d4;
   --encounter-rock-smash: #a8763c;
   --encounter-fishing: #6366f1;
   /* GBC-only method (Plan 6b Task 6): the other 3 GBC method-lens slugs
      (water, fishing, rock-smash) reuse the tokens directly above -- only
-     headbutt is new. Not overridden in light mode, same reasoning as its
+     headbutt is new. Not overridden per theme, same reasoning as its
      3 siblings just above. Violet, checked against every other hue in this
      file (land/water/rock-smash/fishing above; warn/danger; the elevation
      blue/orange; the event object/warp/coord/bg colours below; and
@@ -93,11 +91,9 @@ whatever OS theme is active.
   --encounter-headbutt: #a855f7;
 
   /* Species spotlight (Task 29): darkens every non-matching map so the
-     hits read as lit by contrast, not by a colour of their own. Overridden
-     in light mode below, matching --overlay-grid/--overlay-collision's own
-     precedent -- a plain rgba() literal with no light-mode value was this
-     file's only unthemed overlay colour until this task's own review
-     caught it. */
+     hits read as lit by contrast, not by a colour of their own. A token,
+     not a bare rgba() literal: a plain rgba() literal was this file's
+     only untokened overlay colour until this task's own review caught it. */
   --overlay-spotlight-dim: rgba(4, 8, 16, 0.72);
 
   /* Multi-select move: selection outlines and the live marquee rect share
@@ -124,37 +120,6 @@ whatever OS theme is active.
   --connection-8: #a78bfa;
 
   --focus-ring: #60a5fa;
-}
-
-[data-theme="light"] {
-  --bg-canvas: #e2e8f0;       /* still the darkest of the light-mode surfaces,
-                                  same reasoning as dark: art over chrome */
-  --bg-app: #f8fafc;
-  --bg-panel: #f1f5f9;
-  --bg-panel-raised: #ffffff;
-  --bg-hover: #e2e8f0;
-  --bg-selected: #dbeafe;
-  --border: #cbd5e1;
-  --border-strong: #94a3b8;
-
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --text-on-accent: #052e16;
-
-  --accent: #16a34a;
-  --accent-strong: #15803d;
-  --warn: #d97706;
-  --danger: #dc2626;
-
-  --overlay-grid: rgba(15, 23, 42, 0.14);
-  --overlay-collision: rgba(200, 30, 30, 0.5);
-  /* Same near-black-slate darkening approach as dark mode's own value, just
-     proportioned for a light background -- --text-primary's own dark value
-     (#0f172a) at high opacity, not literal black. */
-  --overlay-spotlight-dim: rgba(15, 23, 42, 0.65);
-  --overlay-selection: #0891b2;
-  --focus-ring: #2563eb;
 }
 ```
 
