@@ -574,6 +574,23 @@ describe("GbcMapEditing Terrain panel (Plan 14B-5a)", () => {
     await findRow(/Grass/);
   });
 
+  it("clicking New brush with a library shows the editor (Brush name input present)", async () => {
+    mountWithTerrain(terrainLibrary(), brush.tilesetFiles);
+    await findRow(/Grass/);
+    fireEvent.click(screen.getByRole("button", { name: /new brush/i }));
+    expect(screen.getByLabelText(/brush name/i)).toBeTruthy();
+  });
+
+  it("the editor gets the map's per-block collision and the raw-value names (an unnamed value shows its number)", async () => {
+    const lib = terrainLibrary();
+    const view = render(<GbcMapEditing mapName="M" data={{ ...DATA, tilesetFiles: brush.tilesetFiles, collision: DATA.collision.map((c, i) => (i === 5 ? { tl: 0, tr: 7, bl: 0, br: 0 } : c)), collisionInfo: { "0": { name: "COLL_FLOOR", category: "land", talk: false }, "7": { name: null, category: "land", talk: false } } }} time="day" session={stub()} hoveredMetatileId={null} onHoverMetatile={() => {}} onOpenSave={() => {}} terrain={lib} />);
+    await findRow(/Grass/);
+    fireEvent.click(screen.getByRole("button", { name: /^edit Grass$/i }));
+    fireEvent.click(document.querySelector('[data-mask="255"]')!);
+    // The brush's centre block is 5.
+    expect([...view.container.querySelectorAll('[data-owner="role"] .terrain-editor__badge')].map((el) => el.textContent)).toEqual(["tl COLL_FLOOR", "tr 7", "bl COLL_FLOOR", "br COLL_FLOOR"]);
+  });
+
   it("the Patterns and Terrain panels sit side by side without a duplicate React key", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const patterns = { list: vi.fn(() => Promise.resolve([])), create: vi.fn(), rename: vi.fn(), remove: vi.fn() };
