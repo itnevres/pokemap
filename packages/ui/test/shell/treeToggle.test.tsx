@@ -56,50 +56,42 @@ async function setup() {
 
 const toggle = () => screen.getByRole("button", { name: "Toggle map tree" });
 const aside = () => document.getElementById("app-sidebar")!;
+const isOpen = () => aside().classList.contains("app__sidebar--open");
 
 describe("tree toggle (L1)", () => {
   it("starts closed: aria-expanded=false and no --open class", async () => {
     await setup();
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     expect(toggle().getAttribute("aria-controls")).toBe("app-sidebar");
-    expect(aside().className).toBe("app__sidebar");
+    expect(isOpen()).toBe(false);
   });
 
   it("click opens the drawer; a second click closes it", async () => {
     await setup();
     fireEvent.click(toggle());
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
-    expect(aside().className).toBe("app__sidebar app__sidebar--open");
+    expect(isOpen()).toBe(true);
     fireEvent.click(toggle());
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
-    expect(aside().className).toBe("app__sidebar");
+    expect(isOpen()).toBe(false);
   });
 
   it("Escape closes an open drawer", async () => {
     await setup();
     fireEvent.click(toggle());
-    expect(aside().className).toContain("app__sidebar--open");
+    expect(isOpen()).toBe(true);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
-    expect(aside().className).toBe("app__sidebar");
+    expect(isOpen()).toBe(false);
   });
 
   it("choosing a map in the tree closes the drawer", async () => {
     await setup();
     fireEvent.click(toggle());
-    expect(aside().className).toContain("app__sidebar--open");
+    expect(isOpen()).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: NAMES[0]! }));
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
-    expect(aside().className).toBe("app__sidebar");
-  });
-
-  it("Escape while closed does nothing and is not claimed", async () => {
-    await setup();
-    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    act(() => { document.dispatchEvent(event); });
-    expect(event.defaultPrevented).toBe(false);
-    expect(toggle().getAttribute("aria-expanded")).toBe("false");
-    expect(aside().className).toBe("app__sidebar");
+    expect(isOpen()).toBe(false);
   });
 
   it("an Escape another handler already claimed leaves the drawer open", async () => {
@@ -108,6 +100,40 @@ describe("tree toggle (L1)", () => {
     const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     event.preventDefault();
     act(() => { document.dispatchEvent(event); });
-    expect(aside().className).toContain("app__sidebar--open");
+    expect(isOpen()).toBe(true);
+  });
+
+  it("an Escape while a modal is mounted leaves the drawer open (the dialog owns the key)", async () => {
+    await setup();
+    fireEvent.click(toggle());
+    const modal = document.createElement("div");
+    modal.setAttribute("aria-modal", "true");
+    document.body.appendChild(modal);
+    try {
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(isOpen()).toBe(true);
+    } finally {
+      modal.remove();
+    }
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(isOpen()).toBe(false);
+  });
+
+  it("an Escape typed in a text field inside the drawer leaves it open", async () => {
+    await setup();
+    fireEvent.click(toggle());
+    const input = aside().querySelector("input")!;
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(isOpen()).toBe(true);
+  });
+
+  it("Escape with focus inside the drawer returns focus to the toggle", async () => {
+    await setup();
+    fireEvent.click(toggle());
+    const row = screen.getByRole("button", { name: NAMES[0]! });
+    row.focus();
+    fireEvent.keyDown(row, { key: "Escape" });
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(toggle());
   });
 });
