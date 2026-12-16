@@ -19,6 +19,7 @@ import { HIDDEN_MAP_TYPES } from "../world/visibility.js";
 import { GBA_CAPABILITIES, type BlockEditorSpec, type EngineAdapter, type FamilyRuntime, type RuntimeArgs, type ShellSlots } from "../shell/adapter.js";
 import { errorMessage } from "@pokemap/core/errorMessage";
 import { createPatternLibrary } from "../shared/patternApi.js";
+import { createTerrainLibrary } from "../shared/terrainApi.js";
 
 /** The GBA-only half of the shell (was App.tsx): data hooks, edit session, map editing state, switch policy, canvases. */
 export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): FamilyRuntime {
@@ -134,9 +135,9 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
       <div className="app__map-editing" key="world-host">
         {contextLayout && defectsBanner}
         {contextLayout ? (
-          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} onOpenEncounters={contextLayout.map.name === selected ? openEncounters : undefined} mapName={contextLayout.map.name} data={contextLayout} editSession={editSession} editing={editing} renderCanvas={world} />
+          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} terrain={terrain} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} onOpenEncounters={contextLayout.map.name === selected ? openEncounters : undefined} mapName={contextLayout.map.name} data={contextLayout} editSession={editSession} editing={editing} renderCanvas={world} />
         ) : (
-          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} active={false} mapName={selected} data={layout.data} editSession={editSession} editing={editing} renderCanvas={world} />
+          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} terrain={terrain} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} active={false} mapName={selected} data={layout.data} editSession={editSession} editing={editing} renderCanvas={world} />
         )}
       </div>
     );
@@ -157,7 +158,7 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
       selected && layout.data ? (
         <div className="app__map-editing">
           {defectsBanner}
-          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} onOpenEncounters={openEncounters} mapName={selected} data={layout.data} editSession={editSession} editing={editing} />
+          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} terrain={terrain} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} onOpenEncounters={openEncounters} mapName={selected} data={layout.data} editSession={editSession} editing={editing} />
         </div>
       ) : null,
     renderWorld,
@@ -226,10 +227,12 @@ const blockEditorSpec: BlockEditorSpec = {
 };
 
 const patterns = createPatternLibrary();
+const terrain = createTerrainLibrary();
 
 export const gbaAdapter = {
   blockEditorSpec,
   patterns,
+  terrain,
   addEventFields, addEventDefaults,
   family: "gba",
   label: null,

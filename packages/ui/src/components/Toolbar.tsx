@@ -3,16 +3,16 @@ import { useEffect, useRef } from "react";
 import { TOOL_ICONS } from "./toolIcons.js";
 import { shortcutBlocked } from "../shared/shortcutGuard.js";
 
-export type ToolKind = "pencil" | "rect" | "bucket" | "dropper" | "shift" | "collision" | "sign" | "editBlock";
+export type ToolKind = "pencil" | "rect" | "bucket" | "dropper" | "shift" | "collision" | "sign" | "editBlock" | "terrain";
 
-const TOOLS: ToolKind[] = ["pencil", "rect", "bucket", "dropper", "shift", "collision", "sign", "editBlock"];
+const TOOLS: ToolKind[] = ["pencil", "rect", "bucket", "dropper", "shift", "collision", "sign", "editBlock", "terrain"];
 
-export const TOOL_LABEL: Record<ToolKind, string> = { pencil: "Pencil", rect: "Rect", bucket: "Bucket", dropper: "Dropper", shift: "Shift", collision: "Collision", sign: "Sign", editBlock: "Edit block" };
+export const TOOL_LABEL: Record<ToolKind, string> = { pencil: "Pencil", rect: "Rect", bucket: "Bucket", dropper: "Dropper", shift: "Shift", collision: "Collision", sign: "Sign", editBlock: "Edit block", terrain: "Terrain" };
 /** Accessible names that differ from the visible label (P11-4): the Collision tool is "Collision tool", so it never
  *  shares a name with the canvas's "Show collision overlay" toggle. Visible label and title stay `TOOL_LABEL`. */
 const TOOL_ACCESSIBLE_NAME: Partial<Record<ToolKind, string>> = { collision: "Collision tool" };
 /** Plan 9 (R1): the shortcut letter shown in each tool's tooltip; Toolbar's keydown listener reads the same table. */
-export const TOOL_KEY: Record<ToolKind, string> = { pencil: "P", rect: "R", bucket: "B", dropper: "I", shift: "S", collision: "C", sign: "G", editBlock: "K" };
+export const TOOL_KEY: Record<ToolKind, string> = { pencil: "P", rect: "R", bucket: "B", dropper: "I", shift: "S", collision: "C", sign: "G", editBlock: "K", terrain: "" };
 
 export interface ToolbarProps {
   activeToolKind: ToolKind | null;
@@ -83,7 +83,8 @@ export function Toolbar({ activeToolKind, onSelectTool, isDirty, onUndo, onRedo,
         return;
       }
       if (mod || e.altKey || e.shiftKey) return;
-      const kind = p.tools.find((t) => TOOL_KEY[t].toLowerCase() === key);
+      // A tool with no shortcut key ("") can never be matched by a key press.
+      const kind = p.tools.find((t) => TOOL_KEY[t] !== "" && TOOL_KEY[t].toLowerCase() === key);
       if (!kind || !p.availableTools.includes(kind)) return;
       e.preventDefault();
       p.onSelectTool(kind);
@@ -103,7 +104,7 @@ export function Toolbar({ activeToolKind, onSelectTool, isDirty, onUndo, onRedo,
               aria-pressed={activeToolKind === kind}
               aria-label={TOOL_ACCESSIBLE_NAME[kind]}
               disabled={!available}
-              title={available ? `${TOOL_LABEL[kind]} (${TOOL_KEY[kind]})` : unavailableTitle}
+              title={available ? (TOOL_KEY[kind] === "" ? TOOL_LABEL[kind] : `${TOOL_LABEL[kind]} (${TOOL_KEY[kind]})`) : unavailableTitle}
               className="map-canvas__btn toolbar__tool-btn"
               onClick={() => onSelectTool(kind)}
             >
