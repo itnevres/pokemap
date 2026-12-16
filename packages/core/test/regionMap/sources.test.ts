@@ -230,9 +230,10 @@ describe("loadGbaRegionMapSources: order and pairing do not depend on the filesy
   it("a template whose name only starts with the JSON's stem (no dot) is not paired with it", () => {
     const r = loadGbaRegionMapSources(tree({
       [`${DIR}/region_map_sections.json`]: F1,
-      [`${DIR}/region_map_sectionsX.json.txt`]: ID_TEMPLATE,
+      // Two extra characters, so the name is long enough to pass the length guard and only the dot rule rejects it.
+      [`${DIR}/region_map_sectionsXY.json.txt`]: ID_TEMPLATE,
     }));
-    expect(r.sources.map(s => s.path)).toEqual([`${DIR}/region_map_sections.json`, `${DIR}/region_map_sectionsX.json.txt`]);
+    expect(r.sources.map(s => s.path)).toEqual([`${DIR}/region_map_sections.json`, `${DIR}/region_map_sectionsXY.json.txt`]);
     expect(r.sources[0]!.lists[0]!.templateKey).toBeNull();
     expect(r.findings.map(f => f.code)).toEqual(["TEMPLATE_KEY_UNKNOWN"]);
   });
