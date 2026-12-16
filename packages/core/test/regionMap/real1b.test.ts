@@ -1,12 +1,10 @@
-import { readFileSync } from "node:fs";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it, expect } from "vitest";
-import { createHash } from "node:crypto";
 import { loadGbaRegionMap, renderGbaRegionMapPage } from "../../src/load/regionMap.js";
-import { parseDefines, parseGridDecls, resolveGrid, gridFootprints, derivePalBase } from "../../src/regionMap/gridParse.js";
-import { composeTilemapArt } from "../../src/regionMap/compose.js";
+import { parseDefines, parseGridDecls, resolveGrid, gridFootprints } from "../../src/regionMap/gridParse.js";
+import { composeTilemapArt, derivePalBase } from "../../src/regionMap/compose.js";
 import { readIndexedPng } from "../../src/load/png.js";
 import { parseJascPal } from "../../src/load/pal.js";
 
@@ -24,7 +22,6 @@ function tree(files: Record<string, string | Buffer>): string {
   return root.replace(/\\/g, "/");
 }
 function dirname(p: string): string { return p.split("/").slice(0, -1).join("/"); }
-const sha256 = (b: Buffer): string => createHash("sha256").update(b).digest("hex");
 
 const bin = readFileSync(new URL("map.bin", FIX));
 const png = readFileSync(new URL("map.png", FIX));
@@ -53,7 +50,7 @@ describe("real1b: Johto header parse", () => {
   it("ok: 15 rows x 28 cols, u16, 56 footprints in box", () => {
     const layout = readFileSync(new URL("region_map_layout_johto.h", FIX), "utf8");
     const defines = parseDefines(`#define MAP_WIDTH 28\n#define MAP_HEIGHT 15\n`);
-    const [decl] = parseGridDecls(layout);
+    const decl = parseGridDecls(layout)[0]!;
     expect(decl.error).toBeNull();
     expect(decl.elementType).toBe("u16");
     expect(decl.name).toBe("sRegionMap_MapSectionLayout_Johto");
@@ -63,7 +60,7 @@ describe("real1b: Johto header parse", () => {
     const grid = res.grid;
     expect(grid.rows).toBe(15); expect(grid.cols).toBe(28);
     expect(grid.layers).toHaveLength(1);
-    const total = grid.layers.reduce((t, l) => t + l.rows.reduce((r, row) => r + row.length, 0), 0);
+    const total = grid.layers.reduce((t, l) => t + l.cells.reduce((r, row) => r + row.length, 0), 0);
     expect(total).toBe(420);
     const footprints = gridFootprints(grid);
     expect(footprints).toHaveLength(56);
@@ -85,13 +82,13 @@ describe("real1b: derivePalBase and compose on the real PNG", () => {
     if (!withBase.ok) throw new Error("unreachable");
     expect(withBase.raster.width).toBe(512); expect(withBase.raster.height).toBe(512);
     // top-left pixel: tile 0 = byte 0 of bin = index 0; tile 0 pixel (0,0) = index of PNG tile0(0,0)
-    const topLeftIndex = img.indices[0];
-    const expected = pal[topLeftIndex - 112];
+    const topLeftIndex = img.indices[0]!;
+    const expected = pal[topLeftIndex === 0 ? 0 : topLeftIndex - 112];
     const at = (x: number, y: number) => { const i = (y * 512 + x) * 4; return [withBase.raster.data[i]!, withBase.raster.data[i+1]!, withBase.raster.data[i+2]!, withBase.raster.data[i+3]!]; };
     expect(at(0, 0)).toEqual([expected!.r, expected!.g, expected!.b, 255]);
     const noBase = composeTilemapArt({ png, pal, bin });
     expect(noBase.ok).toBe(false);
-    expect(noBase.code).toBe("ART_PAL_RANGE");
+    expect(noBase.ok ? null : noBase.code).toBe("ART_PAL_RANGE");
   });
 });
 
@@ -140,8 +137,7 @@ describe("real1b: loadGbaRegionMap on an assembled subject project", () => {
     expect(off[0]!.severity).toBe("finding");
     expect(off[0]!.message).toContain("112");
     const rendered = renderGbaRegionMapPage(root, page);
-    expect(rendered.ok).toBe(true);
-    if (!rendered.ok) throw new Error("unreachable");
+    if (rendered === null || !rendered.ok) throw new Error("render failed");
     expect(rendered.raster.width).toBe(512); expect(rendered.raster.height).toBe(512);
   });
 });

@@ -144,9 +144,8 @@ itWithCorpus("region map load summary matches hand counts for every engine", () 
     expect(act).toEqual(exp);
   }
   // Subject: exactly one ART_PAL_MISSING defect (Johto's stem has no .pal).
-  const subjectActual = actual["subject"]!;
-  const r = loadGbaRegionMap(SUBJECT_ROOT!);
+  const r = loadGbaRegionMap(SUBJECT_ROOT);
   const palMissing = r.findings.filter(f => f.code === "ART_PAL_MISSING");
   expect(palMissing).toHaveLength(1);
-  expect(palMissing[0]!.severity).toBe("finding");
+  expect(palMissing[0]!.severity).toBe("defect");
 });

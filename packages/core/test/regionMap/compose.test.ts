@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { deflateSync, crc32 } from "node:zlib";
+import { deflateSync } from "node:zlib";
 import { composeTilemapArt, tilemapLayoutFor, derivePalBase } from "../../src/regionMap/compose.js";
-import type { RGB } from "../../src/model/types.js";
 
 type P = { r: number; g: number; b: number };
 
@@ -35,9 +34,9 @@ const writePng = (width: number, height: number, depth: number, plte: Buffer, in
     if (depth === 8) raw.fill(indices, y * (1 + stride) + 1, y * (1 + stride) + 1 + width);
     else {
       for (let x = 0; x < width; x++) {
-        const byte = y * stride + Math.floor(x / 2);
+        const at = y * (1 + stride) + 1 + Math.floor(x / 2);
         const shift = (x & 1) === 0 ? 4 : 0;
-        raw[byte + 1] = (raw[byte + 1]! & ~(0xf << shift)) | ((indices[y * width + x]! & 0xf) << shift);
+        raw[at] = (raw[at]! & ~(0xf << shift)) | ((indices[y * width + x]! & 0xf) << shift);
       }
     }
   }
@@ -53,7 +52,7 @@ const writePng = (width: number, height: number, depth: number, plte: Buffer, in
 const pal8 = (): P[] => Array.from({ length: 8 }, (_, i) => ({ r: i * 30, g: 5, b: 250 - i * 30 }));
 const pal32 = (): P[] => Array.from({ length: 32 }, (_, k) => ({ r: k * 10, g: 1, b: 2 }));
 const palBuf = (pal: P[]): Buffer => Buffer.from(pal.flatMap(c => [c.r, c.g, c.b]));
-const rgba = (c: P | null): [number, number, number, number] => c === null ? [0, 0, 0, 0] : [c.r, c.g, c.b, 255];
+const rgba = (c: P | undefined): [number, number, number, number] => c === undefined ? [0, 0, 0, 0] : [c.r, c.g, c.b, 255];
 const at = (raster: { width: number; data: Uint8ClampedArray }, x: number, y: number): [number, number, number, number] => {
   const i = (y * raster.width + x) * 4;
   return [raster.data[i]!, raster.data[i + 1]!, raster.data[i + 2]!, raster.data[i + 3]!];
@@ -138,8 +137,7 @@ describe("compose: colour and index (PLTE trap)", () => {
     const plte = Buffer.alloc(8 * 3);
     for (let i = 0; i < 8; i++) { plte[i * 3] = i; plte[i * 3 + 1] = i; plte[i * 3 + 2] = i; }
     const png = writePng(24, 8, 8, plte, Buffer.from(indices));
-    const pal = pal8().map(c => ({ r: 200 + c.r / 30, g: 10 * (c.r / 30), b: 9 })) as P[];
-    // pal[i] = {r:200+i, g:10*i, b:9}
+    // pal2[i] = {r:200+i, g:10*i, b:9}
     const pal2 = Array.from({ length: 8 }, (_, i) => ({ r: 200 + i, g: 10 * i, b: 9 }));
     const bin = Buffer.alloc(2048, 0);
     bin.writeUInt16LE(0x0001, 0); // tile 1 at map position (0,0)
@@ -164,28 +162,33 @@ describe("compose: derivePalBase and palette base", () => {
   });
 
   it("B5 compose with palBase 112; index 0 -> pal[0]", () => {
+    // 24x8 PNG: tile 0 all index 0; tile 1 pixel = 112 + column.
     const indices = new Uint8Array(24 * 8);
-    for (let i = 0; i < indices.length; i++) indices[i] = 0; // tile 0 index 0
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) indices[r * 24 + 8 + c] = 112 + c;
     const png = writePng(24, 8, 8, palBuf(pal32()), Buffer.from(indices));
     const pal = pal32();
     const bin = Buffer.alloc(2048, 0);
-    bin.writeUInt16LE(0x0001, 0);
+    bin.writeUInt16LE(0x0001, 0); // map (0,0) = tile 1; every other position = tile 0 (index 0)
     const withBase = composeTilemapArt({ png, pal, bin, palBase: 112 });
     expect(withBase.ok).toBe(true);
     if (!withBase.ok) throw new Error("unreachable");
-    expect(at(withBase.raster, 4, 4)).toEqual(rgba(pal[0]));
+    expect(at(withBase.raster, 0, 0)).toEqual(rgba(pal[0]));
+    expect(at(withBase.raster, 5, 3)).toEqual(rgba(pal[5]));
+    expect(at(withBase.raster, 7, 7)).toEqual(rgba(pal[7]));
+    expect(at(withBase.raster, 100, 100)).toEqual(rgba(pal[0])); // index 0 -> pal[0]
     const without = composeTilemapArt({ png, pal, bin });
     expect(without.ok).toBe(false);
+    if (without.ok) throw new Error("unreachable");
     expect(without.code).toBe("ART_PAL_RANGE");
   });
 });
 
 describe("compose: 4-bit bank", () => {
   it("B6 bank added for 4-bit PNG text16", () => {
-    const indices = new Uint8Array(8 * 8);
-    for (let i = 0; i < indices.length; i++) indices[i] = 3; // tile 1 index 3
-    const png4 = writePng(8, 8, 4, palBuf(pal32()), Buffer.from(indices));
-    const png8 = writePng(8, 8, 8, palBuf(pal32()), Buffer.from(indices));
+    const indices = new Uint8Array(16 * 8);
+    for (let r = 0; r < 8; r++) for (let c = 8; c < 16; c++) indices[r * 16 + c] = 3; // tile 1 index 3
+    const png4 = writePng(16, 8, 4, palBuf(pal32()), Buffer.from(indices));
+    const png8 = writePng(16, 8, 8, palBuf(pal32()), Buffer.from(indices));
     const pal = pal32();
     const bin = Buffer.alloc(2048, 0);
     bin.writeUInt16LE(0x1001, 0); // tile 1, bank 1
@@ -208,7 +211,7 @@ describe("compose: refusals", () => {
   it("B7 bin length with no layout -> ART_SHAPE", () => {
     const res = composeTilemapArt({ png: basePng, pal: basePal, bin: Buffer.alloc(100, 0) });
     expect(res.ok).toBe(false);
-    expect(res.code).toBe("ART_SHAPE");
+    expect(res.ok ? null : res.code).toBe("ART_SHAPE");
   });
 
   it("B7 tile index beyond the PNG -> ART_SHAPE", () => {
@@ -217,12 +220,12 @@ describe("compose: refusals", () => {
     bin.writeUInt16LE(0x0005, 0); // tile 5, only 3 tiles exist
     const res = composeTilemapArt({ png, pal: basePal, bin });
     expect(res.ok).toBe(false);
-    expect(res.code).toBe("ART_SHAPE");
+    expect(res.ok ? null : res.code).toBe("ART_SHAPE");
   });
 
   it("B7 garbage PNG -> ART_PNG_UNREADABLE", () => {
     const res = composeTilemapArt({ png: Buffer.from("not a png"), pal: basePal, bin: Buffer.alloc(2048, 0) });
     expect(res.ok).toBe(false);
-    expect(res.code).toBe("ART_PNG_UNREADABLE");
+    expect(res.ok ? null : res.code).toBe("ART_PNG_UNREADABLE");
   });
 });

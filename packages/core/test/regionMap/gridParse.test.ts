@@ -45,7 +45,7 @@ const GRID_2D = `#define MAP_HEIGHT 3\n#define MAP_WIDTH 4\n` +
 
 describe("gridParse: parseGridDecls / resolveGrid / gridFootprints", () => {
   it("A2 3 x 4 grid: decl, resolve, footprints", () => {
-    const [decl] = parseGridDecls(GRID_2D);
+    const decl = parseGridDecls(GRID_2D)[0]!;
     expect(decl.error).toBeNull();
     expect(decl.name).toBe("sGrid_Test");
     expect(decl.elementType).toBe("u16");
@@ -93,7 +93,7 @@ describe("gridParse: parseGridDecls / resolveGrid / gridFootprints", () => {
       `        {MAPSEC_Q, 0},\n` +
       `    },\n` +
       `};\n`;
-    const [decl] = parseGridDecls(text);
+    const decl = parseGridDecls(text)[0]!;
     expect(decl.error).toBeNull();
     expect(decl.dims).toEqual(["LAYER_COUNT", "MAP_HEIGHT", "MAP_WIDTH"]);
     expect(decl.layers.map(l => l.label)).toEqual(["LAYER_MAP", "LAYER_DUNGEON", "LAYER_SPECIAL"]);
@@ -119,7 +119,7 @@ describe("gridParse: parseGridDecls / resolveGrid / gridFootprints", () => {
     // LAYER_COUNT unresolved -> body count used (GRID_SHAPE only on mismatch).
     const r3 = resolveGrid(decl, d("#define MAP_HEIGHT 2\n#define MAP_WIDTH 2\n#define LAYER_COUNT 2\n"));
     expect(r3.ok).toBe(false);
-    expect(r3.code).toBe("GRID_SHAPE");
+    expect(r3.ok ? null : r3.code).toBe("GRID_SHAPE");
     const r4 = resolveGrid(decl, d("#define MAP_HEIGHT 2\n#define MAP_WIDTH 2\n#define LAYER_COUNT 3\n"));
     expect(r4.ok).toBe(true);
   });
@@ -128,49 +128,53 @@ describe("gridParse: parseGridDecls / resolveGrid / gridFootprints", () => {
     // unresolved MAP_WIDTH
     const declUnres = parseGridDecls(
       `#define MAP_HEIGHT 3\n` +
-      `static const u16 sGrid_X[MAP_HEIGHT][MAP_WIDTH] = {{\n{MAPSEC_A}},\n}};\n`,
-    )[0];
+      `static const u16 sGrid_X[MAP_HEIGHT][MAP_WIDTH] = {\n{MAPSEC_A},\n};\n`,
+    )[0]!;
     const resUnres = resolveGrid(declUnres, new Map());
     expect(resUnres.ok).toBe(false);
+    if (resUnres.ok) throw new Error("unreachable");
     expect(resUnres.code).toBe("GRID_SIZE_UNRESOLVED");
-    expect((resUnres as { message: string }).message).toContain("MAP_WIDTH");
+    expect(resUnres.message).toContain("MAP_WIDTH");
 
     // 2 rows where rows=3 -> GRID_SHAPE
     const declShapeRows = parseGridDecls(
       `#define MAP_HEIGHT 3\n#define MAP_WIDTH 4\n` +
-      `static const u16 sGrid_Y[MAP_HEIGHT][MAP_WIDTH] = {{\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A},\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A}\n}};\n`,
-    )[0];
+      `static const u16 sGrid_Y[MAP_HEIGHT][MAP_WIDTH] = {\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A},\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A}\n};\n`,
+    )[0]!;
     expect(declShapeRows.error).toBeNull();
-    expect(resolveGrid(declShapeRows, d("#define MAP_HEIGHT 3\n#define MAP_WIDTH 4\n")).ok).toBe(false);
+    const rowsRes = resolveGrid(declShapeRows, d("#define MAP_HEIGHT 3\n#define MAP_WIDTH 4\n"));
+    expect(rowsRes.ok ? null : rowsRes.code).toBe("GRID_SHAPE");
 
     // row of 3 cells where cols=4 -> GRID_SHAPE
     const declShapeCols = parseGridDecls(
       `#define MAP_HEIGHT 3\n#define MAP_WIDTH 4\n` +
-      `static const u16 sGrid_Z[MAP_HEIGHT][MAP_WIDTH] = {{\n{MAPSEC_A, MAPSEC_A, MAPSEC_A},\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A},\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A}\n}};\n`,
-    )[0];
-    expect(resolveGrid(declShapeCols, d("#define MAP_HEIGHT 3\n#define MAP_WIDTH 4\n")).ok).toBe(false);
+      `static const u16 sGrid_Z[MAP_HEIGHT][MAP_WIDTH] = {\n{MAPSEC_A, MAPSEC_A, MAPSEC_A},\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A},\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A}\n};\n`,
+    )[0]!;
+    const colsRes = resolveGrid(declShapeCols, d("#define MAP_HEIGHT 3\n#define MAP_WIDTH 4\n"));
+    expect(colsRes.ok ? null : colsRes.code).toBe("GRID_SHAPE");
 
     // unbalanced braces
-    const declUnbal = parseGridDecls(`static const u16 sGrid_U[2][2] = { {MAPSEC_A, MAPSEC_B},`)[0];
+    const declUnbal = parseGridDecls(`static const u16 sGrid_U[2][2] = { {MAPSEC_A, MAPSEC_B},`)[0]!;
     expect(declUnbal.error).not.toBeNull();
-    expect(resolveGrid(declUnbal, new Map()).ok).toBe(false);
+    const unbalRes = resolveGrid(declUnbal, new Map());
+    expect(unbalRes.ok ? null : unbalRes.code).toBe("GRID_SHAPE");
 
     // literal dims resolve with empty defines
-    const declLit = parseGridDecls(`static const u16 sGrid_L[3][4] = {{}};\n`)[0];
+    const declLit = parseGridDecls(`static const u16 sGrid_L[3][4] = {{A,A,A,A},{A,A,A,A},{A,A,A,A}};\n`)[0]!;
     expect(resolveGrid(declLit, new Map()).ok).toBe(true);
 
     // two declarations in file order
     const two = parseGridDecls(
-      `static const u16 sGrid_1[2][2] = {{\n{MAPSEC_A, MAPSEC_B}\n}};\n` +
-      `static const u8 sGrid_2[1][1] = {{\n{MAPSEC_C}\n}};\n`,
+      `static const u16 sGrid_1[2][2] = {\n{MAPSEC_A, MAPSEC_B},\n{MAPSEC_C, MAPSEC_D}\n};\n` +
+      `static const u8 sGrid_2[1][1] = {\n{MAPSEC_C}\n};\n`,
     );
-    expect(two.map(d => d.name)).toEqual(["sGrid_1", "sGrid_2"]);
+    expect(two.map(x => x.name)).toEqual(["sGrid_1", "sGrid_2"]);
 
     // a // { in a comment must not unbalance anything
     const withComment = parseGridDecls(
       `#define MAP_HEIGHT 1\n#define MAP_WIDTH 1\n` +
       `static const u16 sGrid_W[MAP_HEIGHT][MAP_WIDTH] = { // {\n{MAPSEC_A}\n};\n`,
-    )[0];
+    )[0]!;
     expect(withComment.error).toBeNull();
     expect(resolveGrid(withComment, d("#define MAP_HEIGHT 1\n#define MAP_WIDTH 1\n")).ok).toBe(true);
 
@@ -180,7 +184,7 @@ describe("gridParse: parseGridDecls / resolveGrid / gridFootprints", () => {
       `const struct RegionMapLocation gRegionMapEntries[] = {};\n` +
       `static const u16 sGrid_Real[1][1] = {{MAPSEC_A}};\n`,
     );
-    expect(mixed.map(d => d.name)).toEqual(["sGrid_Real"]);
+    expect(mixed.map(x => x.name)).toEqual(["sGrid_Real"]);
   });
 });
 
@@ -194,7 +198,7 @@ describe("gridParse: parseEntryTables", () => {
       `    [MAPSEC_Z] = { 1, 2, three, 1, sMapName_Z},\n` +
       `    [MAPSEC_SHORT] = { 1, 2, 3, 4 },\n` +
       `};\n`;
-    const [table] = parseEntryTables(text);
+    const table = parseEntryTables(text)[0]!;
     expect(table.name).toBe("gRegionMapEntries_Test");
     expect(table.line).toBe(1);
     expect(table.rows).toEqual([

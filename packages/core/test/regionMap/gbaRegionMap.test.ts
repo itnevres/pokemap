@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadGbaRegionMap, renderGbaRegionMapPage } from "../../src/load/regionMap.js";
 import type { RGB } from "../../src/model/types.js";
+import type { RegionMapPage } from "../../src/regionMap/types.js";
 
 const made: string[] = [];
 afterEach(() => { for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -55,6 +56,9 @@ const artPng = () => {
 const palBuf = (pal: RGB[]): Buffer => Buffer.from(pal.flatMap(c => [c.r, c.g, c.b]));
 const palText = (pal: RGB[]): string => `JASC-PAL\r\n0100\r\n${pal.length}\r\n` + pal.map(c => `${c.r} ${c.g} ${c.b}`).join("\r\n") + "\r\n";
 
+// 32x32 text map, all tile 0 except map position (0,0) = tile 1 (little-endian u16 0x0001).
+const mainBin = (): Buffer => { const b = Buffer.alloc(2048, 0); b.writeUInt16LE(1, 0); return b; };
+
 const projA = () => tree({
   "src/region_map.c":
     `#define MAP_WIDTH 4\n` +
@@ -100,7 +104,7 @@ const projA = () => tree({
     `};\n`,
   "graphics/pokenav/region_map/map.png": artPng(),
   "graphics/pokenav/region_map/map.pal": palText(pal8()),
-  "graphics/pokenav/region_map/map.bin": Buffer.alloc(2048, 0),
+  "graphics/pokenav/region_map/map.bin": mainBin(),
 });
 
 describe("gbaRegionMap: Project A (synthetic)", () => {
@@ -161,8 +165,8 @@ describe("gbaRegionMap: Project A (synthetic)", () => {
     ]);
     const artSrc = r.sources.find(s => s.kind === "art")!;
     expect(artSrc.liveness).toBe("included");
-    expect(artSrc.items[0].name).toBe("graphics/pokenav/region_map/map");
-    expect(artSrc.items[0].detail.bin).toBe("graphics/pokenav/region_map/map.bin");
+    expect(artSrc.items[0]!.name).toBe("graphics/pokenav/region_map/map");
+    expect(artSrc.items[0]!.detail.bin).toBe("graphics/pokenav/region_map/map.bin");
     expect(artSrc.rawSha256).toBe(sha256(readFileSync(join(root, "graphics/pokenav/region_map/map.bin"))));
     expect(r.sources.some(s => s.path.includes("region_map_entries.h"))).toBe(false);
   });
@@ -172,11 +176,60 @@ describe("gbaRegionMap: Project A (synthetic)", () => {
     const r = loadGbaRegionMap(root);
     const main = r.pages[0]!;
     const rendered = renderGbaRegionMapPage(root, main);
-    expect(rendered.ok).toBe(true);
-    if (!rendered.ok) throw new Error("unreachable");
+    if (rendered === null || !rendered.ok) throw new Error("render failed");
     expect(rendered.raster.width).toBe(256); expect(rendered.raster.height).toBe(256);
+    const pal = pal8();
+    for (const [x, y, i] of [[0, 0, 0], [3, 2, 3], [7, 7, 7], [100, 100, 0]] as const) {
+      expect(at(rendered.raster, x, y)).toEqual([pal[i]!.r, pal[i]!.g, pal[i]!.b, 255]);
+    }
     const alt = r.pages[1]!;
     expect(renderGbaRegionMapPage(root, alt)).toBeNull();
+  });
+});
+
+const RULE = `x: $(DATA_SRC_SUBDIR)/region_map/region_map_sections.json $(DATA_SRC_SUBDIR)/region_map/region_map_sections.json.txt\n\t$(JSONPROC) $^ $@\n`;
+const TEMPLATE = ["{{ doNotModifyHeader }}", "", "## for map_section in map_sections", "    [{{ map_section.map_section }}] = {},", "## endfor", ""].join("\n");
+const entry = (id: string): string => `{"map_section":"${id}","name":"${id}","x":1,"y":0,"width":1,"height":1}`;
+const projB = (sectionsRule: string): string => {
+  const files: Record<string, string | Buffer> = {
+    "Makefile": "include json_data_rules.mk\n",
+    "json_data_rules.mk": sectionsRule,
+    "src/data/region_map/region_map_sections.json": `{"map_sections":[${["MAPSEC_A", "MAPSEC_B", "MAPSEC_X"].map(entry).join(",")}]}`,
+    "src/data/region_map/region_map_sections.json.txt": TEMPLATE,
+    "data/maps/m1/map.json": `{"region_map_section":"MAPSEC_A"}`,
+    "data/maps/m2/map.json": `{"region_map_section":"MAPSEC_Z"}`,
+    "data/maps/m3/map.json": `{"region_map_section":"MAPSEC_A"}`,
+    "data/maps/m4/map.json": `{`,
+    "data/maps/m5/map.json": `{"id":"m5"}`,
+  };
+  const base = projA();
+  for (const f of ["src/region_map.c", "src/data/region_map/region_map_layout.h", "src/data/region_map/region_map_layout_alt.h", "src/data/region_map/region_map_layout_ghost.h"]) {
+    files[f] = readFileSync(join(base, f));
+  }
+  return tree(files);
+};
+
+describe("gbaRegionMap: cross-file findings (project B)", () => {
+  it("built JSON: ids missing from the grids, grids missing from the JSON, maps missing from the JSON", () => {
+    const r = loadGbaRegionMap(projB(RULE));
+    const by = (code: string) => r.findings.filter(f => f.code === code);
+    expect(by("SECTION_NO_GRID").map(f => [f.severity, f.path])).toEqual([["finding", "src/data/region_map/region_map_sections.json"]]);
+    expect(by("SECTION_NO_GRID")[0]!.message).toContain("MAPSEC_X");
+    // MAPSEC_G sits in the unreferenced ghost header and is not reported.
+    expect(by("GRID_ID_NOT_IN_JSON").map(f => f.path)).toEqual([
+      "src/data/region_map/region_map_layout.h", "src/data/region_map/region_map_layout_alt.h",
+    ]);
+    expect(by("GRID_ID_NOT_IN_JSON").map(f => /MAPSEC_[A-Z]/.exec(f.message)![0])).toEqual(["MAPSEC_C", "MAPSEC_D"]);
+    expect(by("MAP_SECTION_NOT_IN_JSON")).toHaveLength(1);
+    expect(by("MAP_SECTION_NOT_IN_JSON")[0]!.message).toContain("MAPSEC_Z");
+  });
+
+  it("no JSON, or a JSON no makefile names: none of the three codes", () => {
+    const codes = ["SECTION_NO_GRID", "GRID_ID_NOT_IN_JSON", "MAP_SECTION_NOT_IN_JSON"];
+    const unreferenced = loadGbaRegionMap(projB("# nothing builds the sections\n"));
+    expect(unreferenced.findings.filter(f => codes.includes(f.code))).toEqual([]);
+    const none = loadGbaRegionMap(projA());
+    expect(none.findings.filter(f => codes.includes(f.code))).toEqual([]);
   });
 });
 
@@ -188,9 +241,9 @@ describe("gbaRegionMap: refusal cases", () => {
         `#include "data/region_map/region_map_layout.h"\n` +
         `#include "data/region_map/region_map_layout_alt.h"\n`,
       "src/data/region_map/region_map_layout.h":
-        `static const u16 sRegionMap_MapSectionLayout[MAP_HEIGHT][MAP_WIDTH] = {{\n{MAPSEC_A}}\n}};\n`,
+        `static const u16 sRegionMap_MapSectionLayout[MAP_HEIGHT][MAP_WIDTH] = {\n{MAPSEC_A},\n};\n`,
       "src/data/region_map/region_map_layout_alt.h":
-        `static const u16 sRegionMap_MapSectionLayout_Alt[3][4] = {{\n{MAPSEC_D}\n}};\n`,
+        `static const u16 sRegionMap_MapSectionLayout_Alt[3][4] = {\n{MAPSEC_D, MAPSEC_NONE, MAPSEC_NONE, MAPSEC_NONE},\n{MAPSEC_NONE, MAPSEC_NONE, MAPSEC_NONE, MAPSEC_NONE},\n{MAPSEC_NONE, MAPSEC_NONE, MAPSEC_NONE, MAPSEC_NONE},\n};\n`,
     });
     const r = loadGbaRegionMap(root);
     expect(r.pages.map(p => p.id)).toEqual(["sRegionMap_MapSectionLayout_Alt"]);
@@ -225,6 +278,19 @@ describe("gbaRegionMap: refusal cases", () => {
     expect(f[0]!.severity).toBe("defect");
   });
 
+  it("C4 PNG PLTE differs from the .pal: colours come from the .pal (R8)", () => {
+    const root = projA();
+    const indices = new Uint8Array(24 * 8);
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 24; c++) indices[r * 24 + c] = c < 8 ? c : c < 16 ? c - 8 : c - 16;
+    writeFileSync(join(root, "graphics/pokenav/region_map/map.png"), writePng(24, 8, 8, Buffer.alloc(24, 7), Buffer.from(indices)));
+    const r = loadGbaRegionMap(root);
+    const rendered = renderGbaRegionMapPage(root, r.pages[0]!);
+    if (rendered === null || !rendered.ok) throw new Error("render failed");
+    const pal = pal8();
+    expect(at(rendered.raster, 3, 0)).toEqual([pal[3]!.r, pal[3]!.g, pal[3]!.b, 255]);
+    expect(at(rendered.raster, 3, 0)).not.toEqual([7, 7, 7, 255]);
+  });
+
   it("C5 grid body 2 rows but declares 3: GRID_SHAPE defect for it, other page present", () => {
     const root = tree({
       "src/region_map.c":
@@ -232,9 +298,9 @@ describe("gbaRegionMap: refusal cases", () => {
         `#include "data/region_map/region_map_layout.h"\n` +
         `#include "data/region_map/region_map_layout_alt.h"\n`,
       "src/data/region_map/region_map_layout.h":
-        `static const u16 sRegionMap_MapSectionLayout[MAP_HEIGHT][MAP_WIDTH] = {{\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A},\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A}\n}};\n`,
+        `static const u16 sRegionMap_MapSectionLayout[MAP_HEIGHT][MAP_WIDTH] = {\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A},\n{MAPSEC_A, MAPSEC_A, MAPSEC_A, MAPSEC_A}\n};\n`,
       "src/data/region_map/region_map_layout_alt.h":
-        `static const u16 sRegionMap_MapSectionLayout_Alt[3][4] = {{\n{MAPSEC_D}\n}};\n`,
+        `static const u16 sRegionMap_MapSectionLayout_Alt[3][4] = {\n{MAPSEC_D, MAPSEC_NONE, MAPSEC_NONE, MAPSEC_NONE},\n{MAPSEC_NONE, MAPSEC_NONE, MAPSEC_NONE, MAPSEC_NONE},\n{MAPSEC_NONE, MAPSEC_NONE, MAPSEC_NONE, MAPSEC_NONE},\n};\n`,
     });
     const r = loadGbaRegionMap(root);
     const f = r.findings.filter(f => f.code === "GRID_SHAPE");
@@ -296,9 +362,8 @@ describe("gbaRegionMap: refusal cases", () => {
     expect(f[0]!.severity).toBe("finding");
     expect(f[0]!.message).toContain("112");
     const rendered = renderGbaRegionMapPage(root, main);
-    expect(rendered.ok).toBe(true);
-    if (!rendered.ok) throw new Error("unreachable");
-    expect(at(rendered.raster, 4, 4)).toEqual([pal16[4].r, pal16[4].g, pal16[4].b, 255]);
+    if (rendered === null || !rendered.ok) throw new Error("render failed");
+    expect(at(rendered.raster, 4, 4)).toEqual([pal16[4]!.r, pal16[4]!.g, pal16[4]!.b, 255]);
   });
 
   it("C9 root with no src directory, and empty root: empty, no throw", () => {
@@ -326,12 +391,12 @@ describe("gbaRegionMap: refusal cases", () => {
       ["MAPSEC_P", [0, 1], 2], ["MAPSEC_Q", [1, 2], 2],
     ]);
     const src = r.sources.find(s => s.kind === "grid-header")!;
-    expect(src.items[0].detail).toMatchObject({ elementType: "u8", layers: 3, rows: 2, cols: 2 });
+    expect(src.items[0]!.detail).toMatchObject({ elementType: "u8", layers: 3, rows: 2, cols: 2 });
   });
 
   it("never throws on bad input", () => {
     expect(() => loadGbaRegionMap("/nonexistent/path/15a-1b")).not.toThrow();
-    expect(() => renderGbaRegionMapPage("/nonexistent", { id: "x", label: "x", widthPx: 8, heightPx: 8, art: null, items: [] } as any)).not.toThrow();
+    expect(() => renderGbaRegionMapPage("/nonexistent", { id: "x", label: "x", widthPx: 8, heightPx: 8, art: null, items: [] } as RegionMapPage)).not.toThrow();
   });
 });
 
