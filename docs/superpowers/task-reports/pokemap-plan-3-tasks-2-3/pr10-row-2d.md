@@ -17,7 +17,7 @@ Tier: Medium (UI only, no server or core change; every wrong answer fails a type
 
 ## Gate (merged with origin/master 24314065 before the full run)
 - eslint: pass. typecheck: pass. UI build: pass.
-- Full suite (lockrun, --no-file-parallelism): 7894 pass, 5 skipped, 2 fail: `engine.test.ts` (known, subject cfg 96 vs 98) and `GbcAppContext.test.tsx` (the no-mutation assertion above, fixed in the last commit; re-run of packages/ui/test/gba, gbc and HeaderPanel passes, see the PR body).
+- Full suite (lockrun, --no-file-parallelism): 7894 pass, 5 skipped, 2 fail: `engine.test.ts` (known, subject cfg 96 vs 98) and `GbcAppContext.test.tsx` (the no-mutation assertion above, fixed in the last commit; re-run of packages/ui/test/gba, gbc and shared/HeaderPanel: 39 files, 753 tests pass; typecheck and eslint on changed files re-run clean after a second merge of origin/master).
 - Skips: no new ones (GBC corpus is public).
 
 ## Live check (headless Playwright, temp copies of both subjects, nothing saved)
