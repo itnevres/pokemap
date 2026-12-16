@@ -1,0 +1,53 @@
+export type Liveness = "built" | "included" | "unreferenced" | "unknown";
+export type IdKey = "map_section" | "id";
+export type JsonValue = null | boolean | number | string | JsonValue[] | { [k: string]: JsonValue };
+
+export interface SectionEntry {
+  /** 0-based position in its JSON array (skipped non-object elements still count). */
+  index: number;
+  /** The one id key this entry carries as a string; null when it has neither or both. */
+  idKey: IdKey | null;
+  id: string | null;
+  name: string | null;
+  x: number | null;
+  y: number | null;
+  width: number | null;
+  height: number | null;
+  /** Every key not lifted above, in file order, values untouched. */
+  extra: Array<[string, JsonValue]>;
+}
+
+export interface SectionList {
+  /** Top-level JSON property, e.g. "map_sections", "hns_map_sections". */
+  jsonKey: string;
+  /** The single id key all entries use; null when none or mixed. */
+  idKey: IdKey | null;
+  /** What the paired templates read for this list; null = unchecked. */
+  templateKey: IdKey | null;
+  entries: SectionEntry[];
+}
+
+export interface TemplateLoop { variable: string; listKey: string; line: number; reads: { property: string; line: number }[] }
+
+export interface RegionMapSource {
+  /** Project-relative, forward slashes. */
+  path: string;
+  kind: "sections-json" | "sections-template";
+  liveness: Liveness;
+  /** Lower-case hex sha256 of the file's bytes. */
+  rawSha256: string;
+  /** sections-json only, else []. */
+  lists: SectionList[];
+  /** sections-json only: top-level properties that are not lists, file order. */
+  meta: Array<[string, JsonValue]>;
+  /** sections-template only, else []. */
+  loops: TemplateLoop[];
+}
+
+export type FindingCode =
+  | "JSON_UNREADABLE" | "JSON_SHAPE" | "KEY_MIXED" | "KEY_TEMPLATE_MISMATCH" | "TEMPLATE_KEY_UNKNOWN" | "ENTRY_NO_ID";
+
+/** A defect names the component and what to change (D25) without stopping the load; a finding is information. */
+export interface RegionMapFinding { severity: "defect" | "finding"; code: FindingCode; path: string; message: string; fix: string | null }
+
+export interface RegionMapSources { sources: RegionMapSource[]; findings: RegionMapFinding[] }
