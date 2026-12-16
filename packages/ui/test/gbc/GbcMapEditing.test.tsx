@@ -574,6 +574,15 @@ describe("GbcMapEditing Terrain panel (Plan 14B-5a)", () => {
     await findRow(/Grass/);
   });
 
+  it("the Patterns and Terrain panels sit side by side without a duplicate React key", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const patterns = { list: vi.fn(() => Promise.resolve([])), create: vi.fn(), rename: vi.fn(), remove: vi.fn() };
+    render(<GbcMapEditing mapName="M" data={{ ...DATA, tilesetFiles: brush.tilesetFiles }} time="day" session={stub()} hoveredMetatileId={null} onHoverMetatile={() => {}} onOpenSave={() => {}} patterns={patterns} terrain={terrainLibrary()} />);
+    await findRow(/Grass/);
+    expect(error.mock.calls.some((call) => /same key/.test(String(call[0])))).toBe(false);
+    error.mockRestore();
+  });
+
   it("choosing a brush marks it selected and activates the Terrain tool; Erase mode is kept", async () => {
     mountWithTerrain(terrainLibrary(), brush.tilesetFiles);
     const row = await findRow(/Grass/);

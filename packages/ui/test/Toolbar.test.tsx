@@ -160,13 +160,14 @@ describe("Toolbar", () => {
     });
   });
 
-  // Task 14b (N7): the Edit block tool is appended LAST to the toolbar order, titled with the K shortcut,
-  // and carries the same inline-SVG icon as every other tool.
+  // Task 14b (N7): the Edit block tool follows the paint tools in the toolbar order (Plan 14B-5a appends Terrain
+  // after it), titled with the K shortcut, and carries the same inline-SVG icon as every other tool.
   describe("Edit block tool (Task 14b)", () => {
-    it("shows Edit block (K) last", () => {
+    it("shows Edit block (K) just before Terrain", () => {
       render(<Toolbar {...baseProps} tools={ALL_TOOLS} availableTools={ALL_TOOLS} />);
       const buttons = Array.from(screen.getByRole("group", { name: "Tools" }).querySelectorAll("button"));
-      const last = buttons.at(-1)!;
+      expect(buttons.at(-1)!.textContent).toBe("Terrain");
+      const last = buttons.at(-2)!;
       expect(last.getAttribute("title")).toBe("Edit block (K)");
       expect(last.textContent).toBe("Edit block");
       expect(last.querySelector("svg")).not.toBeNull();

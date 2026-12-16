@@ -609,6 +609,15 @@ describe("MapEditingWorkspace Terrain panel (Plan 14B-5a)", () => {
     await findRow(/Grass/);
   });
 
+  it("the Patterns and Terrain panels sit side by side without a duplicate React key", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const patterns = { list: vi.fn(() => Promise.resolve([])), create: vi.fn(), rename: vi.fn(), remove: vi.fn() };
+    render(<MapEditingWorkspace mapName="Foo" data={{ ...DATA, tilesetFiles: brush.tilesetFiles }} editSession={editSession} editing={makeEditing()} patterns={patterns} terrain={library()} />);
+    await findRow(/Grass/);
+    expect(error.mock.calls.some((call) => /same key/.test(String(call[0])))).toBe(false);
+    error.mockRestore();
+  });
+
   it("choosing a brush activates the Terrain tool and marks the row selected; Erase mode is kept", async () => {
     const editing = makeEditing();
     render(<MapEditingWorkspace mapName="Foo" data={{ ...DATA, tilesetFiles: brush.tilesetFiles }} editSession={editSession} editing={editing} terrain={library()} />);
