@@ -1,12 +1,13 @@
 import { expect, it } from "vitest";
 import { itWithCorpus, referenceRoot, SUBJECT_ROOT } from "../helpers/corpus.js";
 import { loadGbaRegionMap } from "../../src/load/regionMap.js";
+import type { FileSource } from "../../src/regionMap/types.js";
 
 const D = "src/data/region_map/";
 const SHAPE_CODES = ["GRID_SIZE_UNRESOLVED", "GRID_SHAPE", "ENTRY_TABLE_SHAPE"] as const;
 
-type GridRow = [string, string, (string | number | null)[]];
-type TableRow = [string, string, [string, number][]];
+type GridRow = (string | number | null)[];
+type TableRow = (string | number)[];
 type Summary = {
   pages: [string, string, number][];
   grids: [string, string, GridRow[]][];
@@ -20,10 +21,10 @@ const summarize = (root: string, name: string): Summary => {
   const r = loadGbaRegionMap(root);
   const pages = r.pages.map(p => [p.id, p.label, p.items.length] as [string, string, number]);
   const grids = r.sources
-    .filter(s => s.kind === "grid-header")
+    .filter((s): s is FileSource => s.kind === "grid-header")
     .map(s => [s.path, s.liveness, s.items.map(i => [i.name, i.detail.elementType, i.detail.layers, i.detail.rows, i.detail.cols])] as [string, string, GridRow[]]);
   const tables = r.sources
-    .filter(s => s.kind === "entry-table")
+    .filter((s): s is FileSource => s.kind === "entry-table")
     .map(s => [s.path, s.liveness, s.items.map(i => [i.name, i.detail.rows])] as [string, string, TableRow[]]);
   const defects = r.findings
     .filter(f => f.severity === "defect" && (SHAPE_CODES as readonly string[]).includes(f.code))

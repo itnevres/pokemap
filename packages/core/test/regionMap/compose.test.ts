@@ -104,8 +104,8 @@ describe("compose: affine8", () => {
   it("B3 one byte per position", () => {
     const indices = new Uint8Array(24 * 8);
     for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) indices[r * 24 + c] = c; // tile 1
-      for (let c = 8; c < 16; c++) indices[r * 24 + c] = r; // tile 2
+      for (let c = 0; c < 8; c++) indices[r * 24 + 8 + c] = c; // tile 1 (columns 8..15): index = column
+      for (let c = 0; c < 8; c++) indices[r * 24 + 16 + c] = r; // tile 2 (columns 16..23): index = row
       // tile 0 stays 0
     }
     const png = writePng(24, 8, 8, palBuf(pal8()), Buffer.from(indices));
@@ -131,7 +131,7 @@ describe("compose: colour and index (PLTE trap)", () => {
   it("B4 colour comes from pal argument, not the PNG PLTE", () => {
     const indices = new Uint8Array(24 * 8);
     for (let i = 0; i < indices.length; i++) indices[i] = 0;
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) indices[r * 24 + c] = 2; // tile 1 index 2
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) indices[r * 24 + 8 + c] = 2; // tile 1 (columns 8..15) index 2
     const plte = Buffer.alloc(8 * 3);
     for (let i = 0; i < 8; i++) { plte[i * 3] = i; plte[i * 3 + 1] = i; plte[i * 3 + 2] = i; }
     const png = writePng(24, 8, 8, plte, Buffer.from(indices));

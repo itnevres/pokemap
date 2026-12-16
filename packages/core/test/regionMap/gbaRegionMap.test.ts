@@ -2,11 +2,12 @@ import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadGbaRegionMap, renderGbaRegionMapPage } from "../../src/load/regionMap.js";
 import type { RGB } from "../../src/model/types.js";
-import type { RegionMapPage } from "../../src/regionMap/types.js";
+import type { FileSource, RegionMapPage, RegionMapSource } from "../../src/regionMap/types.js";
+const isFile = (s: RegionMapSource | FileSource): s is FileSource => "items" in s;
 
 const made: string[] = [];
 afterEach(() => { for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -15,13 +16,12 @@ function tree(files: Record<string, string | Buffer>): string {
   const root = mkdtempSync(join(tmpdir(), "pokemap-15a-1b-"));
   made.push(root);
   for (const [path, content] of Object.entries(files)) {
-    const full = join(root, path.replace(/\//g, join.sep));
+    const full = join(root, ...path.split("/"));
     mkdirSync(dirname(full), { recursive: true });
     writeFileSync(full, content);
   }
   return root.replace(/\\/g, "/");
 }
-function dirname(p: string): string { return p.split("/").slice(0, -1).join("/"); }
 
 const sha256 = (b: Buffer | string): string => createHash("sha256").update(b).digest("hex");
 
@@ -150,20 +150,20 @@ describe("gbaRegionMap: Project A (synthetic)", () => {
     expect(d.rect).toEqual({ x: 8, y: 16, w: 8, h: 8 });
     expect(d.detail.entryRectPx).toBeNull();
 
-    const gridSrc = r.sources.find(s => s.kind === "grid-header" && s.path.endsWith("region_map_layout.h"))!;
+    const gridSrc = r.sources.filter(isFile).find(s => s.kind === "grid-header" && s.path.endsWith("region_map_layout.h"))!;
     expect(gridSrc.liveness).toBe("included");
     expect(gridSrc.items[0]).toMatchObject({ name: "sRegionMap_MapSectionLayout", detail: { elementType: "u16", layers: 1, rows: 3, cols: 4 } });
-    const altSrc = r.sources.find(s => s.kind === "grid-header" && s.path.endsWith("region_map_layout_alt.h"))!;
+    const altSrc = r.sources.filter(isFile).find(s => s.kind === "grid-header" && s.path.endsWith("region_map_layout_alt.h"))!;
     expect(altSrc.items[0]).toMatchObject({ name: "sRegionMap_MapSectionLayout_Alt", detail: { elementType: "u16", layers: 1, rows: 3, cols: 4 } });
-    const ghostSrc = r.sources.find(s => s.kind === "grid-header" && s.path.endsWith("region_map_layout_ghost.h"))!;
+    const ghostSrc = r.sources.filter(isFile).find(s => s.kind === "grid-header" && s.path.endsWith("region_map_layout_ghost.h"))!;
     expect(ghostSrc.liveness).toBe("unreferenced");
     expect(ghostSrc.items[0]).toMatchObject({ name: "sRegionMap_MapSectionLayout_Ghost", detail: { elementType: "u8", layers: 1, rows: 3, cols: 4 } });
-    const entSrc = r.sources.find(s => s.kind === "entry-table" && s.path.endsWith("region_map.c"))!;
+    const entSrc = r.sources.filter(isFile).find(s => s.kind === "entry-table" && s.path.endsWith("region_map.c"))!;
     expect(entSrc.liveness).toBe("built");
     expect(entSrc.items.map(i => [i.name, i.detail.rows, i.detail.badRows])).toEqual([
       ["gRegionMapEntries", 3, 0], ["gRegionMapEntries_Alt", 1, 0],
     ]);
-    const artSrc = r.sources.find(s => s.kind === "art")!;
+    const artSrc = r.sources.filter(isFile).find(s => s.kind === "art")!;
     expect(artSrc.liveness).toBe("included");
     expect(artSrc.items[0]!.name).toBe("graphics/pokenav/region_map/map");
     expect(artSrc.items[0]!.detail.bin).toBe("graphics/pokenav/region_map/map.bin");
@@ -337,7 +337,7 @@ describe("gbaRegionMap: refusal cases", () => {
         `static const u8 sRegionMapSections_Flat[] = {1, 2, 3};\n`,
     });
     const r = loadGbaRegionMap(root);
-    const src = r.sources.find(s => s.kind === "unsupported-shape")!;
+    const src = r.sources.filter(isFile).find(s => s.kind === "unsupported-shape")!;
     expect(src.items[0]).toMatchObject({ name: "sRegionMapSections_Flat" });
     const f = r.findings.filter(f => f.code === "UNSUPPORTED_SHAPE");
     expect(f).toHaveLength(1);
@@ -390,7 +390,7 @@ describe("gbaRegionMap: refusal cases", () => {
     expect(page.items.map(i => [i.id, i.detail.layers, i.detail.cells])).toEqual([
       ["MAPSEC_P", [0, 1], 2], ["MAPSEC_Q", [1, 2], 2],
     ]);
-    const src = r.sources.find(s => s.kind === "grid-header")!;
+    const src = r.sources.filter(isFile).find(s => s.kind === "grid-header")!;
     expect(src.items[0]!.detail).toMatchObject({ elementType: "u8", layers: 3, rows: 2, cols: 2 });
   });
 

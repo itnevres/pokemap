@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, it, expect } from "vitest";
 import { loadGbaRegionMap, renderGbaRegionMapPage } from "../../src/load/regionMap.js";
 import { parseDefines, parseGridDecls, resolveGrid, gridFootprints } from "../../src/regionMap/gridParse.js";
@@ -15,17 +15,16 @@ function tree(files: Record<string, string | Buffer>): string {
   const root = mkdtempSync(join(tmpdir(), "pokemap-real1b-"));
   made.push(root);
   for (const [path, content] of Object.entries(files)) {
-    const full = join(root, path.replace(/\//g, join.sep));
+    const full = join(root, ...path.split("/"));
     mkdirSync(dirname(full), { recursive: true });
     writeFileSync(full, content);
   }
   return root.replace(/\\/g, "/");
 }
-function dirname(p: string): string { return p.split("/").slice(0, -1).join("/"); }
 
-const bin = readFileSync(new URL("map.bin", FIX));
-const png = readFileSync(new URL("map.png", FIX));
-const pal = parseJascPal(readFileSync(new URL("map.pal", FIX), "utf8"));
+const bin = readFileSync(new URL("graphics/pokenav/region_map/map.bin", FIX));
+const png = readFileSync(new URL("graphics/pokenav/region_map/map.png", FIX));
+const pal = parseJascPal(readFileSync(new URL("graphics/pokenav/region_map/map.pal", FIX), "utf8"));
 const img = readIndexedPng(png);
 
 describe("real1b: measured fixture facts", () => {
@@ -48,7 +47,7 @@ describe("real1b: measured fixture facts", () => {
 
 describe("real1b: Johto header parse", () => {
   it("ok: 15 rows x 28 cols, u16, 56 footprints in box", () => {
-    const layout = readFileSync(new URL("region_map_layout_johto.h", FIX), "utf8");
+    const layout = readFileSync(new URL("src/data/region_map/region_map_layout_johto.h", FIX), "utf8");
     const defines = parseDefines(`#define MAP_WIDTH 28\n#define MAP_HEIGHT 15\n`);
     const decl = parseGridDecls(layout)[0]!;
     expect(decl.error).toBeNull();
@@ -105,9 +104,9 @@ describe("real1b: loadGbaRegionMap on an assembled subject project", () => {
   it("one Johto page, label Johto, art null (no art stem matches Johto)", () => {
     const root = tree({
       "src/region_map.c": c,
-      "src/data/region_map/region_map_layout_johto.h": readFileSync(new URL("region_map_layout_johto.h", FIX), "utf8"),
+      "src/data/region_map/region_map_layout_johto.h": readFileSync(new URL("src/data/region_map/region_map_layout_johto.h", FIX), "utf8"),
       "graphics/pokenav/region_map/map.png": png,
-      "graphics/pokenav/region_map/map.pal": readFileSync(new URL("map.pal", FIX)),
+      "graphics/pokenav/region_map/map.pal": readFileSync(new URL("graphics/pokenav/region_map/map.pal", FIX)),
       "graphics/pokenav/region_map/map.bin": bin,
     });
     const r = loadGbaRegionMap(root);
@@ -118,13 +117,13 @@ describe("real1b: loadGbaRegionMap on an assembled subject project", () => {
   });
 
   it("renamed Main page: art stem map, palBase 112, one ART_PAL_OFFSET, render ok 512x512", () => {
-    const layout = readFileSync(new URL("region_map_layout_johto.h", FIX), "utf8")
+    const layout = readFileSync(new URL("src/data/region_map/region_map_layout_johto.h", FIX), "utf8")
       .replace("sRegionMap_MapSectionLayout_Johto", "sRegionMap_MapSectionLayout");
     const root = tree({
       "src/region_map.c": c.replace("region_map_layout_johto.h", "region_map_layout.h"),
       "src/data/region_map/region_map_layout.h": layout,
       "graphics/pokenav/region_map/map.png": png,
-      "graphics/pokenav/region_map/map.pal": readFileSync(new URL("map.pal", FIX)),
+      "graphics/pokenav/region_map/map.pal": readFileSync(new URL("graphics/pokenav/region_map/map.pal", FIX)),
       "graphics/pokenav/region_map/map.bin": bin,
     });
     const r = loadGbaRegionMap(root);
