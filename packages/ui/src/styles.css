@@ -3687,6 +3687,230 @@ input {
   outline-offset: 2px;
 }
 
+/* Plan 14B-5b: the terrain brush editor. Replaces the brush list inside the rail, so everything wraps and may shrink (min-width: 0). */
+.terrain-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.terrain-editor__heading,
+.terrain-editor__subheading {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.terrain-editor__header,
+.terrain-editor__row,
+.terrain-editor__member {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.terrain-editor__section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.terrain-editor__input {
+  min-width: 0;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.terrain-editor__name {
+  flex: 1 1 8em;
+}
+
+.terrain-editor__input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.terrain-editor__input:focus-visible,
+.terrain-editor__shape-button:focus-visible,
+.terrain-editor__action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.terrain-editor__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+}
+
+.terrain-editor__field .terrain-editor__input {
+  width: 5em;
+}
+
+.terrain-editor__range,
+.terrain-editor__hint,
+.terrain-editor__summary {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.terrain-editor__summary {
+  margin: 0;
+}
+
+.terrain-editor__action {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.terrain-editor__action:hover:enabled {
+  background: var(--bg-hover);
+}
+
+.terrain-editor__action:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.terrain-editor__error,
+.terrain-editor__reasons {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--danger);
+}
+
+.terrain-editor__reasons {
+  padding-left: var(--space-3);
+}
+
+/* The 47 shapes wrap to the rail's width. */
+.terrain-editor__shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.terrain-editor__shape-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  padding: var(--space-1);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.terrain-editor__shape-button:hover {
+  background: var(--bg-hover);
+}
+
+.terrain-editor__shape-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--bg-selected);
+  outline: 1px solid var(--accent);
+}
+
+/* 3x3 glyph: a set bit is a filled cell, the centre is always filled. */
+.terrain-editor__glyph {
+  display: grid;
+  grid-template-columns: repeat(3, 9px);
+  grid-template-rows: repeat(3, 9px);
+  gap: 1px;
+}
+
+.terrain-editor__glyph-cell {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+}
+
+.terrain-editor__glyph-cell--on {
+  background: var(--text-primary);
+}
+
+.terrain-editor__block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: var(--text-xs);
+}
+
+.terrain-editor__block img {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--bg-canvas);
+}
+
+.terrain-editor__mapped {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.terrain-editor__fallback-list {
+  margin: 0;
+  padding-left: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.terrain-editor__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.terrain-editor__badge {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.terrain-editor__members {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* EncounterEditor (Plan 3 row 3e): native controls only; rod boundaries are a heavier rule. */
 .encounter-editor { width: min(760px, calc(100vw - 48px)); }
 .encounter-editor__bar { display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); }

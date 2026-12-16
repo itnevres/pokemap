@@ -609,6 +609,23 @@ describe("MapEditingWorkspace Terrain panel (Plan 14B-5a)", () => {
     await findRow(/Grass/);
   });
 
+  it("clicking New brush with a library shows the editor (Brush name input present)", async () => {
+    render(<MapEditingWorkspace mapName="Foo" data={{ ...DATA, tilesetFiles: brush.tilesetFiles }} editSession={editSession} editing={makeEditing()} terrain={library()} />);
+    await findRow(/Grass/);
+    fireEvent.click(screen.getByRole("button", { name: /new brush/i }));
+    expect(screen.getByLabelText(/brush name/i)).toBeTruthy();
+  });
+
+  it("the editor gets the active stamp: a one-cell stamp is assigned to the selected shape", async () => {
+    const currentStamp = { width: 1, height: 1, cells: [{ metatileId: 7, collision: 0, elevation: 3 }] };
+    render(<MapEditingWorkspace mapName="Foo" data={{ ...DATA, tilesetFiles: brush.tilesetFiles }} editSession={editSession} editing={makeEditing({ currentStamp })} terrain={library()} />);
+    await findRow(/Grass/);
+    fireEvent.click(screen.getByRole("button", { name: /new brush/i }));
+    fireEvent.click(document.querySelector('[data-mask="124"]')!);
+    fireEvent.click(screen.getByRole("button", { name: "Assign palette block" }));
+    expect(document.querySelector('[data-mask="124"]')!.textContent).toContain("0x07");
+  });
+
   it("the Patterns and Terrain panels sit side by side without a duplicate React key", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const patterns = { list: vi.fn(() => Promise.resolve([])), create: vi.fn(), rename: vi.fn(), remove: vi.fn() };
