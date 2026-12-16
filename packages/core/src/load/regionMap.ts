@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { parseSectionsJson } from "../regionMap/sectionsJson.js";
 import { applyTemplateKey, parseTemplateLoops, templateKeyFor } from "../regionMap/templateKey.js";
 import { parseDefines, parseGridDecls, resolveGrid, gridFootprints, parseEntryTables, isGeneratedHeader, parseOneDimLists } from "../regionMap/gridParse.js";
+import type { EntryTable } from "../regionMap/gridParse.js";
+type EntryTableWithSource = EntryTable & { sourcePath: string };
 import { composeTilemapArt, derivePalBase, type ComposeResult } from "../regionMap/compose.js";
 import { readIndexedPng } from "../load/png.js";
 import { parseJascPal } from "../load/pal.js";
@@ -507,10 +509,6 @@ export function loadGbaRegionMap(root: string): RegionMapModel {
     if (pathA !== pathB) return pathA < pathB ? -1 : 1;
     return a.decl.line - b.decl.line;
   });
-
-  interface EntryTableWithSource extends ReturnType<typeof parseEntryTables>[0] {
-    sourcePath: string;
-  }
 
   const allTables: EntryTableWithSource[] = [];
   for (const cFile of cFiles) {

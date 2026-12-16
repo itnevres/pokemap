@@ -50,7 +50,7 @@ const writePng = (width: number, height: number, depth: number, plte: Buffer, in
 
 const artPng = () => {
   const indices = new Uint8Array(24 * 8);
-  for (let r = 0; r < 8; r++) for (let c = 0; c < 24; c++) indices[r * 24 + c] = c < 8 ? c : c < 16 ? c - 8 : c - 16;
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 24; c++) indices[r * 24 + c] = c < 8 ? 0 : c < 16 ? c - 8 : c - 16;
   return writePng(24, 8, 8, palBuf(pal8()), Buffer.from(indices));
 };
 const palBuf = (pal: RGB[]): Buffer => Buffer.from(pal.flatMap(c => [c.r, c.g, c.b]));
@@ -281,7 +281,7 @@ describe("gbaRegionMap: refusal cases", () => {
   it("C4 PNG PLTE differs from the .pal: colours come from the .pal (R8)", () => {
     const root = projA();
     const indices = new Uint8Array(24 * 8);
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 24; c++) indices[r * 24 + c] = c < 8 ? c : c < 16 ? c - 8 : c - 16;
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 24; c++) indices[r * 24 + c] = c < 8 ? 0 : c < 16 ? c - 8 : c - 16;
     writeFileSync(join(root, "graphics/pokenav/region_map/map.png"), writePng(24, 8, 8, Buffer.alloc(24, 7), Buffer.from(indices)));
     const r = loadGbaRegionMap(root);
     const rendered = renderGbaRegionMapPage(root, r.pages[0]!);

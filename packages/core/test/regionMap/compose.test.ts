@@ -31,7 +31,7 @@ const writePng = (width: number, height: number, depth: number, plte: Buffer, in
   const raw = Buffer.alloc(height * (1 + stride));
   for (let y = 0; y < height; y++) {
     raw[y * (1 + stride)] = 0; // filter byte 0
-    if (depth === 8) raw.fill(indices, y * (1 + stride) + 1, y * (1 + stride) + 1 + width);
+    if (depth === 8) { for (let x = 0; x < width; x++) raw[y * (1 + stride) + 1 + x] = indices[y * width + x]!; }
     else {
       for (let x = 0; x < width; x++) {
         const at = y * (1 + stride) + 1 + Math.floor(x / 2);
@@ -72,10 +72,8 @@ describe("compose: text16 with flip bits", () => {
     // PNG 24x8, three 8x8 tiles side by side.
     const indices = new Uint8Array(24 * 8);
     for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 24; c++) indices[r * 24 + c] = c < 8 ? c : c < 16 ? c - 8 : c - 16;
+      for (let c = 0; c < 24; c++) indices[r * 24 + c] = c < 8 ? 0 : c < 16 ? c - 8 : r; // tile 0 all 0; tile 1 = column; tile 2 = row
     }
-    // tile 0 all index 0 already; tile 1 index c; tile 2 index r.
-    for (let r = 0; r < 8; r++) for (let c = 16; c < 24; c++) indices[r * 24 + c] = r;
     const png = writePng(24, 8, 8, palBuf(pal8()), Buffer.from(indices));
     const pal = pal8();
     const bin = Buffer.alloc(2048, 0);

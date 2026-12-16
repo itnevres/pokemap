@@ -130,7 +130,7 @@ describe("gridParse: parseGridDecls / resolveGrid / gridFootprints", () => {
       `#define MAP_HEIGHT 3\n` +
       `static const u16 sGrid_X[MAP_HEIGHT][MAP_WIDTH] = {\n{MAPSEC_A},\n};\n`,
     )[0]!;
-    const resUnres = resolveGrid(declUnres, new Map());
+    const resUnres = resolveGrid(declUnres, d("#define MAP_HEIGHT 3\n"));
     expect(resUnres.ok).toBe(false);
     if (resUnres.ok) throw new Error("unreachable");
     expect(resUnres.code).toBe("GRID_SIZE_UNRESOLVED");
