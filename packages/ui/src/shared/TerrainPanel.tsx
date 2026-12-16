@@ -4,6 +4,7 @@ import { errorMessage } from "@pokemap/core/errorMessage";
 import { isBrushCompatible, validateBrush } from "@pokemap/core/terrain/library";
 import type { TerrainBrush } from "@pokemap/core/terrain/model";
 import type { TerrainLibrary } from "./terrainApi.js";
+import { TerrainBrushEditor, type TerrainEditorGbcCollision, type TerrainEditorStamp } from "./TerrainBrushEditor.js";
 
 export interface TerrainPanelProps {
   family: "gba" | "gbc";
@@ -19,8 +20,13 @@ export interface TerrainPanelProps {
   onMode(mode: "paint" | "erase"): void;
   /** Thumbnail of a brush's centre block (role 255); absent renders no picture. */
   thumbnailSrc?: (metatileId: number) => string;
-  /** Opens the brush editor; absent renders a disabled "New brush" button. */
-  onNew?: () => void;
+  /** Context for opening the brush editor; absent renders a disabled "New brush" button and no Edit buttons. */
+  editorContext?: {
+    /** The active palette stamp the editor assigns blocks from. */
+    stamp: TerrainEditorStamp | null;
+    /** GBC only: collision quadrants of the open map's blocks, for the editor's read-only badges. */
+    gbcCollision?: TerrainEditorGbcCollision;
+  };
 }
 
 /** Why the brush cannot be used on the open map, or null when it can. */
@@ -31,16 +37,24 @@ function incompatibility(brush: TerrainBrush, family: "gba" | "gbc", tilesetFile
   return result.compatible ? null : result.reason ?? null;
 }
 
-export function TerrainPanel({ family, library, tilesetFiles, split, selectedId, mode, onSelect, onMode, thumbnailSrc, onNew }: TerrainPanelProps): React.JSX.Element {
+export function TerrainPanel({ family, library, tilesetFiles, split, selectedId, mode, onSelect, onMode, thumbnailSrc, editorContext }: TerrainPanelProps): React.JSX.Element {
   const [brushes, setBrushes] = useState<TerrainBrush[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [focusIndex, setFocusIndex] = useState(0);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingBrush, setEditingBrush] = useState<TerrainBrush | null>(null);
   // The library this render talks to: a request that finishes after the prop changed belongs to the old library and must
   // not touch the list the new library's GET is still loading.
   const libraryRef = useRef(library);
   libraryRef.current = library;
+  // False once the panel is gone: a save that finishes after a map switch must not select a brush of the old map.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   // Focus to restore after the render that removes the focused control (a deleted row).
   const pendingFocus = useRef<{ row: string } | null>(null);
@@ -108,16 +122,45 @@ export function TerrainPanel({ family, library, tilesetFiles, split, selectedId,
     // Every other key is left alone: a row keeps focus after a click, and tool shortcuts and Ctrl+Z must still work.
   };
 
+  const commitSave = (result: TerrainBrush) => {
+    // The save belongs to the library and panel it started in (the data is saved either way; only this panel's state and selection are skipped).
+    if (!mounted.current || libraryRef.current !== library) return;
+    // An edited brush is replaced in place, a new one is appended.
+    setBrushes((prev) => {
+      if (prev === null) return prev;
+      return prev.some((item) => item.id === result.id) ? prev.map((item) => (item.id === result.id ? result : item)) : [...prev, result];
+    });
+    // A repaired brush that still does not fit the open map must not be put in hand.
+    if (incompatibility(result, family, tilesetFiles, split) === null && validateBrush(result).length === 0) onSelect(result.id);
+    setEditorOpen(false);
+    setEditingBrush(null);
+  };
+
   const alert = actionError ?? listError;
   const activeIndex = brushes === null ? 0 : Math.min(focusIndex, brushes.length - 1);
-  const newDisabled = onNew === undefined;
+  const newDisabled = editorContext === undefined || tilesetFiles === undefined || editorOpen;
+  const newTitle = editorContext === undefined ? "The brush editor is not available yet" : tilesetFiles === undefined ? "The open map's tileset files are unknown, so a new brush cannot be matched to it." : undefined;
 
   return (
     <section className="terrain-panel" aria-label="Terrain">
       <h3 className="terrain-panel__heading">Terrain</h3>
       {/* A failed load is not something the user just did, so it is announced politely by a live region with no role; a failed delete is an alert. */}
       {alert !== null ? <p className="terrain-panel__error" role={actionError !== null ? "alert" : undefined} aria-live={actionError !== null ? undefined : "polite"}>{alert}</p> : null}
-      {brushes === null ? (
+      {editorOpen ? (
+        <TerrainBrushEditor
+          key={editingBrush?.id ?? "terrain-editor:new"}
+          family={family}
+          library={library}
+          brush={editingBrush}
+          tilesetFiles={editingBrush === null ? tilesetFiles ?? [] : editingBrush.tilesetFiles}
+          split={split}
+          stamp={editorContext?.stamp ?? null}
+          thumbnailSrc={thumbnailSrc}
+          gbcCollision={editorContext?.gbcCollision}
+          onClose={() => { setEditorOpen(false); setEditingBrush(null); }}
+          onSaved={commitSave}
+        />
+      ) : brushes === null ? (
         listError === null ? <p className="terrain-panel__hint">Loading brushes…</p> : null
       ) : brushes.length === 0 ? (
         <p className="terrain-panel__hint">No terrain brushes yet.</p>
@@ -145,6 +188,11 @@ export function TerrainPanel({ family, library, tilesetFiles, split, selectedId,
                 <span className="terrain-panel__thumbnail">{centre !== undefined && thumbnailSrc !== undefined ? <img alt="" src={thumbnailSrc(centre.metatileId)} /> : null}</span>
                 <span className="terrain-panel__name">{brush.name}</span>
                 {(reason !== null || broken.length > 0) ? <span className="terrain-panel__reason">{reason ?? `This brush is broken: ${broken.join("; ")}`}</span> : null}
+                {editorContext !== undefined && brush.family === family ? (
+                  <button type="button" className="terrain-panel__action" onClick={(event) => { stop(event); setEditingBrush(brush); setEditorOpen(true); }}>
+                    Edit {brush.name}
+                  </button>
+                ) : null}
                 {/* A disabled or broken brush stays deletable: delete is how a user clears one out. */}
                 <button type="button" className="terrain-panel__action" onClick={(event) => { stop(event); setConfirmId(brush.id); }}>
                   Delete {brush.name}
@@ -170,7 +218,7 @@ export function TerrainPanel({ family, library, tilesetFiles, split, selectedId,
         <button type="button" className="terrain-panel__mode-btn" aria-pressed={mode === "erase"} onClick={() => onMode("erase")}>Erase</button>
       </div>
       <div className="terrain-panel__new">
-        <button type="button" className="terrain-panel__new-button" disabled={newDisabled} title={newDisabled ? "The brush editor is not available yet" : undefined} onClick={() => void onNew?.()}>
+        <button type="button" className="terrain-panel__new-button" disabled={newDisabled} title={newTitle} onClick={() => { setEditingBrush(null); setEditorOpen(true); }}>
           New brush
         </button>
       </div>

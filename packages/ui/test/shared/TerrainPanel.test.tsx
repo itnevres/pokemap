@@ -37,9 +37,13 @@ const findRow = (name: RegExp) => waitFor(() => {
 const mountGba = (lib: TerrainLibrary, over: Partial<Parameters<typeof TerrainPanel>[0]> = {}) => {
   const onSelect = vi.fn();
   const onMode = vi.fn();
-  const view = render(<TerrainPanel family="gba" library={lib} tilesetFiles={[P1, S1]} split={SPLIT} selectedId={null} mode="paint" onSelect={onSelect} onMode={onMode} thumbnailSrc={(id) => `/api/metatile/${encodeURIComponent("layout")}/${id}.png`} {...over} />);
-  return { onSelect, onMode, ...view };
+  const props: Parameters<typeof TerrainPanel>[0] = { family: "gba", library: lib, tilesetFiles: [P1, S1], split: SPLIT, selectedId: null, mode: "paint", onSelect, onMode, thumbnailSrc: (id) => `/api/metatile/${encodeURIComponent("layout")}/${id}.png`, ...over };
+  const view = render(<TerrainPanel {...props} />);
+  const update = (next: Partial<Parameters<typeof TerrainPanel>[0]>) => view.rerender(<TerrainPanel {...props} {...next} />);
+  return { onSelect, onMode, update, ...view };
 };
+
+const editorContext = { stamp: { width: 1, height: 1, cells: [{ metatileId: 3 }] } };
 
 beforeEach(() => vi.restoreAllMocks());
 
@@ -252,23 +256,37 @@ describe("TerrainPanel mode and new brush (14B-5a)", () => {
     expect(group).toBeTruthy();
   });
 
-  it("New brush is disabled without onNew and carries the not-available title", async () => {
+  it("New brush is disabled without editorContext and carries the not-available title", async () => {
     mountGba(fakeLibrary([]));
     const button = screen.getByRole("button", { name: /new brush/i }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(button.getAttribute("title")).toBe("The brush editor is not available yet");
     fireEvent.click(button);
     expect(screen.getByRole("button", { name: /new brush/i })).toBeTruthy();
+    expect(screen.queryByLabelText(/brush name/i)).toBeNull();
   });
 
-  it("New brush calls onNew when given", async () => {
-    const onNew = vi.fn();
-    mountGba(fakeLibrary([]), { onNew });
+  it("New brush opens the editor when editorContext is given", async () => {
+    mountGba(fakeLibrary([]), { editorContext });
     const button = screen.getByRole("button", { name: /new brush/i }) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     expect(button.getAttribute("title")).toBeNull();
     fireEvent.click(button);
-    expect(onNew).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText(/brush name/i)).toBeTruthy();
+  });
+
+  it("Edit <name> appears on a same-family row and opens the editor with the brush name", async () => {
+    mountGba(fakeLibrary([gba("a", "Grass")]), { editorContext });
+    await findRow(/Grass/);
+    fireEvent.click(screen.getByRole("button", { name: /^edit Grass$/i }));
+    expect(screen.getByLabelText(/brush name/i)).toBeTruthy();
+    expect((screen.getByLabelText(/brush name/i) as HTMLInputElement).value).toBe("Grass");
+  });
+
+  it("no Edit button on a different-family row", async () => {
+    mountGba(fakeLibrary([gbc("g", "Johto grass")]), { editorContext, family: "gba", tilesetFiles: [P1, S1] });
+    await findRow(/Johto grass/);
+    expect(screen.queryByRole("button", { name: /^edit Johto grass$/i })).toBeNull();
   });
 
   it("a controlled mode change is reflected by aria-pressed", async () => {
@@ -290,5 +308,139 @@ describe("TerrainPanel mode and new brush (14B-5a)", () => {
     fireEvent.keyDown(row, { key: "z", ctrlKey: true });
     window.removeEventListener("keydown", outer);
     expect(outer).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("TerrainPanel brush editor (14B-5b)", () => {
+  const button = (name: RegExp | string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+  const shape = (mask: number) => document.querySelector(`[data-mask="${mask}"]`) as HTMLButtonElement;
+
+  it("without editorContext there are no Edit buttons", async () => {
+    mountGba(fakeLibrary([gba("a", "Grass")]));
+    await findRow(/Grass/);
+    expect(screen.queryByRole("button", { name: /^edit Grass$/i })).toBeNull();
+  });
+
+  it("New brush stays disabled while the open map's tileset files are unknown", async () => {
+    mountGba(fakeLibrary([]), { editorContext, tilesetFiles: undefined });
+    const newButton = button(/new brush/i);
+    expect(newButton.disabled).toBe(true);
+    expect(newButton.getAttribute("title")).toMatch(/tileset files are unknown/i);
+  });
+
+  it("while the editor is open it replaces the brush list, and Cancel brings the list back unchanged", async () => {
+    const lib = fakeLibrary([gba("a", "Grass")]);
+    mountGba(lib, { editorContext });
+    await findRow(/Grass/);
+    fireEvent.click(button(/new brush/i));
+    expect(screen.queryByRole("list", { name: "Terrain brushes" })).toBeNull();
+    expect(screen.getByRole("list", { name: "Shapes" })).toBeTruthy();
+    expect(button(/new brush/i).disabled).toBe(true);
+    fireEvent.click(button("Cancel"));
+    expect(screen.queryByRole("list", { name: "Shapes" })).toBeNull();
+    expect(await findRow(/Grass/)).toBeTruthy();
+    expect(lib.create).not.toHaveBeenCalled();
+    expect(lib.replace).not.toHaveBeenCalled();
+  });
+
+  it("a saved new brush is appended to the list in place and put in hand through onSelect", async () => {
+    const lib = fakeLibrary([gba("a", "Grass")]);
+    const { onSelect, update } = mountGba(lib, { editorContext });
+    await findRow(/Grass/);
+    fireEvent.click(button(/new brush/i));
+    fireEvent.change(screen.getByLabelText("Brush name"), { target: { value: "New" } });
+    fireEvent.click(shape(255));
+    fireEvent.click(button("Assign palette block"));
+    update({ editorContext: { stamp: { width: 1, height: 1, cells: [{ metatileId: 4 }] } } });
+    fireEvent.click(button("Assign palette block as erase block"));
+    fireEvent.click(button("Save"));
+    await waitFor(() => expect(lib.create).toHaveBeenCalledTimes(1));
+    // The new brush opened with the open map's own tileset files and split.
+    expect(lib.create.mock.calls[0]![0]).toMatchObject({ name: "New", family: "gba", tilesetFiles: [P1, S1], split: SPLIT });
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows().map((row) => row.textContent)).toEqual([expect.stringContaining("Grass"), expect.stringContaining("New")]);
+    expect(onSelect).toHaveBeenCalledWith("new");
+    expect(lib.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("a saved edit replaces that row in place, keeps the order, and selects the brush", async () => {
+    const lib = fakeLibrary([gba("a", "Grass"), gba("b", "Pond")]);
+    const edited = { ...gba("a", "Grass"), roles: { "255": { metatileId: 7, collision: 0, elevation: 3 } } };
+    lib.replace.mockResolvedValue(edited);
+    const { onSelect } = mountGba(lib, { editorContext });
+    await findRow(/Grass/);
+    fireEvent.click(button(/^edit Grass$/i));
+    expect((screen.getByLabelText("Brush name") as HTMLInputElement).value).toBe("Grass");
+    fireEvent.click(button("Save"));
+    await waitFor(() => expect(lib.replace).toHaveBeenCalledWith("a", expect.objectContaining({ extraMembers: [] })));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0]!.textContent).toContain("Grass");
+    expect(rows()[0]!.querySelector("img")?.getAttribute("src")).toBe("/api/metatile/layout/7.png");
+    expect(rows()[1]!.textContent).toContain("Pond");
+    expect(onSelect).toHaveBeenCalledWith("a");
+  });
+
+  it("a broken brush and a tileset-incompatible brush of the right family can be edited; a different-family brush cannot", async () => {
+    const broken = { ...gba("a", "Broken"), roles: { "1": { metatileId: 1, collision: 0, elevation: 3 } } };
+    const elsewhere = gba("b", "Elsewhere", S2);
+    mountGba(fakeLibrary([broken, elsewhere, gbc("g", "Johto grass")]), { editorContext });
+    await findRow(/Broken/);
+    expect(button(/^edit Broken$/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^edit Johto grass$/i })).toBeNull();
+    fireEvent.click(button(/^edit Elsewhere$/i));
+    expect((screen.getByLabelText("Brush name") as HTMLInputElement).value).toBe("Elsewhere");
+  });
+
+  it("repairing an incompatible brush saves it but does not put it in hand", async () => {
+    const lib = fakeLibrary([gba("b", "Elsewhere", S2)]);
+    lib.replace.mockResolvedValue(gba("b", "Elsewhere", S2));
+    const { onSelect } = mountGba(lib, { editorContext });
+    await findRow(/Elsewhere/);
+    fireEvent.click(button(/^edit Elsewhere$/i));
+    fireEvent.click(button("Save"));
+    await waitFor(() => expect(lib.replace).toHaveBeenCalledTimes(1));
+    await findRow(/Elsewhere/);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("the editor passes the active stamp through: Assign palette block is enabled for a one-cell stamp", async () => {
+    mountGba(fakeLibrary([]), { editorContext });
+    fireEvent.click(button(/new brush/i));
+    fireEvent.click(shape(255));
+    expect(button("Assign palette block").disabled).toBe(false);
+  });
+
+  /** Open Edit on Grass and press Save while the library's replace is still pending. */
+  async function saveInFlight(lib: ReturnType<typeof fakeLibrary>) {
+    let finish: (brush: TerrainBrush) => void = () => {};
+    lib.replace.mockReturnValue(new Promise<TerrainBrush>((resolve) => { finish = resolve; }));
+    const view = mountGba(lib, { editorContext });
+    await findRow(/Grass/);
+    fireEvent.click(button(/^edit Grass$/i));
+    fireEvent.click(button("Save"));
+    expect(button("Cancel").disabled).toBe(true);
+    return { ...view, finish };
+  }
+
+  it("a save that finishes after the panel was unmounted (map switch) does not select the brush", async () => {
+    const lib = fakeLibrary([gba("a", "Grass")]);
+    const { onSelect, unmount, finish } = await saveInFlight(lib);
+    unmount();
+    finish(gba("a", "Grass"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(lib.replace).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("a save that finishes after the library prop changed does not select the brush or touch the new library's list", async () => {
+    const lib = fakeLibrary([gba("a", "Grass")]);
+    const { onSelect, update, finish } = await saveInFlight(lib);
+    const other = fakeLibrary([gba("z", "Zed")]);
+    update({ library: other });
+    finish({ ...gba("a", "Grass"), name: "Renamed" });
+    await findRow(/Zed/);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByText("Renamed")).toBeNull();
   });
 });
