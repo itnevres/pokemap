@@ -47,6 +47,8 @@ interface MapEditingWorkspaceBase {
   editing: ReturnType<typeof useMapEditing>;
   /** Plan 3 row 3e: opens the EncounterEditor (the runtime owns the dialog); absent renders no toolbar button. */
   onOpenEncounters?: () => void;
+  /** Plan 3 row 2d: the map header section; mounted first in the right rail. Absent renders nothing. */
+  headerPanel?: ReactNode;
 }
 
 /** Map mode: the chrome is on and there is always a map. `renderCanvas` is the seam for a second host (the
@@ -76,7 +78,7 @@ export type MapEditingWorkspaceProps = ActiveMapEditingWorkspaceProps | Inactive
  *  lifted verbatim out of `App.tsx`. State lives
  *  in `useMapEditing`; the edit session in `App`; `SaveDialog`/`PokemonIndicatorDialog`
  *  stay siblings at `<main>` level in `App` for stacking reasons. */
-export function MapEditingWorkspace({ active = true, mapName, data, editSession, editing, renderCanvas, blockEditorSpec, patterns, terrain, onStrokeChain, hoveredMetatileId, onHoverMetatile, onOpenEncounters }: MapEditingWorkspaceProps) {
+export function MapEditingWorkspace({ active = true, mapName, data, editSession, editing, renderCanvas, blockEditorSpec, patterns, terrain, onStrokeChain, hoveredMetatileId, onHoverMetatile, onOpenEncounters, headerPanel }: MapEditingWorkspaceProps) {
   // Plan 14.2 (Task 14a/14b): the block editor's own state -- a map cell (`from: "map"`, canvas or Edit
   // block tool) or a palette block (`from: "palette"`, right-click). Retired on a map visit change below.
   const [blockEdit, setBlockEdit] = useState<{ forMap: string; target: { x: number; y: number } | { block: number }; from: "map" | "palette" } | null>(null);
@@ -263,6 +265,7 @@ export function MapEditingWorkspace({ active = true, mapName, data, editSession,
   );
   const side = (
     <>
+      {headerPanel}
       {activeToolKind === "collision" && <CollisionPalette selected={collisionValue} onSelect={setCollisionValue} />}
       {data && (
         <MetatilePalette

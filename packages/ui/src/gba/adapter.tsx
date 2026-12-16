@@ -8,6 +8,8 @@ import { WorldCanvas } from "../components/WorldCanvas.js";
 import { PokemonIndicatorDialog } from "../components/PokemonIndicatorDialog.js";
 import { EncounterEditor } from "../shared/EncounterEditor.js";
 import { gbaEncounterFields } from "./encounterFields.js";
+import { HeaderPanel, useChangeCount } from "../shared/HeaderPanel.js";
+import { gbaHeaderFields } from "./headerFields.js";
 import { useMapGroups } from "../hooks/useMapGroups.js";
 import { brokenPathToDefect, useMapLayout } from "../hooks/useMapLayout.js";
 import { useWorldVisibility } from "../hooks/useWorldVisibility.js";
@@ -68,6 +70,12 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
   const [encountersFor, setEncountersFor] = useState<string | null>(null);
   useEffect(() => { setEncountersFor(null); }, [selected]);
   const openEncounters = GBA_CAPABILITIES.encounters && selected ? () => setEncountersFor(selected) : undefined;
+  // Plan 3 row 2d: the header section in the rail. The session has no revision number, so the pieces an Undo, Redo, save or
+  // discard replaces (the map, the flags) drive the panel's re-read.
+  const headerRevision = useChangeCount([editSession.map, editSession.isDirty, editSession.canUndo, editSession.canRedo]);
+  const headerPanelFor = (name: string | null) => name ? (
+    <HeaderPanel key={name} mapName={name} fields={gbaHeaderFields} reloadKey={headerRevision} session={{ applyFlags: flags => editSession.applyFlags?.(flags) }} />
+  ) : undefined;
   const selectedNow = useRef(selected);
   useEffect(() => { selectedNow.current = selected; }, [selected]);
 
@@ -135,7 +143,7 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
       <div className="app__map-editing" key="world-host">
         {contextLayout && defectsBanner}
         {contextLayout ? (
-          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} terrain={terrain} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} onOpenEncounters={contextLayout.map.name === selected ? openEncounters : undefined} mapName={contextLayout.map.name} data={contextLayout} editSession={editSession} editing={editing} renderCanvas={world} />
+          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} terrain={terrain} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} onOpenEncounters={contextLayout.map.name === selected ? openEncounters : undefined} headerPanel={contextLayout.map.name === selected ? headerPanelFor(selected) : undefined} mapName={contextLayout.map.name} data={contextLayout} editSession={editSession} editing={editing} renderCanvas={world} />
         ) : (
           <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} terrain={terrain} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} active={false} mapName={selected} data={layout.data} editSession={editSession} editing={editing} renderCanvas={world} />
         )}
@@ -158,7 +166,7 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
       selected && layout.data ? (
         <div className="app__map-editing">
           {defectsBanner}
-          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} terrain={terrain} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} onOpenEncounters={openEncounters} mapName={selected} data={layout.data} editSession={editSession} editing={editing} />
+          <MapEditingWorkspace blockEditorSpec={blockEditorSpec} patterns={patterns} terrain={terrain} onStrokeChain={s.onStrokeChain} hoveredMetatileId={hoveredMetatileId} onHoverMetatile={setHoveredMetatileId} onOpenEncounters={openEncounters} headerPanel={headerPanelFor(selected)} mapName={selected} data={layout.data} editSession={editSession} editing={editing} />
         </div>
       ) : null,
     renderWorld,
