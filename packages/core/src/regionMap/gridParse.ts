@@ -1,164 +1,165 @@
-import { createHash } from "node:crypto";
+// Pure text parsers for the GBA region-map sources (plan 15a, task 1b).
+// Everything here works on text only: no file access, never throws.
+
+/** Blank out `//` and block comments, keeping every newline and every offset. */
+export function stripComments(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i]!;
+    const next = text[i + 1];
+    if (ch === "/" && next === "/") {
+      while (i < text.length && text[i] !== "\n") {
+        out += text[i] === "\r" ? "\r" : " ";
+        i++;
+      }
+    } else if (ch === "/" && next === "*") {
+      out += "  ";
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) {
+        out += text[i] === "\n" || text[i] === "\r" ? text[i] : " ";
+        i++;
+      }
+      if (i < text.length) {
+        out += "  ";
+        i += 2;
+      }
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
+
+export function lineOf(text: string, offset: number): number {
+  let line = 1;
+  for (let i = 0; i < offset && i < text.length; i++) if (text[i] === "\n") line++;
+  return line;
+}
+
+// ---------------------------------------------------------------- expressions
+
+type Tok = { t: "num" | "name" | "op"; v: string };
+
+function tokenize(expr: string): Tok[] | null {
+  const toks: Tok[] = [];
+  let i = 0;
+  while (i < expr.length) {
+    const rest = expr.slice(i);
+    const ws = /^\s+/.exec(rest);
+    if (ws) {
+      i += ws[0].length;
+      continue;
+    }
+    const num = /^(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*/.exec(rest);
+    if (num) {
+      toks.push({ t: "num", v: num[0] });
+      i += num[0].length;
+      continue;
+    }
+    const name = /^[A-Za-z_]\w*/.exec(rest);
+    if (name) {
+      toks.push({ t: "name", v: name[0] });
+      i += name[0].length;
+      continue;
+    }
+    const ch = rest[0]!;
+    if ("+-*/()".includes(ch)) {
+      toks.push({ t: "op", v: ch });
+      i++;
+      continue;
+    }
+    return null;
+  }
+  return toks;
+}
+
+/** Integer expression (+ - * / parentheses, literals, defined names). Null when anything is unresolvable. */
+export function evalIntExpr(expr: string, defines: Map<string, number>): number | null {
+  const toks = tokenize(expr);
+  if (!toks || toks.length === 0) return null;
+  let pos = 0;
+  let failed = false;
+
+  const peek = (): Tok | undefined => toks[pos];
+  const sum = (): number => {
+    let left = product();
+    for (let t = peek(); t && t.t === "op" && (t.v === "+" || t.v === "-"); t = peek()) {
+      pos++;
+      const right = product();
+      left = t.v === "+" ? left + right : left - right;
+    }
+    return left;
+  };
+  const product = (): number => {
+    let left = unary();
+    for (let t = peek(); t && t.t === "op" && (t.v === "*" || t.v === "/"); t = peek()) {
+      pos++;
+      const right = unary();
+      if (t.v === "/" && right === 0) {
+        failed = true;
+        return 0;
+      }
+      left = t.v === "*" ? left * right : Math.trunc(left / right);
+    }
+    return left;
+  };
+  const unary = (): number => {
+    const t = peek();
+    if (t && t.t === "op" && t.v === "-") {
+      pos++;
+      return -unary();
+    }
+    return atom();
+  };
+  const atom = (): number => {
+    const t = peek();
+    if (!t) {
+      failed = true;
+      return 0;
+    }
+    pos++;
+    if (t.t === "num") return parseInt(t.v.replace(/[uUlL]+$/, ""), t.v.toLowerCase().startsWith("0x") ? 16 : 10);
+    if (t.t === "name") {
+      const v = defines.get(t.v);
+      if (v === undefined) {
+        failed = true;
+        return 0;
+      }
+      return v;
+    }
+    if (t.v === "(") {
+      const v = sum();
+      const close = peek();
+      if (!close || close.v !== ")") failed = true;
+      else pos++;
+      return v;
+    }
+    failed = true;
+    return 0;
+  };
+
+  const value = sum();
+  if (failed || pos !== toks.length) return null;
+  return value;
+}
 
 export function parseDefines(text: string): Map<string, number> {
   const defines = new Map<string, number>();
-  const lines = text.split(/\r?\n/);
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith("#define")) continue;
-
-    const parts = trimmed.split(/\s+/);
-    if (parts.length < 3) continue;
-
-    const name = parts[1];
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue;
-    if (name.includes("(")) continue;
-
-    const exprParts = parts.slice(2);
-    const commentIdx = exprParts.findIndex(p => p === "//");
-    const exprText = (commentIdx >= 0 ? exprParts.slice(0, commentIdx) : exprParts).join(" ");
-
-    if (exprText.includes("/*")) {
-      const blockCommentIdx = exprText.indexOf("/*");
-      const endIdx = exprText.indexOf("*/", blockCommentIdx);
-      if (endIdx >= 0) {
-        const before = exprText.slice(0, blockCommentIdx);
-        const after = exprText.slice(endIdx + 2);
-        exprText = before + after;
-      }
-    }
-
-    try {
-      const value = evaluateExpression(exprText, defines);
-      if (value !== null) {
-        defines.set(name, value);
-      }
-    } catch {
-    }
+  for (const line of stripComments(text).split(/\r?\n/)) {
+    const m = /^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(\()?[ \t]*(.*)$/.exec(line);
+    if (!m || m[2] !== undefined) continue;
+    const name = m[1];
+    const body = m[3];
+    if (name === undefined || body === undefined || body.trim() === "") continue;
+    const value = evalIntExpr(body, defines);
+    if (value !== null) defines.set(name, value);
   }
-
   return defines;
 }
 
-function evaluateExpression(expr: string, defines: Map<string, number>): number | null {
-  const tokens = tokenize(expr);
-  if (tokens.length === 0) return null;
-  return parseExpression(tokens, defines);
-}
-
-function tokenize(expr: string): Array<{ type: "num" | "name" | "op" | "paren"; value: string }> {
-  const tokens: Array<{ type: "num" | "name" | "op" | "paren"; value: string }> = [];
-  let i = 0;
-
-  while (i < expr.length) {
-    const ch = expr[i];
-    if (/\s/.test(ch)) {
-      i++;
-      continue;
-    }
-
-    if (ch === "(" || ch === ")") {
-      tokens.push({ type: "paren", value: ch });
-      i++;
-      continue;
-    }
-
-    if (/[+\-*/]/.test(ch)) {
-      tokens.push({ type: "op", value: ch });
-      i++;
-      continue;
-    }
-
-    if (/[0-9]/.test(ch)) {
-      let start = i;
-      if (ch === "0" && i + 1 < expr.length && expr[i + 1] === "x") {
-        i += 2;
-        while (i < expr.length && /[0-9a-fA-F]/.test(expr[i])) i++;
-      } else {
-        while (i < expr.length && /[0-9]/.test(expr[i])) i++;
-      }
-      tokens.push({ type: "num", value: expr.slice(start, i) });
-      continue;
-    }
-
-    if (/[A-Za-z_]/.test(ch)) {
-      let start = i;
-      while (i < expr.length && /[A-Za-z0-9_]/.test(expr[i])) i++;
-      tokens.push({ type: "name", value: expr.slice(start, i) });
-      continue;
-    }
-
-    i++;
-  }
-
-  return tokens;
-}
-
-function parseExpression(tokens: Array<{ type: string; value: string }>, defines: Map<string, number>): number {
-  let pos = 0;
-
-  function parseTerm(): number {
-    let left = parseFactor();
-    while (pos < tokens.length && (tokens[pos].value === "*" || tokens[pos].value === "/")) {
-      const op = tokens[pos].value;
-      pos++;
-      const right = parseFactor();
-      left = op === "*" ? left * right : Math.floor(left / right);
-    }
-    return left;
-  }
-
-  function parseFactor(): number {
-    if (pos >= tokens.length) throw new Error("unexpected end");
-
-    const token = tokens[pos];
-    if (token.type === "num") {
-      pos++;
-      if (token.value.startsWith("0x")) {
-        return parseInt(token.value.slice(2), 16);
-      }
-      return parseInt(token.value, 10);
-    }
-
-    if (token.type === "name") {
-      pos++;
-      const val = defines.get(token.value);
-      if (val === undefined) throw new Error(`unknown name: ${token.value}`);
-      return val;
-    }
-
-    if (token.value === "(") {
-      pos++;
-      const val = parseExpressionInner();
-      if (pos >= tokens.length || tokens[pos].value !== ")") throw new Error("missing )");
-      pos++;
-      return val;
-    }
-
-    if (token.value === "-") {
-      pos++;
-      return -parseFactor();
-    }
-
-    throw new Error(`unexpected token: ${token.value}`);
-  }
-
-  function parseExpressionInner(): number {
-    let left = parseTerm();
-    while (pos < tokens.length && (tokens[pos].value === "+" || tokens[pos].value === "-")) {
-      const op = tokens[pos].value;
-      pos++;
-      const right = parseTerm();
-      left = op === "+" ? left + right : left - right;
-    }
-    return left;
-  }
-
-  const result = parseExpressionInner();
-  if (pos !== tokens.length) throw new Error("trailing tokens");
-  return result;
-}
+// ---------------------------------------------------------------- grids
 
 export interface GridDecl {
   name: string;
@@ -169,248 +170,130 @@ export interface GridDecl {
   error: string | null;
 }
 
-export function parseGridDecls(text: string): GridDecl[] {
-  const result: GridDecl[] = [];
-  const lines = text.split(/\r?\n/);
-
-  let inBlockComment = false;
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-    const processed = processLine(line, inBlockComment);
-    inBlockComment = processed.inBlockComment;
-
-    if (processed.line !== null) {
-      const decl = tryParseGridDecl(processed.line, i + 1, lines, inBlockComment);
-      if (decl) {
-        result.push(decl);
-      }
-    }
-
-    i++;
-  }
-
-  return result;
+interface InitItem {
+  designator: string | null;
+  value: string | InitNode;
+}
+interface InitNode {
+  items: InitItem[];
 }
 
-function processLine(line: string, inBlockComment: boolean): { line: string | null; inBlockComment: boolean } {
-  let result = "";
-  let i = 0;
-  let inBlock = inBlockComment;
+/** Parse the `{ ... }` starting at `start` (which must be `{`). Returns null when unbalanced. */
+function parseInit(text: string, start: number): { node: InitNode; end: number } | null {
+  let pos = start + 1;
+  const items: InitItem[] = [];
+  for (;;) {
+    while (pos < text.length && /[\s,]/.test(text[pos]!)) pos++;
+    if (pos >= text.length) return null;
+    if (text[pos] === "}") return { node: { items }, end: pos + 1 };
 
-  while (i < line.length) {
-    if (inBlock) {
-      if (i + 1 < line.length && line[i] === "*" && line[i + 1] === "/") {
-        inBlock = false;
-        i += 2;
-      } else {
-        i++;
-      }
+    let designator: string | null = null;
+    if (text[pos] === "[") {
+      const close = text.indexOf("]", pos);
+      if (close < 0) return null;
+      designator = text.slice(pos + 1, close).trim();
+      pos = close + 1;
+      while (pos < text.length && /\s/.test(text[pos]!)) pos++;
+      if (text[pos] === "=") pos++;
+      while (pos < text.length && /\s/.test(text[pos]!)) pos++;
+    }
+
+    if (text[pos] === "{") {
+      const inner = parseInit(text, pos);
+      if (!inner) return null;
+      items.push({ designator, value: inner.node });
+      pos = inner.end;
       continue;
     }
 
-    if (i + 1 < line.length && line[i] === "/" && line[i + 1] === "/") {
-      break;
+    let depth = 0;
+    const begin = pos;
+    while (pos < text.length) {
+      const ch = text[pos]!;
+      if (ch === "(") depth++;
+      else if (ch === ")") depth--;
+      else if (depth <= 0 && (ch === "," || ch === "}" || ch === "{")) break;
+      pos++;
     }
-
-    if (i + 1 < line.length && line[i] === "/" && line[i + 1] === "*") {
-      inBlock = true;
-      i += 2;
-      continue;
-    }
-
-    result += line[i];
-    i++;
-  }
-
-  return { line: result.trim(), inBlockComment: inBlock };
-}
-
-function tryParseGridDecl(cleanLine: string, startLine: number, allLines: string[], initialInBlock: boolean): GridDecl | null {
-  const match = cleanLine.match(/^(?:static\s+)?(?:const\s+)?(\w+(?:_u8_t)?)\s+(\w+)\s*((?:\[\s*[^\]]*\s*\]){2,3})\s*=/);
-  if (!match) return null;
-
-  const elementType = match[1];
-  const name = match[2];
-  const dimsStr = match[3];
-
-  if (name === "RegionMapLocation" || elementType === "RegionMapLocation" || elementType === "struct") {
-    return null;
-  }
-
-  const dimMatches = dimsStr.match(/\[\s*([^\]]*)\s*\]/g);
-  if (!dimMatches || (dimMatches.length !== 2 && dimMatches.length !== 3)) {
-    return null;
-  }
-
-  const dims = dimMatches.map(d => d.slice(1, -1).trim());
-
-  let braceCount = (cleanLine.match(/{/g) || []).length - (cleanLine.match(/}/g) || []).length;
-  let bodyLines = [cleanLine.substring(cleanLine.indexOf("=") + 1)];
-  let j = startLine;
-  let inBlockComment = initialInBlock;
-
-  while (j < allLines.length && braceCount > 0) {
-    const processed = processLine(allLines[j], inBlockComment);
-    inBlockComment = processed.inBlockComment;
-    if (processed.line !== null) {
-      bodyLines.push(processed.line);
-      braceCount += (processed.line.match(/{/g) || []).length;
-      braceCount -= (processed.line.match(/}/g) || []).length;
-    }
-    j++;
-  }
-
-  if (braceCount !== 0) {
-    return {
-      name,
-      elementType,
-      dims,
-      layers: [],
-      line: startLine,
-      error: "unbalanced braces",
-    };
-  }
-
-  const bodyText = bodyLines.join(" ").trim();
-
-  if (dims.length === 2) {
-    const layers = parse2DGridBody(bodyText);
-    if (layers === null) {
-      return { name, elementType, dims, layers: [], line: startLine, error: "invalid 2D grid body" };
-    }
-    return { name, elementType, dims, layers: [{ label: null, rows: layers }], line: startLine, error: null };
-  } else {
-    const layers = parse3DGridBody(bodyText);
-    if (layers === null) {
-      return { name, elementType, dims, layers: [], line: startLine, error: "invalid 3D grid body" };
-    }
-    return { name, elementType, dims, layers, line: startLine, error: null };
+    if (pos >= text.length) return null;
+    const token = text.slice(begin, pos).trim();
+    if (token !== "") items.push({ designator, value: token });
   }
 }
 
-function parse2DGridBody(text: string): string[][] | null {
+function rowOf(node: InitNode): string[] | null {
+  const cells: string[] = [];
+  for (const item of node.items) {
+    if (typeof item.value !== "string") return null;
+    cells.push(item.value);
+  }
+  return cells;
+}
+
+function rowsOf(node: InitNode): string[][] | null {
   const rows: string[][] = [];
-  let depth = 0;
-  let currentRow: string[] = [];
-  let currentCell = "";
-  let inRow = false;
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-
-    if (ch === "{") {
-      depth++;
-      if (depth === 2) {
-        inRow = true;
-        currentCell = "";
-      }
-      continue;
-    }
-
-    if (ch === "}") {
-      if (depth === 2 && inRow) {
-        if (currentCell.trim()) currentRow.push(currentCell.trim());
-        rows.push(currentRow);
-        currentRow = [];
-        inRow = false;
-      }
-      depth--;
-      continue;
-    }
-
-    if (ch === ",") {
-      if (depth === 2 && inRow) {
-        currentRow.push(currentCell.trim());
-        currentCell = "";
-      }
-      continue;
-    }
-
-    if (depth >= 2) {
-      currentCell += ch;
-    }
+  for (const item of node.items) {
+    if (typeof item.value === "string") return null;
+    const row = rowOf(item.value);
+    if (!row) return null;
+    rows.push(row);
   }
-
-  return rows.length > 0 ? rows : null;
+  return rows;
 }
 
-function parse3DGridBody(text: string): { label: string | null; rows: string[][] }[] | null {
+function layersOf(node: InitNode): { label: string | null; rows: string[][] }[] | null {
   const layers: { label: string | null; rows: string[][] }[] = [];
-  let currentLabel: string | null = null;
-  let currentLayerRows: string[][] = [];
-  let depth = 0;
-  let currentRow: string[] = [];
-  let currentCell = "";
-  let inRow = false;
-  let inLayerLabel = false;
-  let labelBuffer = "";
+  for (const item of node.items) {
+    if (typeof item.value === "string") return null;
+    const rows = rowsOf(item.value);
+    if (!rows) return null;
+    layers.push({ label: item.designator, rows });
+  }
+  return layers;
+}
 
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
+const GRID_DECL_RE = /([A-Za-z_]\w*)\s+([A-Za-z_]\w*)((?:\s*\[[^[\]]*\]){2,3})\s*=\s*\{/g;
 
-    if (ch === "[" && !inRow) {
-      inLayerLabel = true;
-      labelBuffer = "";
+export function parseGridDecls(text: string): GridDecl[] {
+  const clean = stripComments(text);
+  const result: GridDecl[] = [];
+  GRID_DECL_RE.lastIndex = 0;
+  for (let m = GRID_DECL_RE.exec(clean); m; m = GRID_DECL_RE.exec(clean)) {
+    const elementType = m[1];
+    const name = m[2];
+    const dimsText = m[3];
+    if (elementType === undefined || name === undefined || dimsText === undefined) continue;
+    if (elementType === "RegionMapLocation") continue;
+
+    const dims = [...dimsText.matchAll(/\[([^[\]]*)\]/g)].map(d => (d[1] ?? "").trim());
+    const braceAt = m.index + m[0].length - 1;
+    const line = lineOf(clean, m.index + m[0].indexOf(name, elementType.length));
+    const fail = (error: string): GridDecl => ({ name, elementType, dims, layers: [], line, error });
+
+    const parsed = parseInit(clean, braceAt);
+    if (!parsed) {
+      result.push(fail("unbalanced braces"));
       continue;
     }
+    GRID_DECL_RE.lastIndex = parsed.end;
 
-    if (inLayerLabel) {
-      if (ch === "]") {
-        currentLabel = labelBuffer.trim();
-        inLayerLabel = false;
-      } else {
-        labelBuffer += ch;
-      }
-      continue;
-    }
-
-    if (ch === "=" && i + 1 < text.length && text[i + 1] === "{" && depth === 0) {
-      i++;
-      depth = 1;
-      continue;
-    }
-
-    if (ch === "{") {
-      depth++;
-      if (depth === 2) {
-        inRow = true;
-        currentCell = "";
-      }
-      continue;
-    }
-
-    if (ch === "}") {
-      if (depth === 2 && inRow) {
-        if (currentCell.trim()) currentRow.push(currentCell.trim());
-        currentLayerRows.push(currentRow);
-        currentRow = [];
-        inRow = false;
-      }
-      depth--;
-      if (depth === 0 && currentLayerRows.length > 0) {
-        layers.push({ label: currentLabel, rows: currentLayerRows });
-        currentLayerRows = [];
-        currentLabel = null;
-      }
-      continue;
-    }
-
-    if (ch === ",") {
-      if (depth === 2 && inRow) {
-        currentRow.push(currentCell.trim());
-        currentCell = "";
-      }
-      continue;
-    }
-
-    if (depth >= 2) {
-      currentCell += ch;
+    if (dims.length === 2) {
+      const rows = rowsOf(parsed.node);
+      result.push(
+        rows
+          ? { name, elementType, dims, layers: [{ label: null, rows }], line, error: null }
+          : fail("a layer or a cell was found where a row of cells was expected"),
+      );
+    } else {
+      const layers = layersOf(parsed.node);
+      result.push(
+        layers
+          ? { name, elementType, dims, layers, line, error: null }
+          : fail("a row or a cell was found where a layer was expected"),
+      );
     }
   }
-
-  return layers.length > 0 ? layers : null;
+  return result;
 }
 
 export interface Grid {
@@ -422,56 +305,40 @@ export interface Grid {
   line: number;
 }
 
-export type ResolvedGrid = { ok: true; grid: Grid } | { ok: false; code: "GRID_SIZE_UNRESOLVED" | "GRID_SHAPE"; message: string };
-
-function resolveDimToken(token: string, defines: Map<string, number>): number | null {
-  try {
-    return evaluateExpression(token, defines);
-  } catch {
-    return null;
-  }
-}
+export type ResolvedGrid =
+  | { ok: true; grid: Grid }
+  | { ok: false; code: "GRID_SIZE_UNRESOLVED" | "GRID_SHAPE"; message: string };
 
 export function resolveGrid(decl: GridDecl, defines: Map<string, number>): ResolvedGrid {
-  if (decl.error !== null) {
-    return { ok: false, code: "GRID_SHAPE", message: decl.error };
+  if (decl.error !== null) return { ok: false, code: "GRID_SHAPE", message: decl.error };
+
+  const threeD = decl.dims.length === 3;
+  const layersTok = threeD ? decl.dims[0] : undefined;
+  const rowsTok = decl.dims[threeD ? 1 : 0];
+  const colsTok = decl.dims[threeD ? 2 : 1];
+  if (rowsTok === undefined || colsTok === undefined) {
+    return { ok: false, code: "GRID_SHAPE", message: "the declaration has no row/column dimensions" };
   }
 
-  const rowsToken = decl.dims[0];
-  const colsToken = decl.dims[1];
+  const rows = evalIntExpr(rowsTok, defines);
+  if (rows === null) return { ok: false, code: "GRID_SIZE_UNRESOLVED", message: `unresolved dimension ${rowsTok}` };
+  const cols = evalIntExpr(colsTok, defines);
+  if (cols === null) return { ok: false, code: "GRID_SIZE_UNRESOLVED", message: `unresolved dimension ${colsTok}` };
 
-  const rows = resolveDimToken(rowsToken, defines);
-  if (rows === null) {
-    return { ok: false, code: "GRID_SIZE_UNRESOLVED", message: `unresolved dimension: ${rowsToken}` };
-  }
-
-  const cols = resolveDimToken(colsToken, defines);
-  if (cols === null) {
-    return { ok: false, code: "GRID_SIZE_UNRESOLVED", message: `unresolved dimension: ${colsToken}` };
-  }
-
-  let layersCount: number | null = null;
-  if (decl.dims.length === 3) {
-    layersCount = resolveDimToken(decl.dims[2], defines);
-  }
-
-  let expectedLayers = decl.layers.length;
-  if (layersCount !== null && layersCount !== expectedLayers) {
-    return { ok: false, code: "GRID_SHAPE", message: `layer count ${layersCount} differs from body ${expectedLayers}` };
-  }
-
-  const layers = decl.layers.map(l => ({
-    label: l.label,
-    cells: l.rows,
-  }));
-
-  for (const layer of layers) {
-    if (layer.cells.length !== rows) {
-      return { ok: false, code: "GRID_SHAPE", message: `row count ${layer.cells.length} differs from declared ${rows}` };
+  if (layersTok !== undefined) {
+    const layerCount = evalIntExpr(layersTok, defines);
+    if (layerCount !== null && layerCount !== decl.layers.length) {
+      return { ok: false, code: "GRID_SHAPE", message: `layer count ${layerCount} differs from the ${decl.layers.length} layers in the body` };
     }
-    for (const row of layer.cells) {
+  }
+
+  for (const layer of decl.layers) {
+    if (layer.rows.length !== rows) {
+      return { ok: false, code: "GRID_SHAPE", message: `row count ${layer.rows.length} differs from the declared ${rows}` };
+    }
+    for (const row of layer.rows) {
       if (row.length !== cols) {
-        return { ok: false, code: "GRID_SHAPE", message: `cell count ${row.length} differs from declared ${cols}` };
+        return { ok: false, code: "GRID_SHAPE", message: `a row has ${row.length} cells, the declared width is ${cols}` };
       }
     }
   }
@@ -481,7 +348,7 @@ export function resolveGrid(decl: GridDecl, defines: Map<string, number>): Resol
     grid: {
       name: decl.name,
       elementType: decl.elementType,
-      layers,
+      layers: decl.layers.map(l => ({ label: l.label, cells: l.rows })),
       rows,
       cols,
       line: decl.line,
@@ -500,53 +367,37 @@ export interface Footprint {
 }
 
 export function gridFootprints(grid: Grid): Footprint[] {
-  const sectionMap = new Map<string, { minX: number; minY: number; maxX: number; maxY: number; cells: number; layerSet: Set<number> }>();
-
-  for (let layerIdx = 0; layerIdx < grid.layers.length; layerIdx++) {
-    const layer = grid.layers[layerIdx];
-    for (let row = 0; row < layer.cells.length; row++) {
-      const cells = layer.cells[row];
-      for (let col = 0; col < cells.length; col++) {
-        const cell = cells[col];
-        if (cell === "MAPSEC_NONE" || cell === "0") continue;
-
-        const existing = sectionMap.get(cell);
-        if (!existing) {
-          sectionMap.set(cell, {
-            minX: col,
-            minY: row,
-            maxX: col,
-            maxY: row,
-            cells: 1,
-            layerSet: new Set([layerIdx]),
-          });
-        } else {
-          existing.minX = Math.min(existing.minX, col);
-          existing.minY = Math.min(existing.minY, row);
-          existing.maxX = Math.max(existing.maxX, col);
-          existing.maxY = Math.max(existing.maxY, row);
-          existing.cells++;
-          existing.layerSet.add(layerIdx);
+  const found = new Map<string, { x0: number; y0: number; x1: number; y1: number; cells: number; layers: Set<number> }>();
+  grid.layers.forEach((layer, li) => {
+    layer.cells.forEach((row, y) => {
+      row.forEach((cell, x) => {
+        if (cell === "MAPSEC_NONE" || cell === "0") return;
+        const f = found.get(cell);
+        if (!f) {
+          found.set(cell, { x0: x, y0: y, x1: x, y1: y, cells: 1, layers: new Set([li]) });
+          return;
         }
-      }
-    }
-  }
-
-  const result: Footprint[] = [];
-  for (const [section, data] of sectionMap.entries()) {
-    result.push({
-      section,
-      x: data.minX,
-      y: data.minY,
-      w: data.maxX - data.minX + 1,
-      h: data.maxY - data.minY + 1,
-      cells: data.cells,
-      layers: Array.from(data.layerSet).sort((a, b) => a - b),
+        f.x0 = Math.min(f.x0, x);
+        f.y0 = Math.min(f.y0, y);
+        f.x1 = Math.max(f.x1, x);
+        f.y1 = Math.max(f.y1, y);
+        f.cells++;
+        f.layers.add(li);
+      });
     });
-  }
-
-  return result;
+  });
+  return [...found].map(([section, f]) => ({
+    section,
+    x: f.x0,
+    y: f.y0,
+    w: f.x1 - f.x0 + 1,
+    h: f.y1 - f.y0 + 1,
+    cells: f.cells,
+    layers: [...f.layers].sort((a, b) => a - b),
+  }));
 }
+
+// ---------------------------------------------------------------- entry tables
 
 export interface EntryRow {
   section: string;
@@ -565,141 +416,75 @@ export interface EntryTable {
   badRows: { line: number; text: string }[];
 }
 
-function parseEntryTableBody(text: string, startLine: number): { rows: EntryRow[]; badRows: { line: number; text: string }[] } {
-  const rows: EntryRow[] = [];
-  const badRows: { line: number; text: string }[] = [];
+const ENTRY_TABLE_RE = /\bRegionMapLocation\s+([A-Za-z_]\w*)\s*\[\s*\]\s*=\s*\{/g;
+const ENTRY_ROW_RE = /\[\s*([A-Za-z_]\w*)\s*\]\s*=\s*\{([^{}]*)\}/g;
+const INT_RE = /^-?\d+$/;
 
-  let braceDepth = 0;
-  let currentRow = "";
-  let rowStartLine = startLine;
-  let inBrace = false;
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-
-    if (ch === "{") {
-      if (braceDepth === 0) {
-        inBrace = true;
-        currentRow = "";
-      } else {
-        currentRow += ch;
-      }
-      braceDepth++;
-      continue;
-    }
-
-    if (ch === "}") {
-      braceDepth--;
-      if (braceDepth === 0 && inBrace) {
-        inBrace = false;
-        const rowText = currentRow.trim();
-        if (rowText) {
-          const parsed = parseEntryRow(rowText, rowStartLine);
-          if (parsed) {
-            rows.push(parsed);
-          } else {
-            badRows.push({ line: rowStartLine, text: rowText });
-          }
-        }
-      } else if (inBrace) {
-        currentRow += ch;
-      }
-      continue;
-    }
-
-    if (inBrace) {
-      if (ch === "\n") {
-        rowStartLine++;
-      }
-      currentRow += ch;
-    }
-  }
-
-  return { rows, badRows };
-}
-
-function parseEntryRow(text: string, line: number): EntryRow | null {
-  const cleanText = text.replace(/,?\s*\/\/.*$/, "").trim();
-  if (!cleanText) return null;
-
-  const match = cleanText.match(/^\s*\[([^\]]+)\]\s*=\s*\{([^}]+)\}\s*,?/);
-  if (!match) return null;
-
-  const section = match[1].trim();
-  const fieldsText = match[2].trim();
-
+function parseEntryFields(section: string, fieldsText: string, line: number): EntryRow | null {
   const fields = fieldsText.split(",").map(f => f.trim());
+  if (fields.length > 0 && fields[fields.length - 1] === "") fields.pop();
   if (fields.length < 5) return null;
-
-  const x = parseInt(fields[0], 10);
-  const y = parseInt(fields[1], 10);
-  const width = parseInt(fields[2], 10);
-  const height = parseInt(fields[3], 10);
-
-  if (isNaN(x) || isNaN(y) || isNaN(width) || isNaN(height)) return null;
-
-  const nameRef = fields[4].trim();
-
+  const nums = fields.slice(0, 4);
+  if (!nums.every(f => INT_RE.test(f))) return null;
+  const [x, y, width, height] = nums.map(Number);
+  const nameRef = fields[4];
+  if (x === undefined || y === undefined || width === undefined || height === undefined) return null;
+  if (nameRef === undefined || nameRef === "") return null;
   return { section, x, y, width, height, nameRef, line };
 }
 
-export function parseEntryTables(text: string): EntryTable[] {
-  const result: EntryTable[] = [];
-  const lines = text.split(/\r?\n/);
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    const match = line.match(/^(?:static\s+)?(?:const\s+)?(?:struct\s+)?RegionMapLocation\s+(\w+)\s*\[\s*\]\s*=/);
-    if (!match) continue;
-
-    const name = match[1];
-    const tableLine = i + 1;
-
-    let braceCount = (lines[i].match(/{/g) || []).length - (lines[i].match(/}/g) || []).length;
-    let bodyLines = [lines[i].substring(lines[i].indexOf("=") + 1)];
-    let j = i + 1;
-
-    while (j < lines.length && braceCount > 0) {
-      const l = lines[j];
-      bodyLines.push(l);
-      braceCount += (l.match(/{/g) || []).length;
-      braceCount -= (l.match(/}/g) || []).length;
-      j++;
-    }
-
-    const bodyText = bodyLines.join("\n");
-    const { rows, badRows } = parseEntryTableBody(bodyText, tableLine + 1);
-
-    result.push({ name, line: tableLine, rows, badRows });
+function matchingBrace(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return i;
   }
-
-  return result;
+  return text.length;
 }
+
+export function parseEntryTables(text: string): EntryTable[] {
+  const clean = stripComments(text);
+  const tables: EntryTable[] = [];
+  ENTRY_TABLE_RE.lastIndex = 0;
+  for (let m = ENTRY_TABLE_RE.exec(clean); m; m = ENTRY_TABLE_RE.exec(clean)) {
+    const name = m[1];
+    if (name === undefined) continue;
+    const open = m.index + m[0].length - 1;
+    const close = matchingBrace(clean, open);
+    const body = clean.slice(open + 1, close);
+    const rows: EntryRow[] = [];
+    const badRows: { line: number; text: string }[] = [];
+    for (const r of body.matchAll(ENTRY_ROW_RE)) {
+      const offset = open + 1 + r.index;
+      const line = lineOf(clean, offset);
+      const row = parseEntryFields(r[1] ?? "", r[2] ?? "", line);
+      if (row) rows.push(row);
+      else badRows.push({ line, text: text.slice(offset, offset + r[0].length).trim() });
+    }
+    tables.push({ name, line: lineOf(clean, m.index + m[0].indexOf(name)), rows, badRows });
+    ENTRY_TABLE_RE.lastIndex = Math.max(close, m.index + m[0].length);
+  }
+  return tables;
+}
+
+// ---------------------------------------------------------------- misc
 
 export function isGeneratedHeader(text: string): boolean {
-  const lines = text.split(/\r?\n/);
-  for (let i = 0; i < Math.min(10, lines.length); i++) {
-    if (/DO NOT MODIFY THIS FILE/i.test(lines[i])) {
-      return true;
-    }
-  }
-  return false;
+  return text.split(/\r?\n/).slice(0, 10).some(l => /DO NOT MODIFY THIS FILE/i.test(l));
 }
 
+const ONE_DIM_RE = /([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*\[[^[\]]*\]\s*=\s*\{/g;
+
 export function parseOneDimLists(text: string): { name: string; line: number }[] {
+  const clean = stripComments(text);
   const result: { name: string; line: number }[] = [];
-  const lines = text.split(/\r?\n/);
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    const match = line.match(/^(?:static\s+)?(?:const\s+)?\w+\s+(\w+)\s*\[[^\]]*\]\s*=/);
-    if (!match) continue;
-
-    const name = match[1];
-    if ((name.startsWith("sRegionMap") || name.includes("Section")) && !name.includes("RegionMapLocation")) {
-      result.push({ name, line: i + 1 });
-    }
+  ONE_DIM_RE.lastIndex = 0;
+  for (let m = ONE_DIM_RE.exec(clean); m; m = ONE_DIM_RE.exec(clean)) {
+    const type = m[1];
+    const name = m[2];
+    if (type === undefined || name === undefined || type === "RegionMapLocation") continue;
+    if (!name.startsWith("sRegionMap") && !name.includes("Section")) continue;
+    result.push({ name, line: lineOf(clean, m.index + m[0].indexOf(name, type.length)) });
   }
-
   return result;
 }
