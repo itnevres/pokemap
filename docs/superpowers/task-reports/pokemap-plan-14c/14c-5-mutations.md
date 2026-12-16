@@ -1,0 +1,24 @@
+# 14C-5 mutation checks
+
+| Mutant | Result | First failing tests |
+|---|---|---|
+| M1 layout_version defaulted to emerald | KILLED | × refuses: no layoutVersion when the siblings carr… 43ms; FAIL  /node/ packages/core/test/edit/newMap.test.ts > refusals (each leaves files empty and the fixture untouched) > refuses: no layoutVersion |
+| M2 layout always gets the fallback keys (border_width when siblings lack it) | KILLED | × with no border_width, border_height or layout_version in the siblings, a blank plan needs no layoutVersion 25ms; FAIL  /node/ packages/core/test/edit/newMap.test.ts > layout key-set variants > with  |
+| M3 scripts.inc entry replaced by a build-output header.inc | KILLED | × plans exactly the eight files, in order 31ms; × new scripts.inc is the standard stub 27ms; FAIL  /node/ packages/core/test/edit/newMap.test.ts > Case A: blank Delta, neighbour Alpha on the right at  |
+| M4 skip the group registration | SKIPPED: pattern count 0 |  |
+| M5 forget the .include line | KILLED | × event_scripts.s includes Delta's scripts right after Alpha's include 30ms; × the include goes after Beta's include and the group after Beta 21ms; × the include goes after the LAST include line (Hall |
+| M6 reciprocal offset not negated | KILLED | × new map.json is the Alpha-shaped object with the header override and the reciprocal link 35ms; × Epsilon's map.json has the standard keys, Beta's header values and the reciprocal link 22ms; × apply: |
+| M7 dry parse ignores the injected readers | KILLED | × GENERATED_UNREADABLE when the generated map parses to a different id 43ms; × GENERATED_UNREADABLE when the re-parsed layouts drop the new layout 33ms; FAIL  /node/ packages/core/test/edit/newMap.tes |
+| M8 dry parse drops the new map id check | KILLED | × GENERATED_UNREADABLE when the generated map parses to a different id 40ms; FAIL  /node/ packages/core/test/edit/newMap.test.ts > refusals (each leaves files empty and the fixture untouched) > GENERA |
+| M9 default fill elevation 0 | KILLED | × with no fill, the default fill is the neighbour's first border block: 10 30 x6 29ms; FAIL  /node/ packages/core/test/edit/newMap.test.ts > Case A: blank Delta, neighbour Alpha on the right at offset |
+| M10 border copied even when tilesets differ | KILLED | × a secondary tileset other than Alpha's makes the border the fill repeated: 01 30 x4 30ms; FAIL  /node/ packages/core/test/edit/newMap.test.ts > Case A: blank Delta, neighbour Alpha on the right at o |
+| M11 shared key sets allowed in the key-set vote | KILLED | × map.json has exactly the standard 18 keys with Alpha's header, not shared_scripts_map 28ms; × key-set fallback: an Indoor group of only shared-script maps votes with the project-wide key set 21ms; F |
+| M12 include placed before the neighbour line | SKIPPED: pattern count 0 |  |
+| M13 neighbour connections list replaced not appended | KILLED | × warns only ONE_WAY (Beta's link to Gamma has no reciprocal) 32ms; × map.bin is the 2x2 fill 0x3402 (02 34), and border.bin is Beta's border bytes 24ms; × Epsilon's map.json has the standard keys, Be |
+| M14 SIZE_LIMIT off by one | KILLED | × accepts exactly MAX_MAP_DATA_SIZE blocks (128x80 = 10240) 21ms; FAIL  /node/ packages/core/test/edit/newMap.test.ts > refusals (each leaves files empty and the fixture untouched) > accepts exactly M |
+| M15 warnings dropped | KILLED | × warns only ONE_WAY (Beta's link to Gamma has no reciprocal) 25ms; FAIL  /node/ packages/core/test/edit/newMap.test.ts > Case B: blank Epsilon, neighbour Beta on the left at offset -1 > warns only ON |
+| M16 map folder collision unchecked | KILLED | × refuses: data/maps/Folder1 already exists on disk 45ms; FAIL  /node/ packages/core/test/edit/newMap.test.ts > refusals (each leaves files empty and the fixture untouched) > refuses: data/maps/Folder |
+| M17 map id collision unchecked | KILLED | × refuses: mapId MAP_BETA is already used 53ms; FAIL  /node/ packages/core/test/edit/newMap.test.ts > refusals (each leaves files empty and the fixture untouched) > refuses: mapId MAP_BETA is already  |
+| M18 copy source uses blank layout version rule (no source version) | KILLED | × the new layout is Beta's size, tilesets and layout_version 30ms; × map.bin and border.bin are Beta's bytes 23ms; × map.json has exactly the standard 18 keys with Alpha's header, not shared_scripts_m |
+| M19 new map keeps connections 0 even with a link | KILLED | × refuses nothing and warns about nothing 39ms; × plans exactly the eight files, in order 27ms; × new map.bin is six copies of fill 0x3001 (01 30), and is new 25ms |
+| M20 layouts.json element not last (insert at index 0) | KILLED | × layouts.json gains the Delta element after Gamma and is otherwise byte-identical 32ms; × the new layout is Beta's size, tilesets and layout_version 23ms; × default ids: MtPyre_1F, NewBarkTown and Ro |
