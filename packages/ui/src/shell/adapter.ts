@@ -7,6 +7,7 @@ import type { UseDungeonsResult } from "../hooks/useDungeons.js";
 import type { UseContextEditingArgs, ContextEditing } from "../shared/useContextEditing.js";
 import type { useStrokeChainRegistry } from "../shared/useStrokeChain.js";
 import type { PatternLibrary } from "../shared/patternApi.js";
+import type { TerrainLibrary } from "../shared/terrainApi.js";
 
 export type Family = "gba" | "gbc";
 export type Mode = "map" | "world" | "dungeon";
@@ -19,22 +20,23 @@ export interface Capabilities {
   pokemonIndicator: boolean;             // read: toolbar "Pok\u00e9mon Indicator"
   signTool: boolean;            // read: toolbar Sign tool
   blockEditor: boolean;         // read: toolbar Edit block tool (toolsFor)
+  terrain: boolean;             // read: toolbar Terrain tool (toolsFor)
   timeOfDay: boolean;           // read: header slot
   encounters: boolean;          // read: toolbar "Encounters" button and the Indicator dialog's "Edit encounters" (Plan 3 row 3e)
 }
 
 export const GBA_CAPABILITIES: Capabilities = {
-  collisionTool: true, elevationOverlay: true, addEvent: true, pokemonIndicator: true, signTool: true, blockEditor: true, timeOfDay: false, encounters: true,
+  collisionTool: true, elevationOverlay: true, addEvent: true, pokemonIndicator: true, signTool: true, blockEditor: true, terrain: true, timeOfDay: false, encounters: true,
 };
 
 export const GBC_CAPABILITIES: Capabilities = {
-  collisionTool: false, elevationOverlay: false, addEvent: false, pokemonIndicator: true, signTool: true, blockEditor: true, timeOfDay: true, encounters: true,
+  collisionTool: false, elevationOverlay: false, addEvent: false, pokemonIndicator: true, signTool: true, blockEditor: true, terrain: true, timeOfDay: true, encounters: true,
 };
 
-export const ALL_TOOLS: ToolKind[] = ["pencil", "rect", "bucket", "dropper", "shift", "collision", "sign", "editBlock"];
+export const ALL_TOOLS: ToolKind[] = ["pencil", "rect", "bucket", "dropper", "shift", "collision", "sign", "editBlock", "terrain"];
 
 /** The toolbar's tool list for a family, in toolbar order. */
-export const toolsFor = (caps: Capabilities): ToolKind[] => ALL_TOOLS.filter((k) => (k !== "collision" || caps.collisionTool) && (k !== "sign" || caps.signTool) && (k !== "editBlock" || caps.blockEditor));
+export const toolsFor = (caps: Capabilities): ToolKind[] => ALL_TOOLS.filter((k) => (k !== "collision" || caps.collisionTool) && (k !== "sign" || caps.signTool) && (k !== "editBlock" || caps.blockEditor) && (k !== "terrain" || caps.terrain));
 
 /** The runtime hook's only inputs. Everything else reaches the render slots as ShellSlots. */
 export interface RuntimeArgs {
@@ -116,6 +118,9 @@ export interface EngineAdapter {
   /** Plan 14A 14A-6 (B9): the saved-pattern library (list, create, rename, delete). Both families call the same
    *  `/api/patterns` routes; the hub mounts the right family's project behind them. */
   patterns?: PatternLibrary;
+  /** Plan 14B-5a: the terrain brush library (list, create, replace, rename, delete). Both families call the same
+   *  `/api/terrain-brushes` routes; the hub mounts the right family's project behind them. */
+  terrain?: TerrainLibrary;
   family: Family;
   addEventFields: AddEventFieldAdapter["addEventFields"];
   addEventDefaults: AddEventFieldAdapter["addEventDefaults"];

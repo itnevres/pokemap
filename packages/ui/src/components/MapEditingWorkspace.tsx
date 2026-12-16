@@ -15,6 +15,8 @@ import { MAX_OBJECT_EVENTS, duplicateEventValue } from "../gba/duplicateEvent.js
 import { AddEventBar, focusCanvas, useEventPlacement } from "../shared/AddEventBar.js";
 import { PatternPanel } from "../shared/PatternPanel.js";
 import type { PatternLibrary } from "../shared/patternApi.js";
+import { TerrainPanel } from "../shared/TerrainPanel.js";
+import type { TerrainLibrary } from "../shared/terrainApi.js";
 import type { EventPlacementProps } from "../canvas/MapSurface.js";
 import { AddEventDialog, registerReturnWarpSource } from "../shared/AddEventDialog.js";
 import * as addEventAdapter from "../gba/addEventFields.js";
@@ -36,6 +38,8 @@ interface MapEditingWorkspaceBase {
   blockEditorSpec?: BlockEditorSpec;
   /** Plan 14A 14A-6: the pattern library; absent mounts no Patterns panel in the rail. */
   patterns?: PatternLibrary;
+  /** Plan 14B-5a: the terrain brush library; absent mounts no Terrain panel in the rail. */
+  terrain?: TerrainLibrary;
   onStrokeChain?: MapCanvasProps["onStrokeChain"];
   hoveredMetatileId?: number | null;
   onHoverMetatile?: (id: number | null) => void;
@@ -72,11 +76,14 @@ export type MapEditingWorkspaceProps = ActiveMapEditingWorkspaceProps | Inactive
  *  lifted verbatim out of `App.tsx`. State lives
  *  in `useMapEditing`; the edit session in `App`; `SaveDialog`/`PokemonIndicatorDialog`
  *  stay siblings at `<main>` level in `App` for stacking reasons. */
-export function MapEditingWorkspace({ active = true, mapName, data, editSession, editing, renderCanvas, blockEditorSpec, patterns, onStrokeChain, hoveredMetatileId, onHoverMetatile, onOpenEncounters }: MapEditingWorkspaceProps) {
+export function MapEditingWorkspace({ active = true, mapName, data, editSession, editing, renderCanvas, blockEditorSpec, patterns, terrain, onStrokeChain, hoveredMetatileId, onHoverMetatile, onOpenEncounters }: MapEditingWorkspaceProps) {
   // Plan 14.2 (Task 14a/14b): the block editor's own state -- a map cell (`from: "map"`, canvas or Edit
   // block tool) or a palette block (`from: "palette"`, right-click). Retired on a map visit change below.
   const [blockEdit, setBlockEdit] = useState<{ forMap: string; target: { x: number; y: number } | { block: number }; from: "map" | "palette" } | null>(null);
   const [signPick, setSignPick] = useState<{ x: number; y: number; anchor: DOMRect } | null>(null);
+  // Plan 14B-5a: the brush in hand and paint/erase mode for the Terrain tool; reset when the map changes.
+  const [terrainSel, setTerrainSel] = useState<{ brushId: string | null; mode: "paint" | "erase" }>({ brushId: null, mode: "paint" });
+  useEffect(() => { setTerrainSel({ brushId: null, mode: "paint" }); }, [mapName]);
   const {
     activeToolKind, setActiveToolKind, collisionValue, setCollisionValue, currentStamp, setCurrentStamp,
     setSaveDialogOpen, setIndicatorOpen, signAddedMessage, setSignAddedMessage, eventOpError, setEventOpError,
@@ -270,6 +277,7 @@ export function MapEditingWorkspace({ active = true, mapName, data, editSession,
         />
       )}
       {patterns && data && <PatternPanel key={mapName ?? ""} family="gba" library={patterns} brush={currentStamp} onLoad={setCurrentStamp} tilesetFiles={data.tilesetFiles} split={data.split} />}
+      {terrain && data && <TerrainPanel key={`terrain:${mapName ?? ""}`} family="gba" library={terrain} tilesetFiles={data.tilesetFiles} split={data.split} selectedId={terrainSel.brushId} mode={terrainSel.mode} thumbnailSrc={(id) => `/api/metatile/${encodeURIComponent(data.layout.name)}/${id}.png`} onSelect={(id) => { setTerrainSel((s) => ({ ...s, brushId: id })); if (id !== null) { placement.clear(); setActiveToolKind("terrain"); } }} onMode={(mode) => setTerrainSel((s) => ({ ...s, mode }))} />}
       <AddEventBar ref={placement.barRef} placing={placement.placing} onToggle={placement.onToggle}
         disabled={addDisabled} />
       <EventInspector indicatorSource={currentMap} mapName={mapName ?? undefined} onEditIndicator={(edit) => { editing.setIndicatorEdit(edit); setIndicatorOpen(true); }} selected={selectedEvent} onMove={"createEvent" in editSession ? onTrackedMove : onMoveEventFromInspector} onDelete={ref => trackEdit(() => onDeleteEvent(ref))} onDuplicate={onDuplicate} duplicateDisabledReason={duplicateDisabledReason} />

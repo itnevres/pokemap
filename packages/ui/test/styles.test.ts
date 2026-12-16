@@ -109,6 +109,42 @@ describe("styles.css", () => {
   it("the edit rail is 272 px (256 px of columns + rule + thin scrollbar + border)", () => {
     expect(ruleBody(".edit-rail")).toMatch(/width\s*:\s*272px/);
   });
+
+  // L1: the three declared minimum widths are what the shell must honour side by side. Below their sum the tree
+  // collapses to the header toggle and opens as a drawer, so the drawer media query is one pixel under the sum.
+  // Both sides are read from the sheet: 280 + 480 + 272 - 1 = 1,031 today, but a change to any minimum moves it.
+  it("shows the tree toggle only below the sum of the three declared minimums", () => {
+    const px = (selector: string, prop: string) => {
+      const m = new RegExp(String.raw`(?:^|[;{])\s*${prop}\s*:\s*(\d+)px`).exec(ruleBody(selector));
+      expect(m, `${selector} ${prop}`).not.toBeNull();
+      return Number(m![1]);
+    };
+    const sum = px(".app__sidebar", "width") + px(".app__canvas", "min-width") + px(".edit-rail", "width");
+
+    // Outside the media block the toggle does not exist at all.
+    expect(ruleBody(".app__tree-toggle")).toMatch(/display\s*:\s*none/);
+
+    // Scan the source text (not the minified output) for max-width media blocks, tracking braces so nested rules
+    // do not cut the block short.
+    const text = css.toString();
+    const blocks: { maxWidth: number; body: string }[] = [];
+    const opener = /@media\s*\(max-width:\s*(\d+)px\)\s*\{/g;
+    for (let m = opener.exec(text); m; m = opener.exec(text)) {
+      const start = opener.lastIndex;
+      let depth = 1;
+      let i = start;
+      while (i < text.length && depth > 0) {
+        if (text[i] === "{") depth++;
+        else if (text[i] === "}") depth--;
+        i++;
+      }
+      blocks.push({ maxWidth: Number(m[1]), body: text.slice(start, i - 1) });
+      opener.lastIndex = i;
+    }
+    const showing = blocks.filter((b) => /\.app__tree-toggle\s*\{[^}]*display\s*:\s*(?!none\b)[a-z-]+/.test(b.body));
+    expect(showing).toHaveLength(1);
+    expect(showing[0]!.maxWidth).toBe(sum - 1);
+  });
   it("keeps the shared hover right-aligned and ellipsising, with no margin-left: 0 or max-width on it", () => {
     const body = ruleBody(".map-canvas__hover");
     expect(body).toMatch(/text-overflow\s*:\s*ellipsis/);
@@ -136,5 +172,43 @@ describe("styles.css", () => {
     expect(group).toMatch(/position\s*:\s*absolute/);
     expect(group).toMatch(/flex-direction\s*:\s*column/);
     expect(ruleBody(".world-canvas__toasts > .world-canvas__toast")).toMatch(/position\s*:\s*static/);
+  });
+
+  // The app has one theme (dark). Nothing sets data-theme, so neither the sheet nor DESIGN.md may describe a light one.
+  it("has no light theme: no data-theme selector and no light-mode wording in the sheet or DESIGN.md", () => {
+    const design = readFileSync(new URL("../DESIGN.md", import.meta.url), "utf8");
+    for (const text of [css.toString(), design]) {
+      expect(text).not.toMatch(/data-theme/);
+      expect(text).not.toMatch(/\blight[\s-]+(mode|theme)\b/i);
+    }
+  });
+  // One popover shadow token and one z-index scale: a change lands in one place.
+  it("keeps the popover shadow in one token", () => {
+    const text = css.toString();
+    expect(text.split("0 4px 16px rgba(0, 0, 0, 0.4)")).toHaveLength(2);
+    expect(text).toMatch(/--shadow-popover:\s*0 4px 16px rgba\(0, 0, 0, 0\.4\);/);
+    expect(text.split("box-shadow: var(--shadow-popover)").length - 1).toBeGreaterThanOrEqual(8);
+    expect(text.match(/0 4px 16px/g)).toHaveLength(1);
+  });
+
+  it("z-index is a scale token or a local value 1-7", () => {
+    const text = css.toString().replace(/\/\*[\s\S]*?\*\//g, "");
+    const values = [...text.matchAll(/z-index:\s*([^;]+);/g)].map((m) => m[1]!.trim());
+    expect(values.length).toBeGreaterThan(0);
+    const token = /^var\(--z-(toast|overlay|popover|dialog)\)$/;
+    // The only literal outside the scale and 1-7 is the .world-canvas__tooltip 10, which occurs once.
+    const literals = values.filter((v) => !token.test(v) && !/^[1-7]$/.test(v));
+    expect(literals).toEqual(["10"]);
+
+    const root = /:root\s*\{([^}]*)\}/.exec(text);
+    expect(root).not.toBeNull();
+    const z = Object.fromEntries(
+      [...root![1]!.matchAll(/--z-(toast|overlay|popover|dialog):\s*(\d+);/g)].map((m) => [m[1], Number(m[2])]),
+    );
+    expect(Object.keys(z).sort()).toEqual(["dialog", "overlay", "popover", "toast"]);
+    expect(z.toast!).toBeLessThan(z.overlay!);
+    expect(z.overlay!).toBeLessThan(z.popover!);
+    expect(z.popover!).toBeLessThan(z.dialog!);
+    expect(z.dialog!).toBeGreaterThanOrEqual(1000);
   });
 });
