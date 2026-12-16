@@ -187,6 +187,30 @@ describe.skipIf(!hasGbcProject(GBC_SUBJECT_ROOT))("GBC header routes (temporary 
     expect(names).toEqual(expect.arrayContaining(["headers", "metatile", "symbols", "render", "warp", "coverage"]));
   });
 
+  it("a commit clears the metatile thumbnail cache: the same thumbnail is re-rendered from the refreshed header", async () => {
+    // The thumbnail's colours come from the map's own header (environment x time x group x tileset), so a cached PNG is stale after a header commit.
+    const thumbs = async () => {
+      const out: string[] = [];
+      for (let id = 0; id < 24; id++) {
+        const r = await fetch(`${s.base}/api/metatile/${A}/${id}.png`);
+        expect(r.status).toBe(200);
+        out.push(Buffer.from(await r.arrayBuffer()).toString("base64"));
+      }
+      return out;
+    };
+    const before = await thumbs();
+    expect(await thumbs()).toEqual(before); // served from the cache, same bytes
+    expect((await set(A, "environment", "CAVE")).status).toBe(200);
+    await save(A);
+    expect((await header(A)).header.environment).toBe("CAVE");
+    expect(await thumbs()).not.toEqual(before);
+    // Put the header back through the same path.
+    expect((await set(A, "environment", "ROUTE")).status).toBe(200);
+    await save(A);
+    expect(disk(MAPS)).toBe(original);
+    expect(await thumbs()).toEqual(before);
+  }, 60_000);
+
   it("file-changed-on-disk: a save after an outside edit of maps.asm is refused and writes nothing", async () => {
     expect((await set(A, "music", "MUSIC_VIOLET_CITY")).status).toBe(200);
     const outside = original + "; outside edit\n";

@@ -16,9 +16,9 @@ Tier: High. Reason: parses and rewrites a subject-repo source file (`data/maps/m
 ## Evidence
 - Gate (lock), full suite on the pre-merge head: eslint clean, typecheck pass, UI build pass, 7447 pass / 1 fail / 5 skipped (381 files); the 1 fail is the known `core/test/config/engine.test.ts` (subject cfg 96 vs 98).
 - After merging `origin/master` (d57a5e8c) in (no conflicts): eslint, typecheck, UI build pass and the 7 task test files pass (111 tests).
-- Mutation checks (19, run through the lock; `mut-2c.py`): 17 CAUGHT, 2 NOT CAUGHT:
+- Mutation checks (19, run through the lock; `mut-2c.py`): 18 CAUGHT, 1 equivalent:
   - M6 (byte-equality guard `if (value === call.args[index].text) continue` dropped): EQUIVALENT mutant. Splicing an argument's own text back in produces identical bytes, so no test can tell; the guard is only a shortcut.
-  - M19 (metatile cache not cleared on commit): REAL GAP. Only a registration test covers the "metatile" invalidator (hook names are checked); no test shows a stale metatile cache being refreshed. Follow-up.
+  - M19 (metatile cache not cleared on commit) was first NOT CAUGHT (registration-only test). Added `headerRoutesGbc.test.ts` "a commit clears the metatile thumbnail cache" (24 thumbnails of Route30 before and after a committed environment change, and again after putting it back); the test passes, and M19 re-run alone: CAUGHT. Affected file after the new test: 13/13 pass. The test uses the public PerfPlus corpus like its neighbours, so CI counts it as run, not skipped (CI on #136 passed with `EXPECTED_SKIPPED` "816" before it; unchanged).
 - Live check: not done through the UI (the GBC header panel is row 2d). Covered by the route tests (`headerRoutesGbc.test.ts`, real routes against temp copies of the subject).
 - CI `EXPECTED_SKIPPED`: this row adds corpus-gated tests (temp subject copies); the quoted pin in `.github/workflows/ci.yml` is bumped to the count CI reports.
 
