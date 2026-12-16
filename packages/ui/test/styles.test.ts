@@ -173,4 +173,13 @@ describe("styles.css", () => {
     expect(group).toMatch(/flex-direction\s*:\s*column/);
     expect(ruleBody(".world-canvas__toasts > .world-canvas__toast")).toMatch(/position\s*:\s*static/);
   });
+
+  // The app has one theme (dark). Nothing sets data-theme, so neither the sheet nor DESIGN.md may describe a light one.
+  it("has no light theme: no data-theme selector and no light-mode wording in the sheet or DESIGN.md", () => {
+    const design = readFileSync(new URL("../DESIGN.md", import.meta.url), "utf8");
+    for (const text of [css.toString(), design]) {
+      expect(text).not.toMatch(/data-theme/);
+      expect(text).not.toMatch(/\blight[\s-]+(mode|theme)\b/i);
+    }
+  });
 });

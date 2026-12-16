@@ -54,8 +54,7 @@
 
   /* World canvas badges (Task 25): dive/emerge reuse the elevation
      low/high hues -- "goes down" / "comes up" already means something in
-     this palette, and neither is overridden in light mode (see the
-     [data-theme="light"] block's own comment), so these two are safe to
+     this palette, and neither varies by theme, so these two are safe to
      read as theme-independent constants from JS rather than re-resolving
      getComputedStyle per badge kind on every redraw. --conflict-badge
      mirrors --danger and IS re-read live (see WorldCanvas's redraw),
@@ -66,10 +65,10 @@
   /* Encounter gutter (Task 28): one hue per wild-encounter method, its own
      small semantic group -- not a reuse of the event-kind colours above,
      which already mean something else (object/warp/coord/bg event) and
-     could co-occur on screen with these in principle. Not overridden in
-     light mode, matching the event-kind and elevation tokens' own precedent
+     could co-occur on screen with these in principle. Not overridden per
+     theme, matching the event-kind and elevation tokens' own precedent
      just above: these sit on small swatches/borders, not body text, so a
-     single value clears contrast in both themes. */
+     single value clears contrast on any background. */
   --encounter-land: #65a30d;
   --encounter-water: #06b6d4;
   --encounter-rock-smash: #a8763c;
@@ -90,23 +89,14 @@
   /* Species spotlight (Task 29): darkens every non-matching map so the
      hits (their own outline + badge, not a colour of their own) read as
      lit by contrast. Review fix: this used to be a bare rgba() literal
-     inline on .world-canvas__spotlight-dim below, with no light-theme
-     override at all -- the only raw colour left in this file, and in
-     light mode it dimmed the world to near-black instead of the muted
-     grey every other overlay achieves via its own light-mode override
-     just below. A themed token, overridden in [data-theme="light"] like
-     --overlay-grid/--overlay-collision above, not a hardcoded constant. */
+     inline on .world-canvas__spotlight-dim below -- the only raw colour
+     left in this file. A token, not a hardcoded constant. */
   --overlay-spotlight-dim: rgba(4, 8, 16, 0.72);
 
   /* Feature B's destination-popup scrim (Task 8). Review fix: this used to
-     be a bare rgba() literal inline on .warp-modal__backdrop below, with no
-     light-theme override -- the SAME base RGB as --overlay-spotlight-dim's
-     own dark value above, and the exact defect that token's own review-fix
-     comment already documents: in light mode it punched a near-black hole
-     over the app instead of the muted scrim every other overlay achieves via
-     its own light-mode override. A themed token, overridden in
-     [data-theme="light"] just like --overlay-spotlight-dim, not a hardcoded
-     constant. */
+     be a bare rgba() literal inline on .warp-modal__backdrop below -- the
+     SAME base RGB as --overlay-spotlight-dim's own dark value above. A
+     token, not a hardcoded constant. */
   --overlay-modal-scrim: rgba(4, 8, 16, 0.6);
 
   /* Multi-select move: selection outlines and the live marquee rect share
@@ -146,45 +136,6 @@
   --space-3: 12px;
   --space-4: 16px;
   --space-6: 24px;
-}
-
-[data-theme="light"] {
-  --bg-canvas: #e2e8f0;
-  --bg-app: #f8fafc;
-  --bg-panel: #f1f5f9;
-  --bg-panel-raised: #ffffff;
-  --bg-hover: #e2e8f0;
-  --bg-selected: #dbeafe;
-  --border: #cbd5e1;
-  --border-strong: #94a3b8;
-
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-
-  --accent: #16a34a;
-  --accent-strong: #15803d;
-  --warn: #d97706;
-  --danger: #dc2626;
-
-  /* DESIGN.md only overrides these overlay tokens for light mode -- the
-     rest (elevation, event-kind colours, text-on-accent) are shared across
-     both themes by design, defined once on :root above. */
-  --overlay-grid: rgba(15, 23, 42, 0.14);
-  --overlay-collision: rgba(200, 30, 30, 0.5);
-  /* Same near-black-slate darkening approach as dark mode's own value,
-     just proportioned for a light background -- --text-primary's own dark
-     value (#0f172a) at high opacity, not literal black, so a dimmed map
-     still reads as "muted" rather than "a hole punched in the page." */
-  --overlay-spotlight-dim: rgba(15, 23, 42, 0.65);
-  /* Same near-black-slate darkening approach as --overlay-spotlight-dim's
-     own light value just above, at the dark value's original 0.6 opacity --
-     --text-primary's own dark value (#0f172a), not literal black, so the
-     scrim behind the destination-popup panel still reads as "dimmed" rather
-     than "a hole punched in the page." */
-  --overlay-modal-scrim: rgba(15, 23, 42, 0.6);
-  --overlay-selection: #0891b2;
-  --focus-ring: #2563eb;
 }
 
 * {
@@ -508,10 +459,9 @@ input {
    while only opacity changed here -- a hovered greyed row rendered BRIGHTER
    than an ordinary row.
    Checked plain (no-opacity) --text-muted (#64748b) against --bg-panel's
-   own hex in both themes before using it here: only ~3.45:1 in dark
-   (#64748b on #161f33) and ~4.34:1 in light (#64748b on #f1f5f9) -- both
+   own hex before using it here: only ~3.45:1 (#64748b on #161f33) --
    still short of the 4.5:1 body-text bar. Per this fix's own fallback, uses
-   --text-secondary instead (~6.41:1 dark, ~6.92:1 light -- clears both
+   --text-secondary instead (~6.41:1 -- clears it
    comfortably), the same token .map-canvas__legend/.world-canvas__legend
    already use directly against --bg-panel for dimmed-but-legible text
    elsewhere in this file. That is also an ordinary row's own resting
