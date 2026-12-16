@@ -58,6 +58,8 @@ export interface GbcMapEditingProps {
   onOpenIndicator?: (edit?: { index: number; block: IndicatorBlock }) => void;
   /** Plan 3 row 3e: opens the EncounterEditor (the runtime owns the dialog); absent renders no toolbar button. */
   onOpenEncounters?: () => void;
+  /** Plan 3 row 2d: the map header section; mounted first in the right rail while a map is loaded. Absent renders nothing. */
+  headerPanel?: ReactNode;
   indicatorMessage?: string | null;
   onDismissIndicatorMessage?: () => void;
   /** After a successful toolbar Discard: the runtime clears its stale failed-discard-before-switch banner (Plan 9 O1). */
@@ -81,7 +83,7 @@ export interface GbcMapEditingProps {
  * callbacks, including A -> B -> A. The chosen TOOL deliberately survives; tileset picks must not.
 
  */
-export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId, onHoverMetatile, onOpenSave, onOpenIndicator, onOpenEncounters, indicatorMessage, onDismissIndicatorMessage, onDiscarded, active = true, renderCanvas, blockEditorSpec, patterns, terrain, onStrokeChain }: GbcMapEditingProps) {
+export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId, onHoverMetatile, onOpenSave, onOpenIndicator, onOpenEncounters, headerPanel, indicatorMessage, onDismissIndicatorMessage, onDiscarded, active = true, renderCanvas, blockEditorSpec, patterns, terrain, onStrokeChain }: GbcMapEditingProps) {
   const [toolKind, setToolKind] = useState<ToolKind | null>(null);
   // Plan 14B-5a: the brush in hand and paint/erase mode for the Terrain tool; reset when the map changes.
   const [terrainSel, setTerrainSel] = useState<{ brushId: string | null; mode: "paint" | "erase" }>({ brushId: null, mode: "paint" });
@@ -270,6 +272,7 @@ export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId,
   // The shared rail (EditingWorkspace, .edit-rail): palette over inspector.
   const side = mapName !== null && data !== null ? (
     <>
+      {headerPanel}
       <GbcMetatilePalette
         mapName={mapName}
         time={time}

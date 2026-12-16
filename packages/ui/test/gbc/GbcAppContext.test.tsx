@@ -206,8 +206,8 @@ describe("GbcApp -- in-context editing (Plan 7 Task 5b)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Done editing OlivinePort" }));
         await waitFor(() => expect(contextOverlay()).toBeNull());
       }
-      // The read-only session hydration (GET .../session) is allowed; nothing may mutate.
-      expect(calls.some((call) => call.includes("/api/edit/") && !call.endsWith("/session"))).toBe(false);
+      // The read-only reads (GET .../session hydration, GET .../header from the rail's header panel) are allowed; nothing may mutate.
+      expect(calls.some((call) => call.includes("/api/edit/") && !/^GET .*\/(session|header)$/.test(call))).toBe(false);
     } finally {
       HTMLCanvasElement.prototype.getContext = original;
     }

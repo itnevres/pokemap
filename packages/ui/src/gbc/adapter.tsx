@@ -11,6 +11,8 @@ import { useGbcMap } from "./hooks/useGbcMap.js";
 import { PokemonIndicatorDialog } from "../components/PokemonIndicatorDialog.js";
 import { EncounterEditor } from "../shared/EncounterEditor.js";
 import { gbcEncounterFields } from "./encounterFields.js";
+import { HeaderPanel, useChangeCount } from "../shared/HeaderPanel.js";
+import { gbcHeaderFields } from "./headerFields.js";
 import { WildTablesDialog } from "../shared/WildTablesDialog.js";
 import { gbcWildTablesFields } from "./wildTablesFields.js";
 import type { IndicatorBlock } from "@pokemap/core/indicator/gba";
@@ -97,7 +99,15 @@ export function useGbcRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
 
   const defectsBanner = ready && <DefectsBanner key={selected} defects={ready.defects} incomplete={ready.incomplete} />;
 
+  // Plan 3 row 2d: the header section in the rail. The session has no revision number, so the pieces an Undo, Redo, save or
+  // discard replaces (the events, the flags) drive the panel's re-read.
+  const headerRevision = useChangeCount([session.events, session.isDirty, session.canUndo, session.canRedo]);
+  const headerPanel = selected ? (
+    <HeaderPanel key={selected} mapName={selected} fields={gbcHeaderFields} reloadKey={headerRevision} session={{ applyFlags: flags => session.applyFlags?.(flags) }} />
+  ) : undefined;
+
   const editingProps = {
+    headerPanel,
     time, session, hoveredMetatileId,
     onHoverMetatile: setHoveredMetatileId,
     onOpenSave: () => setSaveOpen(true),

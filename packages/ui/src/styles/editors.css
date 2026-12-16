@@ -665,3 +665,34 @@
 .encounter-editor__table td input { width: 100%; }
 .encounter-editor__rod th { border-top: 2px solid var(--border-strong); color: var(--text-secondary); }
 .encounter-editor__unreachable { color: var(--warn); }
+/* Plan 3 row 2d: the map header section, first in the rail. Collapsed it is one line; open it scrolls inside at most
+   40% of the rail so the palette keeps its height. */
+.edit-rail > .header-panel {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: 40%;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+}
+.header-panel__toggle {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.header-panel__toggle:disabled { cursor: default; opacity: 0.7; }
+.header-panel__count { color: var(--warn); }
+.header-panel__body { display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; min-width: 0; }
+.header-panel__field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.header-panel__field select,
+.header-panel__field input { width: 100%; min-width: 0; box-sizing: border-box; }
+.header-panel__changed { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--warn); overflow-wrap: anywhere; }
+.header-panel__closest { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
