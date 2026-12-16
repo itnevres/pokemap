@@ -15,3 +15,12 @@ Tier: **Medium** (UI components across connected files; every wrong answer fails
   - `GbcMapEditing`: brush selection and paint/erase mode were not kept (passed `selectedId={null}` and a no-op `onMode`); now `terrainSel` state like the GBA workspace.
   - New files were LF; converted to CRLF like the repo.
   - Tests added for those three defects.
+
+## Review (combined spec and quality, Claude Sonnet `quality-reviewer`; DeepSeek free hop capped, skipped)
+
+Report: `task-14b-5a-review-sonnet.md`. Round 1: CHANGES NEEDED (2 S1, 1 S2, 9 S3). All verified against the code, fixed inline (conductor, about 40 lines, commit "review round 1"):
+- S1 mode test asserted aria-pressed flips on a controlled panel with fixed props: now asserts the calls plus a controlled rerender.
+- S1 `[brush.tilesetFiles[0]]` type error under noUncheckedIndexedAccess: pass the array.
+- S2 blanket `stopPropagation` on every key pressed on a focused row swallowed tool shortcuts and Ctrl+Z after a click: now only ArrowUp/Down and Enter are stopped; new test shows other keys reach the window.
+- S3 applied: full 502 fallback string pinned; empty-key Toolbar test; `aria-selected` -> `aria-current`; functional `setTerrainSel` updates; unused imports removed; positive GBC-brush test.
+- S3 left: icon geometry (cosmetic), `as any` in one fixture, tests for map-change reset and stale-library guard (same shape as PatternPanel, covered there), effect-based reset (harmless, panel is key-remounted).
