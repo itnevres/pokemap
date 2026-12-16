@@ -233,30 +233,34 @@ tighter (the row, not just the text, is the hit target).
 │               │                                         │
 │  map tree     │              canvas                     │
 │  (--bg-panel) │           (--bg-canvas)                  │
-│  260px fixed, │     flex: 1, no upper bound,             │
-│  resizable    │     min-width: 480px                     │
-│  240–420px    │                                         │
+│  280px fixed  │     flex: 1, no upper bound,             │
+│               │     min-width: 480px                     │
 │               ├─────────────────────────────────────────┤
 │               │ status strip (--bg-panel-raised, 28px;   │
 │               │ GBC: 44px, two rows)                     │
 └───────────────┴─────────────────────────────────────────┘
 ```
 
+**Smallest supported window width is 1,024 px.** Under 1,032 px (280 + 480 +
+272, the three declared minimums) the tree collapses to a toggle button in
+the header and opens as a 280 px drawer over the canvas; Escape or choosing a
+map closes it.
+
 **What the canvas is owed.** The canvas is the reason this tool exists —
 every other panel is furniture around it. Concretely that means:
 
 - The canvas region's width is `flex: 1` with no max-width; every other panel
-  (tree, and the `.edit-rail` contents) is the one that gets a fixed or
-  resizable-with-limits width, never the canvas.
+  (tree, and the `.edit-rail` contents) is the one that gets a fixed width,
+  never the canvas.
 - The canvas never shrinks to fit its content at a fractional CSS pixel — it
   gets a whole-pixel size from its flex box and then draws at an *integer*
   device-pixel zoom (1×/2×/4×) inside that box, because a blurred metatile
   misrepresents the art. `image-rendering: pixelated` and nearest-neighbour
   canvas scaling are non-negotiable (Task 21).
-- Collapsing the tree (a later task, not this one) must never resize or
-  reflow the canvas's internal render — only the layout box around it. The
-  canvas owns its own zoom/pan state independent of how much screen it is
-  currently given.
+- Collapsing the tree (below 1,032 px, where it becomes a 280 px drawer over
+  the canvas) must never resize or reflow the canvas's internal render — only
+  the layout box around it. The canvas owns its own zoom/pan state independent
+  of how much screen it is currently given.
 - The status strip is part of the canvas's contract, not the tree's: it
   always shows the current layout's `layout_version` and resolved split
   (Task 21 §9) because getting that number right is this entire project's

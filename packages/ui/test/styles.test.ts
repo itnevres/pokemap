@@ -109,6 +109,42 @@ describe("styles.css", () => {
   it("the edit rail is 272 px (256 px of columns + rule + thin scrollbar + border)", () => {
     expect(ruleBody(".edit-rail")).toMatch(/width\s*:\s*272px/);
   });
+
+  // L1: the three declared minimum widths are what the shell must honour side by side. Below their sum the tree
+  // collapses to the header toggle and opens as a drawer, so the drawer media query is one pixel under the sum.
+  // Both sides are read from the sheet: 280 + 480 + 272 - 1 = 1,031 today, but a change to any minimum moves it.
+  it("shows the tree toggle only below the sum of the three declared minimums", () => {
+    const px = (selector: string, prop: string) => {
+      const m = new RegExp(String.raw`(?:^|[;{])\s*${prop}\s*:\s*(\d+)px`).exec(ruleBody(selector));
+      expect(m, `${selector} ${prop}`).not.toBeNull();
+      return Number(m![1]);
+    };
+    const sum = px(".app__sidebar", "width") + px(".app__canvas", "min-width") + px(".edit-rail", "width");
+
+    // Outside the media block the toggle does not exist at all.
+    expect(ruleBody(".app__tree-toggle")).toMatch(/display\s*:\s*none/);
+
+    // Scan the source text (not the minified output) for max-width media blocks, tracking braces so nested rules
+    // do not cut the block short.
+    const text = css.toString();
+    const blocks: { maxWidth: number; body: string }[] = [];
+    const opener = /@media\s*\(max-width:\s*(\d+)px\)\s*\{/g;
+    for (let m = opener.exec(text); m; m = opener.exec(text)) {
+      const start = opener.lastIndex;
+      let depth = 1;
+      let i = start;
+      while (i < text.length && depth > 0) {
+        if (text[i] === "{") depth++;
+        else if (text[i] === "}") depth--;
+        i++;
+      }
+      blocks.push({ maxWidth: Number(m[1]), body: text.slice(start, i - 1) });
+      opener.lastIndex = i;
+    }
+    const showing = blocks.filter((b) => /\.app__tree-toggle\s*\{[^}]*display\s*:\s*(?!none)/.test(b.body));
+    expect(showing).toHaveLength(1);
+    expect(showing[0]!.maxWidth).toBe(sum - 1);
+  });
   it("keeps the shared hover right-aligned and ellipsising, with no margin-left: 0 or max-width on it", () => {
     const body = ruleBody(".map-canvas__hover");
     expect(body).toMatch(/text-overflow\s*:\s*ellipsis/);

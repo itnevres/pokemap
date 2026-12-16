@@ -45,6 +45,9 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
   // version here; a new project starts at 0 and never inherits a stale URL.
   useEffect(() => () => resetTilesetVersion(), []);
   const [mode, setMode] = useState<Mode>("map");
+  // L1: below 1,032 px the map tree leaves the flex row and becomes a drawer over the canvas, opened from the
+  // header's Tree toggle. Above that width the toggle is hidden and this state has no visual effect.
+  const [treeOpen, setTreeOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   // Bumped on every sidebar click, even a re-click of the same map name --
   // see WorldCanvas's own jumpToken doc comment for why jumpToMap alone
@@ -109,6 +112,18 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
   // Shared browser-level half of I6's dirty-session guard; the in-app guard is runtime.leave.
   useBeforeUnloadGuard(runtime.session.isDirty);
 
+  // L1: Escape closes the tree drawer, but only while it is open, and never steals an Escape another handler
+  // already claimed (the dialogs do their own Escape handling and call preventDefault).
+  useEffect(() => {
+    if (!treeOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") setTreeOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [treeOpen]);
+
   // Context entry and every non-tree switch: the family's policy, never the same-map shortcut.
   const leave = (go: () => void) => guardedLeave(go, { sameMap: false });
   // Every change of `selected` runs the family's side effects (GBC clears switchError and the hover id).
@@ -142,9 +157,13 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
     }, { sameMap: name === selected });
 
   // The memoised tree gets one stable callback that always runs the latest selectMap (Plan 9 follow-up O2).
+  // L1: it also closes the drawer, so choosing a map at narrow widths gets the canvas out from under the tree.
   const selectMapRef = useRef(selectMap);
   selectMapRef.current = selectMap;
-  const onTreeSelect = useCallback((name: string) => selectMapRef.current(name), []);
+  const onTreeSelect = useCallback((name: string) => {
+    setTreeOpen(false);
+    selectMapRef.current(name);
+  }, []);
 
   // A world-view click selects (tree highlight + scroll) but is not a jump request. Re-clicking the selected map
   // must not raise the "discard and switch" confirm.
@@ -241,6 +260,10 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
     <div className="app">
       <header className="app__toolbar">
         <h1 className="app__title">PokeMap</h1>
+        <button type="button" className="app__tree-toggle map-canvas__btn" aria-expanded={treeOpen}
+          aria-controls="app-sidebar" aria-label="Toggle map tree" onClick={() => setTreeOpen((open) => !open)}>
+          Tree
+        </button>
         {adapter.label && <span className="gbc-app__family">{adapter.label}</span>}
         <div className="app__mode" role="group" aria-label="View">
           <button type="button" className="map-canvas__btn" aria-pressed={mode === "map"} onClick={() => switchMode("map")}>
@@ -258,7 +281,7 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
         {switcher}
       </header>
       <div className="app__body">
-        <aside className="app__sidebar">
+        <aside id="app-sidebar" className={`app__sidebar${treeOpen ? " app__sidebar--open" : ""}`}>
           {/* Review fix: this used to live only inside the non-dungeon
               branch below, so a failed /api/groups fetch was invisible in
               Dungeon mode -- yet DungeonSidebar's add-map input hard-
@@ -275,7 +298,7 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
           )}
           {mode === "dungeon" ? (
             <DungeonSidebar dungeons={runtime.dungeons.data} error={runtime.dungeons.error} openId={openDungeonId}
-              onOpen={setOpenDungeonId} onCreate={runtime.dungeons.create} onRename={runtime.dungeons.rename}
+              onOpen={(id) => { setTreeOpen(false); setOpenDungeonId(id); }} onCreate={runtime.dungeons.create} onRename={runtime.dungeons.rename}
               onSetMaps={runtime.dungeons.setMaps} onDelete={deleteDungeon} allMapNames={allMapNames} />
           ) : error ? null : data ? (
             <MapTree data={data} selected={selected} onSelect={onTreeSelect} worldMode={mode === "world"}
