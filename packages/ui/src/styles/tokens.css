@@ -1,0 +1,180 @@
+/* Plan H M3: self-hosted variable fonts (latin subset, OFL; licences beside
+   them in public/fonts), so launching makes no third-party request and works
+   offline. Weights 400-600 are the ones the UI uses. */
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/IBMPlexSans-latin-wght.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/JetBrainsMono-latin-wght.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --bg-canvas: #0a0e16;
+  --bg-app: #0f172a;
+  --bg-panel: #161f33;
+  --bg-panel-raised: #1e293b;
+  --bg-hover: #253552;
+  --bg-selected: #2c4470;
+  --border: #293b5c;
+  --border-strong: #3d5480;
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --accent: #22c55e;
+  --accent-strong: #4ade80;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --text-on-accent: #071019;
+
+  /* Overlay semantics (Task 21): each overlay kind keeps one hue for its
+     lifetime across the whole app -- grid, collision, elevation, events. */
+  --overlay-grid: rgba(255, 255, 255, 0.16);
+  --overlay-collision: rgba(220, 40, 40, 0.55);
+  --overlay-elevation-low: #3b82f6;
+  --overlay-elevation-high: #f97316;
+  --event-object: #3ccb5a;
+  --event-warp: #f0be28;
+  --event-coord: #c850f0;
+  --event-bg: #3ca0f0;
+
+  --focus-ring: #60a5fa;
+
+  /* World canvas badges (Task 25): dive/emerge reuse the elevation
+     low/high hues -- "goes down" / "comes up" already means something in
+     this palette, and neither varies by theme, so these two are safe to
+     read as theme-independent constants from JS rather than re-resolving
+     getComputedStyle per badge kind on every redraw. --conflict-badge
+     mirrors --danger and IS re-read live (see WorldCanvas's redraw),
+     because --danger does differ by theme. */
+  --link-dive: var(--overlay-elevation-low);
+  --link-emerge: var(--overlay-elevation-high);
+
+  /* Encounter gutter (Task 28): one hue per wild-encounter method, its own
+     small semantic group -- not a reuse of the event-kind colours above,
+     which already mean something else (object/warp/coord/bg event) and
+     could co-occur on screen with these in principle. Not overridden per
+     theme, matching the event-kind and elevation tokens' own precedent
+     just above: these sit on small swatches/borders, not body text, so a
+     single value clears contrast on any background. */
+  --encounter-land: #65a30d;
+  --encounter-water: #06b6d4;
+  --encounter-rock-smash: #a8763c;
+  --encounter-fishing: #6366f1;
+  /* GBC-only method, Plan 6b Task 6 (coordinator amendment: only this token
+     and its swatch are new -- the other 3 GBC method-key slugs, water/
+     fishing/rock-smash, reuse the tokens directly above). Checked against
+     every existing hue in this file's palette (land ~84°, water/selection
+     ~189°, rock-smash ~30°, fishing ~239°, warn ~38°, danger ~0°, elevation
+     blue/orange ~217°/24°, event object/warp/coord/bg ~130°/45°/292°/206°,
+     connection-1..8 ~292°/156°/24°/217°/48°/329°/174°/258°) -- violet ~271°
+     sits in the one clear gap between the blue/indigo cluster (~217-258°)
+     and the purple/pink cluster (~292-329°), and is never simultaneously
+     on screen with either connection-line group (GBA-only, dungeon mode) or
+     event-coord (Map view only, never the World view this token paints in). */
+  --encounter-headbutt: #a855f7;
+
+  /* Species spotlight (Task 29): darkens every non-matching map so the
+     hits (their own outline + badge, not a colour of their own) read as
+     lit by contrast. Review fix: this used to be a bare rgba() literal
+     inline on .world-canvas__spotlight-dim below -- the only raw colour
+     left in this file. A token, not a hardcoded constant. */
+  --overlay-spotlight-dim: rgba(4, 8, 16, 0.72);
+
+  /* Feature B's destination-popup scrim (Task 8). Review fix: this used to
+     be a bare rgba() literal inline on .warp-modal__backdrop below -- the
+     SAME base RGB as --overlay-spotlight-dim's own dark value above. A
+     token, not a hardcoded constant. */
+  --overlay-modal-scrim: rgba(4, 8, 16, 0.6);
+
+  /* Multi-select move: selection outlines and the live marquee rect share
+     one cyan hue, distinct from every other overlay token above (accent
+     green, warn amber, danger red, elevation blue/orange) so a selected
+     map's outline never reads as a lens tint or a conflict badge. */
+  --overlay-selection: #22d3ee;
+
+  /* Dungeon connection lines (Feature C): deterministic per-connection
+     colour, assigned by a stable sort order (source map name, then the
+     warp's own index within it), not randomised or hashed -- so the same
+     connection reads the same colour across sessions without persisting
+     anything (spec §5.5). Eight visually distinct hues, none reused from
+     any other overlay token above (selection cyan, conflict/danger red,
+     dive/emerge blue/orange, warn amber) so a connection line never
+     misreads as one of those existing meanings. */
+  --connection-1: #e879f9;
+  --connection-2: #34d399;
+  --connection-3: #fb923c;
+  --connection-4: #60a5fa;
+  --connection-5: #facc15;
+  --connection-6: #f472b6;
+  --connection-7: #2dd4bf;
+  --connection-8: #a78bfa;
+
+  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --font-data: "JetBrains Mono", ui-monospace, "Cascadia Code", monospace;
+
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.4);
+
+  /* z-index scale: toast < overlay < popover < dialog. Local stacking values 1-7
+     stay literal numbers: they order siblings inside one stacking context. */
+  --z-toast: 10;
+  --z-overlay: 11;
+  --z-popover: 12;
+  --z-dialog: 1000;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+button,
+input {
+  font-family: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+

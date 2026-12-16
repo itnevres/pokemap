@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { trapDialogFocus, useRestoreFocus } from "./dialogFocus.js";
 import { isTextTarget } from "./shortcutGuard.js";
-import "../styles.css";
+import "../styles/index.js";
 
 export interface WarpPopupProps {
   mapName: string;

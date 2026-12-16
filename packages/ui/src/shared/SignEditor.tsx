@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { trapDialogFocus, useRestoreFocus } from "./dialogFocus.js";
 import { postJson } from "../hooks/useGuardedFetch.js";
-import "../styles.css";
+import "../styles/index.js";
 
 type Mode = "free" | "name" | "species";
 interface Refusal { message: string }

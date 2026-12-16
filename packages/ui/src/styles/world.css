@@ -1,0 +1,1367 @@
+.world-canvas {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* Plan 6c E4: in context the world canvas is a flex-row child of .app__map-editing-body beside
+     EventInspector; without this its toolbar's min-content width overflowed the page by 71px at 1280. */
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.world-canvas__toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  /* Narrow in-context layouts (1024 px, rail hidden, editor panel open): wrap groups to a new row rather
+     than squeezing them into each other (Plan 12b Task 10 live check). */
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-panel-raised);
+  border-bottom: 1px solid var(--border);
+}
+
+.world-canvas__toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Task 29's spotlight + lens controls sit in their own middle group,
+   between the dungeon switch and the zoom/fit controls -- given the extra
+   space rather than shrink-wrapped, since the empty-state sentence
+   (species-spotlight__empty) can run long. */
+.world-canvas__toolbar-group--grow {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: center;
+}
+
+.world-canvas__toolbar-group--save-error {
+  min-width: 0;
+}
+
+.world-canvas__toolbar-group--save-error .world-canvas__toolbar-error {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Review fix: a failed /api/coverage fetch replaces LensPanel with this,
+   rather than silently rendering the lens controls with a `?? 0` fallback
+   that would lie about "0 maps have no encounters". */
+.world-canvas__toolbar-error {
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  color: var(--danger);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.world-canvas__switch-label {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+/* A real switch, not a checkbox -- role="switch" + aria-checked, per the
+   accessibility baseline (colour is never the only signal: the thumb
+   position and the label text both carry the state too). */
+.world-canvas__switch {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  flex: 0 0 auto;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+
+.world-canvas__switch[aria-checked="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.world-canvas__switch-thumb {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-primary);
+  transition: transform 150ms ease-out;
+}
+
+.world-canvas__switch[aria-checked="true"] .world-canvas__switch-thumb {
+  transform: translateX(16px);
+  background: var(--text-on-accent);
+}
+
+.world-canvas__zoom-readout {
+  font-family: var(--font-data);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  min-width: 3.5em;
+  text-align: right;
+}
+
+.world-canvas__legend {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+
+.world-canvas__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.world-canvas__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.world-canvas__swatch--conflict {
+  background: var(--danger);
+  transform: rotate(45deg);
+}
+
+.world-canvas__swatch--accepted {
+  background: var(--text-muted);
+}
+
+.world-canvas__swatch--dive {
+  background: var(--link-dive);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.world-canvas__swatch--emerge {
+  background: var(--link-emerge);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.world-canvas__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.world-canvas__viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+.world-canvas__stage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.world-canvas__stage--dragging-map {
+  cursor: grabbing;
+}
+
+.world-canvas__tooltip {
+  position: absolute;
+  z-index: 10;
+  max-width: 320px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  pointer-events: none;
+}
+
+.world-canvas__tooltip strong {
+  font-family: var(--font-data);
+  color: var(--danger);
+}
+
+/* World context menu (Plan 6c E3): the right-click / ContextMenu-key menu both
+   world canvases share. Positioned inside .world-canvas__viewport (position:
+   relative); inline left/top are the measured, clamped viewport-relative px. */
+.world-context-menu {
+  position: absolute;
+  z-index: var(--z-popover);
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 0;
+  max-width: calc(100% - 2 * var(--space-2));
+  max-height: calc(100% - 2 * var(--space-2));
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  box-shadow: var(--shadow-popover);
+}
+
+.world-context-menu__item {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.world-context-menu__item:hover:not(:disabled),
+.world-context-menu__item:focus-visible {
+  background: var(--bg-hover);
+}
+
+.world-context-menu__item:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.world-context-menu__hint {
+  display: block;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+/* In-context editing (Plan 6c E4, GBA): the overlay fills .world-canvas__viewport (position: relative) exactly, so
+   the chromeless MapCanvas inside it has a stage box equal to the world canvas box and the controlled view maps one
+   to one (world/contextView.ts). Above the world's own overlays (z 10), below the context menu (z 12). The dim layer
+   sits under the MapCanvas (a positioned, z-indexed flex item); the bar floats top-left over both. */
+.world-canvas__context {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-overlay);
+  display: flex;
+}
+
+.world-canvas__context-dim {
+  position: absolute;
+  inset: 0;
+  background: var(--overlay-spotlight-dim);
+}
+
+.world-canvas__context .map-canvas {
+  position: relative;
+  z-index: 1;
+}
+
+.map-canvas--chromeless .map-canvas__viewport {
+  background: transparent;
+}
+
+.world-canvas__context-bar {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 2;
+  max-width: calc(100% - 2 * var(--space-2));
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  box-shadow: var(--shadow-popover);
+}
+
+.world-canvas__context-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.world-canvas__context-zoom {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Review fix: a failed save (a placement drag or the dungeon toggle) used
+   to share loadError's own in-flow placeholder -- shoving/clipping the
+   canvas and never clearing until the next successful load. This is
+   positioned over the viewport instead (matching the tooltip above) and
+   dismissible, for "your change failed to save", distinct from loadError's
+   "the whole world failed to load". */
+.world-canvas__toast {
+  position: absolute;
+  z-index: var(--z-toast);
+  left: var(--space-3);
+  bottom: var(--space-3);
+  max-width: min(480px, calc(100% - var(--space-3) * 2));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--danger);
+  border-radius: 4px;
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+}
+
+/* GBA can show its conflict, save and reload toasts at once: the group sits where one toast would and stacks them. */
+.world-canvas__toasts {
+  position: absolute;
+  z-index: var(--z-toast);
+  left: var(--space-3);
+  bottom: var(--space-3);
+  max-width: min(480px, calc(100% - var(--space-3) * 2));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.world-canvas__toasts > .world-canvas__toast {
+  position: static;
+  max-width: none;
+}
+
+.world-canvas__toast-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.world-canvas__toast-dismiss {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1;
+  cursor: pointer;
+  padding: var(--space-1);
+}
+
+.world-canvas__toast-dismiss:hover {
+  color: var(--text-primary);
+}
+
+.world-canvas__rail {
+  flex: 0 0 240px;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.world-canvas__rail-header {
+  flex: 0 0 auto;
+  padding: var(--space-2) var(--space-3) 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.world-canvas__rail-title {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.world-canvas__rail-count {
+  font-family: var(--font-data);
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.world-canvas__rail-filter {
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: var(--space-2) var(--space-3);
+  margin: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.world-canvas__rail-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.world-canvas__rail-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+  padding: var(--space-1) var(--space-2);
+  cursor: grab;
+  border-radius: 4px;
+}
+
+.world-canvas__rail-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.world-canvas__rail-empty {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  padding: var(--space-3);
+}
+
+.world-canvas__status {
+  flex: 0 0 auto;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-3);
+  background: var(--bg-panel-raised);
+  border-top: 1px solid var(--border);
+  font-family: var(--font-data);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.world-canvas__status-item strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.world-canvas__hover--empty {
+  color: var(--text-muted);
+}
+
+/* Encounter border (Plan 6c B3): one sprite per species on a free side of each
+   map, mounted once inside .world-canvas__viewport (position: relative) so the
+   inline left/top/width/height per strip are viewport-relative screen px. The
+   root is pointer-events: none so it never steals the canvas's own pan/drag;
+   only the toggle, legend, sprites and +N chips opt back in. */
+.encounter-border {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.encounter-border__control {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  /* Explicit paint order: with no z-index here, later siblings (badges,
+     strips) paint over this control, so a badge could sit on the legend's own
+     text -- backwards, since the legend exists to be read before the data it
+     explains. */
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  pointer-events: auto;
+}
+
+.encounter-border__toggle {
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  padding: var(--space-1) var(--space-2);
+  border-radius: 4px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.encounter-border__toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.encounter-border__toggle[aria-pressed="true"] {
+  background: var(--bg-selected);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.encounter-border__legend {
+  width: 240px;
+  padding: var(--space-3);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.encounter-border__legend-title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.encounter-border__legend-body {
+  margin: 0 0 var(--space-2);
+  line-height: 1.4;
+}
+
+/* A tiny dimmed, dashed square: the legend's own picture of a dimmed sprite. */
+.encounter-border__legend-sample {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-1);
+  vertical-align: middle;
+  opacity: 0.4;
+  outline: 1px dashed var(--text-muted);
+}
+
+.encounter-border__legend-hint {
+  margin: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  line-height: 1.4;
+}
+
+/* The strip fills exactly the band beside its map (inline left/top/width/
+   height from bandRect), sprites flowing along the side from the map's top/left
+   corner and centred across the band. */
+.encounter-border__strip {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  pointer-events: none;
+}
+
+.encounter-border__strip--left,
+.encounter-border__strip--right {
+  flex-direction: column;
+}
+
+.encounter-border__strip--top,
+.encounter-border__strip--bottom {
+  flex-direction: row;
+}
+
+/* Sized inline (spritePx square). The tile gives GBC's opaque white front
+   sprites a card to sit on rather than reading as a hole, and is harmless
+   behind GBA's transparent icons. */
+.encounter-border__sprite {
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  display: block;
+  padding: 0;
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: border-color 150ms ease-out;
+}
+
+.encounter-border__sprite:hover,
+.encounter-border__sprite:focus-visible {
+  border-color: var(--focus-ring);
+  z-index: 1;
+}
+
+.encounter-border__sprite:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.encounter-border__sprite img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 3px;
+  image-rendering: pixelated;
+}
+
+/* Not encountered at the current time of day (GBC): dimmed AND dashed, so the
+   state is not carried by opacity alone. The fade is on the img, not the
+   button: opacity on the button would also fade its focus ring. */
+.encounter-border__sprite--dimmed {
+  outline: 1px dashed var(--text-muted);
+}
+
+.encounter-border__sprite--dimmed img {
+  opacity: 0.4;
+}
+
+.encounter-border__more {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-data);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.encounter-border__more:hover {
+  color: var(--text-primary);
+}
+
+.encounter-border__more:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* Low-zoom collapse: a count pill in the band rect instead of unreadable
+   sprites. The band is often thinner than the text, so the text overflows it
+   (away from the map on the left side). */
+.encounter-border__badge {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  pointer-events: none;
+}
+
+.encounter-border__badge--left {
+  justify-content: flex-end;
+}
+
+.encounter-border__badge-text {
+  flex: 0 0 auto;
+  padding: 2px var(--space-2);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-family: var(--font-data);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* A top-level sibling of the control and strips, never nested in a strip: a
+   strip is its own stacking context and would trap this under the legend.
+   left/top are the sprite's top-centre anchor (computed at hover time);
+   transform centres it on that point and lifts it clear above the sprite. */
+.encounter-border__tooltip {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, calc(-100% - 6px));
+  padding: var(--space-1) var(--space-2);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  box-shadow: var(--shadow-popover);
+  font-family: var(--font-data);
+  font-size: var(--text-2xs);
+  color: var(--text-primary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.encounter-border__tooltip-line {
+  display: block;
+}
+
+.encounter-border__tooltip-line:first-child {
+  font-weight: 600;
+}
+
+/* Species spotlight + coverage lenses (Task 29). Both toolbar controls are
+   purely presentational (search box; toggle strip + legend) -- mirrors
+   EncounterBorder's own "presentational child, caller draws" split; the
+   world-canvas__spotlight-* and world-canvas__lens-tint rules further below are
+   the actual overlay WorldCanvas renders from the data these controls hand
+   it back via onHits/onChange. */
+.species-spotlight {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.species-spotlight__input {
+  width: 160px;
+  flex: 0 0 auto;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  padding: var(--space-1) var(--space-2);
+  border-radius: 4px;
+  transition: border-color 150ms ease-out;
+}
+
+.species-spotlight__input::placeholder {
+  color: var(--text-muted);
+}
+
+.species-spotlight__input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-color: var(--focus-ring);
+}
+
+.species-spotlight__status {
+  flex: 0 0 auto;
+  font-family: var(--font-data);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.species-spotlight__status--error {
+  color: var(--danger);
+}
+
+.species-spotlight__empty {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.species-spotlight__dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 6;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) 0;
+  max-height: 240px;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  box-shadow: var(--shadow-popover);
+  min-width: 200px;
+}
+
+.species-spotlight__option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: var(--space-1) var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.species-spotlight__option:hover,
+.species-spotlight__option--active {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.lens-panel {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.lens-panel__toggles {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.lens-panel__toggle {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  padding: var(--space-1) var(--space-2);
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.lens-panel__toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.lens-panel__toggle[aria-pressed="true"] {
+  background: var(--bg-selected);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* The active coverage lens's legend: a row below the world toolbar, in flow
+   (no position), styled like .map-canvas__legend -- never a popover, so it
+   cannot cover the viewport's own Encounters toggle. Prose, so one text step
+   up from the swatch row. */
+.world-canvas__legend-row {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.lens-panel__legend-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.lens-panel__legend-body {
+  margin: 0;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+/* Review fix: the method lens's swatch+label key, added because colour
+   alone conveyed which tint meant which method -- mirrors
+   the former encounter-gutter legend key's own shape exactly (same list-reset,
+   10px swatch; a wrapping row now that the legend is a row, not a popover), including the identical swatch colours (the
+   two files intentionally do not share a class name -- lens-panel and
+   encounter-border are independent overlays that can be visible at once,
+   and coupling their CSS would make one's markup change silently affect
+   the other). */
+.lens-panel__legend-key {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.lens-panel__legend-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lens-panel__legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+
+.lens-panel__legend-swatch--water {
+  background: var(--encounter-water);
+}
+
+.lens-panel__legend-swatch--fishing {
+  background: var(--encounter-fishing);
+}
+
+.lens-panel__legend-swatch--rock-smash {
+  background: var(--encounter-rock-smash);
+}
+
+/* GBC-only (Plan 6b Task 6): the method lens's headbutt swatch, passed via
+   LensPanel's own additive `methodKey` prop -- see --encounter-headbutt's
+   own doc comment above for the colour-distinctness check. */
+.lens-panel__legend-swatch--headbutt {
+  background: var(--encounter-headbutt);
+}
+
+.lens-panel__legend-action {
+  background: var(--accent);
+  border: none;
+  color: var(--text-on-accent);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  padding: var(--space-1) var(--space-3);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 150ms ease-out;
+}
+
+.lens-panel__legend-action:hover {
+  background: var(--accent-strong);
+}
+
+/* Empty-maps / unused-species lists, opened from the legend row's action
+   button. Full row width, scrolls past 40vh. */
+.lens-panel__list {
+  flex: 1 0 100%;
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-1);
+}
+
+.lens-panel__list-btn {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  padding: var(--space-1) var(--space-2);
+  border-radius: 4px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lens-panel__list-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.lens-panel__species {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.lens-panel__species > img {
+  flex: 0 0 auto;
+}
+
+.lens-panel__species > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* World-canvas overlays the two controls above drive. Both are absolutely
+   positioned per-placement rects sharing the exact dx/dy/dw/dh math the
+   encounter gutter's own `rect` prop already uses (see WorldCanvas.tsx's
+   lensOverlayEntries/spotlightOverlayEntries), so they always line up with
+   the map they describe regardless of pan/zoom -- and, like
+   .encounter-border itself, `pointer-events: none` throughout so neither
+   ever intercepts the canvas's own panning/dragging. */
+.world-canvas__lens,
+.world-canvas__spotlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Review fix: this had no opacity/alpha at all -- `lerpColor` (WorldCanvas.tsx)
+   returns solid `rgb()` and the empty-maps/method tints use solid
+   `var(--warn)`/`var(--encounter-*)`, so with only `position: absolute`
+   here the tint painted as a flat, fully opaque colour block over each
+   map, erasing its art rather than tinting it (confirmed live: turning on
+   level-curve made all 227 encounter-carrying maps indistinguishable flat
+   colour rectangles). DESIGN.md's own overlay precedent
+   (`--overlay-collision: rgba(220, 40, 40, 0.55)`) is semi-transparent for
+   exactly this reason -- 0.5 opacity here matches that precedent and,
+   confirmed live afterward, still shows the underlying map art clearly
+   through the tint. */
+.world-canvas__lens-tint {
+  position: absolute;
+  opacity: 0.5;
+}
+
+.world-canvas__spotlight-dim {
+  position: absolute;
+  background: var(--overlay-spotlight-dim);
+}
+
+/* Feature B (spec §4.1): warp markers, a small dot per warp tile among
+   currently-visible placements. Reuses --event-warp -- the colour
+   MapCanvas's own event overlay already established for "this is a warp"
+   -- rather than inventing a second colour for the same meaning. */
+.world-canvas__warps {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.world-canvas__warp-marker {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--event-warp);
+  border: 1px solid var(--bg-canvas);
+}
+
+/* Feature C: dungeon connection lines, one <line> per in-dungeon warp
+   connection -- see WorldCanvas.tsx's own connectionLines memo for the
+   deterministic per-connection colour assignment. */
+.world-canvas__connections {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Review fix: neither rule declared a z-index (computed `auto`), so both
+   painted underneath .world-canvas__lens/.world-canvas__spotlight (z-index:
+   2, above) and .encounter-border (z-index: 5, above) -- confirmed live via
+   elementsFromPoint on the real app: a selected map's outline sat under a
+   spotlight's dim and under a lens tint, and the live marquee sat under
+   both AND under the whole encounter gutter. Selection outlines sit above
+   every existing overlay (6); the marquee -- a live in-progress gesture the
+   user is actively watching drag out -- sits a layer above even that (7),
+   so it is never hidden mid-drag by anything else on screen. */
+.world-canvas__selection {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.world-canvas__selection-outline {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--overlay-selection);
+  border-radius: 2px;
+}
+
+/* Map-list jump (Task 2): wrapped in the SAME .world-canvas__selection
+   z-index:6 container as the real selection outlines above (see that
+   rule's own review-fix comment) -- a bare sibling div here would
+   reproduce the exact layering bug that fix already covers, since
+   .world-canvas__lens/.world-canvas__spotlight each establish their own
+   stacking context and would still paint over an unwrapped z-index:auto
+   element regardless of DOM order. */
+.world-canvas__jump-highlight {
+  animation: world-canvas-jump-fade 2s ease-out forwards;
+}
+
+@keyframes world-canvas-jump-fade {
+  0% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.world-canvas__marquee {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed var(--overlay-selection);
+  background: rgba(34, 211, 238, 0.14);
+  pointer-events: none;
+  z-index: 7;
+}
+
+.world-canvas__spotlight-hit {
+  position: absolute;
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -2px;
+}
+
+.world-canvas__spotlight-badge {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  padding: 1px var(--space-1);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-family: var(--font-data);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+/* Feature B's destination popup. Fixed, full-viewport backdrop with a very
+   high z-index -- a top-level sibling by construction (see
+   WarpDestinationModal.tsx's own doc comment), so this only needs to
+   outrank every OTHER top-level z-index in this file (the highest so far
+   is .world-canvas__tooltip/.world-canvas__toast at 10). The sibling
+   placement is also load-bearing for a second, independent reason: no
+   ancestor of the modal (.app, .world-canvas, .world-canvas__body,
+   .world-canvas__viewport, etc.) establishes its own stacking context (none
+   sets transform/filter/contain/isolation or a non-auto z-index), and
+   .world-canvas__viewport additionally has `overflow: hidden` -- so a
+   nested, absolutely-positioned modal would have been CLIPPED by that
+   viewport regardless of z-index. Rendering as a genuine sibling of
+   .world-canvas__body sidesteps both problems at once, not just the
+   z-index one. Scrim colour is themed (--overlay-modal-scrim, see its own
+   review-fix comment above) rather than a raw literal. */
+.warp-modal__backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay-modal-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: var(--z-dialog);
+}
+
+.warp-modal__panel {
+  width: min(720px, 90vw);
+  height: min(560px, 85vh);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Plan 13: the warp popup holds the full Map view workspace (P13-1); the preview size clipped its toolbar and rail. */
+.warp-modal__panel--workspace {
+  width: 96vw;
+  height: 92vh;
+}
+
+.warp-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.warp-modal__title {
+  font-family: var(--font-data);
+  font-size: var(--text-base);
+  color: var(--text-primary);
+}
+
+.warp-modal__close {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: var(--text-lg);
+  line-height: 1;
+  cursor: pointer;
+  padding: var(--space-1) var(--space-2);
+  border-radius: 4px;
+}
+
+.warp-modal__close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.warp-modal__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.warp-modal__body .map-canvas {
+  flex: 1;
+}
+
+/* --- Dungeon sidebar (Feature C, spec §5.4) --- */
+
+.dungeon-sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.dungeon-sidebar__list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2) 0;
+}
+
+.dungeon-sidebar__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.dungeon-sidebar__item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.dungeon-sidebar__item[aria-current="true"] {
+  background: var(--bg-selected);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.dungeon-sidebar__item-count {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+}
+
+.dungeon-sidebar__new {
+  margin: var(--space-2) var(--space-3);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  border: none;
+  border-radius: 4px;
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+
+/* Review fix: "your last create/rename/etc failed" is a different concern
+   from .map-tree__empty ("the list itself is empty/unloaded"), which the
+   sidebar's `error` prop banner already uses just above -- a separate class
+   so the two never visually collide or get confused for one another. */
+.dungeon-sidebar__error {
+  margin: 0 var(--space-3) var(--space-2);
+  color: var(--danger);
+  font-size: var(--text-xs);
+}
+
+.dungeon-sidebar__create,
+.dungeon-sidebar__edit {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dungeon-sidebar__input {
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  padding: var(--space-1) var(--space-2);
+}
+
+.dungeon-sidebar__create-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.dungeon-sidebar__maps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.dungeon-sidebar__map-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  padding: var(--space-1) 0;
+}
+
+.dungeon-sidebar__map-row button {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: var(--text-base);
+  line-height: 1;
+}
+
+.dungeon-sidebar__map-row button:hover {
+  color: var(--danger);
+}
+
+.dungeon-sidebar__add-map {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.dungeon-sidebar__delete {
+  background: transparent;
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  border-radius: 4px;
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  align-self: flex-start;
+}
+
