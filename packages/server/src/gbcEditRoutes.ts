@@ -2,13 +2,17 @@ import { randomUUID } from "node:crypto";
 import { createGbcBlockEditRoutes } from "./blockEditRoutes.js";
 import { createEncounterRoutes } from "./encounterRoutes.js";
 import { createGbcWildOps } from "./gbcWildOps.js";
+import { createHeaderRoutes } from "./headerRoutes.js";
+import { createGbcHeaderOps } from "./gbcHeaderOps.js";
+import { loadGbcHeaderOptions, type GbcHeaderOptions } from "@pokemap/core/header/gbcOptions";
+import { GBC_MAPS_ASM } from "@pokemap/core/gbc/edit/header";
 import { loadGbcSpeciesConstants } from "@pokemap/core/gbc/analyse/atlas";
 import { syncTilesetOverlay, type OverlayState } from "./tilesetOverlay.js";
 import { requireTilesetOwnership, refuseUnsavedBlockRefs, savedMetatileCount } from "./blockEditOwnership.js";
 import { checkTilesetBaselines } from "@pokemap/core/blockEdit/save";
 import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
 import { BlockEditRefusal } from "@pokemap/core/blockEdit/types";
-import { checkWildBaselines, requireSharedFileOwnership } from "./sharedFileOwnership.js";
+import { checkMapsAsmBaseline, checkWildBaselines, requireSharedFileOwnership } from "./sharedFileOwnership.js";
 import type { createSymbolIndexCache } from "./projectSymbols.js";
 import { createGbcAddEventRoutes, eventFailure, type AddEventHooks } from "./addEventRoutes.js";
 import { findGbcIndicator, insertGbcIndicator, updateGbcIndicator } from "@pokemap/core/indicator/gbc";
@@ -142,6 +146,13 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
     ops: createGbcWildOps(proj, hooks.speciesList ?? (() => loadGbcSpeciesConstants(proj.root))),
     sessionBody: (_name, entry) => sessionBody(entry),
   });
+  // Plan 3 row 2c: GET|POST /api/edit/<name>/header (the shared module; GBC maps.asm ops behind it, owner-checked).
+  let headerOptionsCache: GbcHeaderOptions | undefined;
+  const headerEdits = createHeaderRoutes({
+    store, mapExists: name => mapNames.has(name), syncOverlay,
+    ops: createGbcHeaderOps(proj, () => (headerOptionsCache ??= loadGbcHeaderOptions(proj.root))),
+    sessionBody: (_name, entry) => sessionBody(entry),
+  });
 
   /**
    * The prev-snapshot / core-op / push-undo-command sequence shared by event
@@ -253,12 +264,17 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
 
   const asSession = (entry: GbcSessionEntry) => ok(sessionBody(entry));
 
-  /** Refuses (409 NOT_OWNER) a candidate session state that stages a `data/wild/` file another open map holds, or whose `data/wild/` baseline is stale. */
+  /**
+   * Refuses (409 NOT_OWNER) a candidate session state that stages a shared file another open map holds -- a
+   * `data/wild/` file or `data/maps/maps.asm` (row 2c) -- or (409 FILE_CHANGED) whose staged baseline of one
+   * of them is stale on disk.
+   */
   const requireWildOwnership = (name: string, candidate: GbcSessionEntry["session"]): void => {
     for (const edit of candidate.constEdits ?? []) {
-      if (edit.path.startsWith("data/wild/")) requireSharedFileOwnership(store.entries(), proj.root, name, edit.path);
+      if (edit.path.startsWith("data/wild/") || edit.path === GBC_MAPS_ASM) requireSharedFileOwnership(store.entries(), proj.root, name, edit.path);
     }
     checkWildBaselines(candidate, proj.root);
+    checkMapsAsmBaseline(candidate, proj.root);
   };
 
   const signFailure = (name: string, error: unknown): Result => ({ code: 400, body: { refusals: [{
@@ -537,6 +553,7 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
     handle(req: IncomingMessage, url: URL, send: Send): boolean {
       if (blockEdits.handle(req, url, send)) return true;
       if (encounterEdits.handle(req, url, send)) return true;
+      if (headerEdits.handle(req, url, send)) return true;
       if (req.method === "GET") {
         // Options and indicator suggestions also read tileset behavior/collision.
         syncOverlay();
@@ -605,7 +622,7 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
     },
     syncOverlay,
     overlayStamp,
-    invalidateOptions: addEvents.invalidate,
+    invalidateOptions: (): void => { headerOptionsCache = undefined; addEvents.invalidate(); },
     dirtyMaps: (): string[] => store.dirty(),
     closeAll: (): void => store.closeAll(),
   };
