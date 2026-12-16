@@ -13,6 +13,8 @@ export interface EncounterEditorProps {
   fields: EncounterFields;
   session: EncounterSessionLink;
   onClose(): void;
+  /** Row 3i: opens the fishing, headbutt, roamer and contest dialog. Only a family that has those tables passes it (GBC); with none, no button shows. */
+  onOpenWildTables?: () => void;
 }
 
 /** A refused or lost edit: the server's text, and (for a species) its nearest matches as one-click retries.
@@ -22,7 +24,7 @@ interface Failure { message: string; closest: string[]; retry?: (value: string) 
 const numeric = (text: string): string | number => (text.trim() !== "" && Number.isFinite(Number(text)) ? Number(text) : text);
 
 /** Both families' wild-encounter editor, over the neutral `EncounterEditModel`; every control is a native input or select. */
-export function EncounterEditor({ mapName, fields, session, onClose }: EncounterEditorProps) {
+export function EncounterEditor({ mapName, fields, session, onClose, onOpenWildTables }: EncounterEditorProps) {
   useRestoreFocus();
   const url = `/api/edit/${encodeURIComponent(mapName)}/encounters`;
   const listId = useId();
@@ -178,6 +180,7 @@ export function EncounterEditor({ mapName, fields, session, onClose }: Encounter
         {model?.pending && <span role="status" className="encounter-editor__pending">unsaved encounter edits</span>}
         <button type="button" className="map-canvas__btn" aria-label="Undo" disabled={busy || !session.canUndo} onClick={() => void history("undo")}>Undo</button>
         <button type="button" className="map-canvas__btn" aria-label="Redo" disabled={busy || !session.canRedo} onClick={() => void history("redo")}>Redo</button>
+        {onOpenWildTables && <button type="button" className="map-canvas__btn" disabled={busy} onClick={onOpenWildTables}>More wild tables...</button>}
       </div>
       {loadError && <p className="save-dialog__refusal" role="alert">{loadError}</p>}
       {!model && !loadError && <p role="status">Loading encounters...</p>}
