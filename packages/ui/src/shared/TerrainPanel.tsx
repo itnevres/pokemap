@@ -3,7 +3,7 @@ import type React from "react";
 import { errorMessage } from "@pokemap/core/errorMessage";
 import { isBrushCompatible, validateBrush } from "@pokemap/core/terrain/library";
 import type { TerrainBrush } from "@pokemap/core/terrain/model";
-import type { NewTerrainBrush, TerrainLibrary } from "./terrainApi.js";
+import type { TerrainLibrary } from "./terrainApi.js";
 
 export interface TerrainPanelProps {
   family: "gba" | "gbc";
@@ -37,7 +37,6 @@ export function TerrainPanel({ family, library, tilesetFiles, split, selectedId,
   const [actionError, setActionError] = useState<string | null>(null);
   const [focusIndex, setFocusIndex] = useState(0);
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const listLoading = brushes === null && listError === null;
   // The library this render talks to: a request that finishes after the prop changed belongs to the old library and must
   // not touch the list the new library's GET is still loading.
   const libraryRef = useRef(library);
