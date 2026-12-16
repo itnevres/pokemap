@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
 import { transform } from "lightningcss";
+import { sheetText } from "./sheet.js";
 
 // Plan 6c E4: the in-context overlay's geometry is what keeps the chromeless MapCanvas's stage box equal to the world
 // canvas box, so its rules are pinned the way styles.test.ts pins the shared canvas ones.
 describe("styles.css: in-context editing overlay (Plan 6c E4)", () => {
-  const css = readFileSync(new URL("../src/styles.css", import.meta.url));
+  const css = Buffer.from(sheetText());
   const out = transform({ filename: "styles.css", code: css, errorRecovery: true }).code.toString();
   const ruleBody = (selector: string) => {
     const esc = selector.replace(/\./g, String.raw`\.`);

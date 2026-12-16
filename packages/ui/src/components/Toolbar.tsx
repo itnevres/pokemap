@@ -1,4 +1,4 @@
-import "../styles.css";
+import "../styles/index.js";
 import { useEffect, useRef } from "react";
 import { TOOL_ICONS } from "./toolIcons.js";
 import { shortcutBlocked } from "../shared/shortcutGuard.js";

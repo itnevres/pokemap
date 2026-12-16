@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { transform } from "lightningcss";
+import { sheetText, sheetParts, cssFilesOnDisk } from "./sheet.js";
 
 // A `*/` inside a comment (e.g. "world-canvas__spotlight-*/...") closes it
 // early. Browsers then silently drop the next rule as an invalid selector --
@@ -9,7 +10,21 @@ import { transform } from "lightningcss";
 // anchored to the page and rendered off-screen -- and `vite build`'s
 // lightningcss minify refuses the file outright. Parse strictly, as the build does.
 describe("styles.css", () => {
-  const css = readFileSync(new URL("../src/styles.css", import.meta.url));
+  // Plan 15a L4: the sheet is contiguous cuts of the old single file, imported in order. Order is the cascade.
+  it("is split into parts, tokens first, each imported once, none left out, each a complete stylesheet", () => {
+    const parts = sheetParts();
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts[0]!.file).toBe("tokens.css");
+    const files = parts.map((p) => p.file);
+    expect(new Set(files).size).toBe(files.length);
+    expect(files.slice().sort()).toEqual(cssFilesOnDisk());
+    for (const p of parts) {
+      expect(p.text.trim(), p.file).not.toBe("");
+      expect(() => transform({ filename: p.file, code: Buffer.from(p.text), errorRecovery: false }), p.file).not.toThrow();
+    }
+  });
+
+  const css = Buffer.from(sheetText());
 
   // Plan H M1: reduced motion zeroes transitions and animations globally.
   it("zeroes transitions and animations under prefers-reduced-motion: reduce", () => {

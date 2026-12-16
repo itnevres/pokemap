@@ -4,7 +4,7 @@ import { useVisit } from "../shared/useVisit.js";
 import { sessionMutationBarrier } from "../shared/useEditSessionCore.js";
 import { trapDialogFocus, useRestoreFocus } from "../shared/dialogFocus.js";
 import { postJson } from "../hooks/useGuardedFetch.js";
-import "../styles.css";
+import "../styles/index.js";
 
 interface PendingChange { path: string; kind: "json" | "binary" | "text"; summary: string }
 interface Refusal { code: string; message: string; fix: string; subject: string }
