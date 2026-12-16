@@ -112,13 +112,20 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
   // Shared browser-level half of I6's dirty-session guard; the in-app guard is runtime.leave.
   useBeforeUnloadGuard(runtime.session.isDirty);
 
-  // L1: Escape closes the tree drawer, but only while it is open, and never steals an Escape another handler
-  // already claimed (the dialogs do their own Escape handling and call preventDefault).
+  // L1: Escape closes the tree drawer, but only while it is open. This listener is registered before any dialog's
+  // (document listeners run in registration order), so `defaultPrevented` alone cannot tell it a dialog owns the
+  // key: skip while a modal is mounted, or while the key is typed in a text field (the dungeon rename input in the
+  // drawer cancels its own edit). Closing with focus inside the drawer returns focus to the toggle.
+  const treeToggleRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!treeOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      if (event.key === "Escape") setTreeOpen(false);
+      if (event.defaultPrevented || event.key !== "Escape") return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (document.getElementById("app-sidebar")?.contains(document.activeElement)) treeToggleRef.current?.focus();
+      setTreeOpen(false);
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -260,7 +267,7 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
     <div className="app">
       <header className="app__toolbar">
         <h1 className="app__title">PokeMap</h1>
-        <button type="button" className="app__tree-toggle map-canvas__btn" aria-expanded={treeOpen}
+        <button ref={treeToggleRef} type="button" className="app__tree-toggle map-canvas__btn" aria-expanded={treeOpen}
           aria-controls="app-sidebar" aria-label="Toggle map tree" onClick={() => setTreeOpen((open) => !open)}>
           Tree
         </button>
@@ -298,7 +305,7 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
           )}
           {mode === "dungeon" ? (
             <DungeonSidebar dungeons={runtime.dungeons.data} error={runtime.dungeons.error} openId={openDungeonId}
-              onOpen={(id) => { setTreeOpen(false); setOpenDungeonId(id); }} onCreate={runtime.dungeons.create} onRename={runtime.dungeons.rename}
+              onOpen={setOpenDungeonId} onCreate={runtime.dungeons.create} onRename={runtime.dungeons.rename}
               onSetMaps={runtime.dungeons.setMaps} onDelete={deleteDungeon} allMapNames={allMapNames} />
           ) : error ? null : data ? (
             <MapTree data={data} selected={selected} onSelect={onTreeSelect} worldMode={mode === "world"}

@@ -244,7 +244,8 @@ tighter (the row, not just the text, is the hit target).
 **Smallest supported window width is 1,024 px.** Under 1,032 px (280 + 480 +
 272, the three declared minimums) the tree collapses to a toggle button in
 the header and opens as a 280 px drawer over the canvas; Escape or choosing a
-map closes it.
+map closes it. One breakpoint serves every mode: World and Dungeon have no edit rail and
+would fit at 1,024 px, but a single layout per width is kept.
 
 **What the canvas is owed.** The canvas is the reason this tool exists —
 every other panel is furniture around it. Concretely that means:
