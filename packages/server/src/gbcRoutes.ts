@@ -351,8 +351,8 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
   // Plan 7 Task 4: the edit routes and their session store. A commit writes
   // blocks and events to disk, so everything derived from either goes stale:
   // the rendered PNGs (blocks), the warp links (event positions) and the
-  // coverage table. worldCache and metatileCache depend on neither (connections
-  // and metatile art), so they stay.
+  // coverage table. worldCache depends on neither (connections), so it stays;
+  // metatileCache is cleared by the "metatile" hook below (it reads header fields).
   const edit = createGbcEditRoutes(proj, {
     ...hooks, symbols,
     speciesList: () => getSpecies(),
@@ -374,6 +374,14 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
   invalidators.add("warp", () => { warpCache = undefined; });
   invalidators.add("coverage", () => { coverageCache = undefined; });
   invalidators.add("wild", () => proj.forgetWild());
+  // Plan 3 row 2c (H5): a commit can write data/maps/maps.asm; the six header fields are refreshed IN PLACE on
+  // the existing GbcMap objects (identity kept), and the render/warp/coverage/symbol entries above drop what
+  // was derived from them.
+  // Guarded: refreshHeaders parses before it mutates, so a failure leaves the old headers; the commit already
+  // succeeded (or failed for its own reason, which must not be hidden), so the reply must not become a 500.
+  invalidators.addGuarded("headers", () => proj.refreshHeaders(), error => console.error(`maps.asm headers not refreshed: ${error instanceof Error ? error.message : String(error)}`));
+  // renderGbcMapMetatile reads map.environment and map.palette, which a header edit changes.
+  invalidators.add("metatile", () => metatileCache.clear());
 
   // Plan H H-b: the seven sidecar routes both families share. GBC's own
   // deps: the `mapNames` Set above for `knownMap`, `gbcWarpConnectedMapsFrom`

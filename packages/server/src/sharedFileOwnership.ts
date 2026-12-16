@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { BlockEditRefusal, type BlockEditCode } from "@pokemap/core/blockEdit/types";
 import type { EditSession } from "@pokemap/core/write/save";
 import type { GbcEditSession } from "@pokemap/core/gbc/write/save";
+import { GBC_MAPS_ASM } from "@pokemap/core/gbc/edit/header";
 
 /**
  * One owner per shared project file (Plan 3 row 3c). A file several maps can
@@ -56,6 +57,21 @@ export function requireSharedFileOwnership(entries: Iterable<[string, SharedFile
 /** The file's text, or null when it cannot be read. */
 function readOrNull(path: string): string | null {
   try { return readFileSync(path, "utf8"); } catch { return null; }
+}
+
+/**
+ * Refuses (`FILE_CHANGED`) a GBC session state whose staged `data/maps/maps.asm`
+ * `before` (Plan 3 row 2c, the shared header file) is no longer what is on
+ * disk -- the header mirror of `checkWildBaselines`, so an undo or redo never
+ * brings back a header staging against a stale baseline. Nothing staged there
+ * (or a GBA session): no check.
+ */
+export function checkMapsAsmBaseline(session: EditSession | GbcEditSession, root: string): void {
+  if (!("eventsText" in session)) return;
+  for (const edit of session.constEdits ?? []) {
+    if (edit.path !== GBC_MAPS_ASM) continue;
+    if (readOrNull(resolve(root, edit.path)) !== edit.before) throw new BlockEditRefusal("FILE_CHANGED", `${edit.path}: changed on disk since the header edit was staged`);
+  }
 }
 
 /**
