@@ -5,7 +5,7 @@ import { isHubState, isBrowseResult, openProject } from "./guards.js";
 import { SwitchConfirmDialog } from "./SwitchConfirmDialog.js";
 import { useGuardedFetch } from "../hooks/useGuardedFetch.js";
 import { fetchGuarded } from "../hooks/useGuardedFetch.js";
-import "../styles.css";
+import "../styles/index.js";
 import { errorMessage } from "@pokemap/core/errorMessage";
 
 export interface ProjectPickerProps {

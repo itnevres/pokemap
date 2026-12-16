@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ProjectInfo } from "@pokemap/core/family";
 import { ProjectPicker } from "./ProjectPicker.js";
-import "../styles.css";
+import "../styles/index.js";
 
 export interface ProjectSwitcherProps {
   current: ProjectInfo;

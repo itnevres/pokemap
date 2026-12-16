@@ -1,0 +1,560 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app__toolbar {
+  height: 40px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+  background: var(--bg-panel-raised);
+  border-bottom: 1px solid var(--border);
+}
+
+.app__title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  margin: 0;
+}
+
+.app__body {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.app__sidebar {
+  width: 280px;
+  flex: 0 0 auto;
+  overflow-y: auto;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+}
+
+/* L1: the tree toggle only exists below the breakpoint. At 1,032 px and wider the tree is always in the row,
+   so the button is hidden and `treeOpen` has no visual effect. */
+.app__tree-toggle {
+  display: none;
+}
+
+/* L1: 280 (sidebar) + 480 (canvas minimum) + 272 (edit rail) = 1,032. One pixel narrower and the row can no
+   longer honour all three declared minimums, so the tree leaves the flex row: it becomes a 280 px drawer over
+   the canvas, opened by the header toggle, and the canvas keeps the full width. */
+@media (max-width: 1031px) {
+  .app__tree-toggle {
+    display: inline-flex;
+  }
+
+  .app__body {
+    position: relative;
+  }
+
+  .app__sidebar {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: var(--z-popover);
+  }
+
+  .app__sidebar--open {
+    display: block;
+    box-shadow: var(--shadow-popover);
+  }
+}
+
+.app__canvas {
+  flex: 1 1 auto;
+  min-width: 480px;
+  min-height: 0;
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Task 13: wraps Toolbar (+ the collision value strip, while that tool is
+   active) above MapCanvas in Map mode -- a transparent flex-column
+   pass-through, same shape as `.map-canvas` itself just below, so MapCanvas
+   still fills all remaining height exactly as it did as `.app__canvas`'s
+   sole direct child before this wrapper existed. */
+.app__map-editing {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Task 14: wraps MapCanvas + EventInspector in a row -- MapCanvas keeps its
+   own `flex: 1 1 auto` (still the one element in this whole screen with no
+   max-width, per DESIGN.md's "what the canvas is owed"), EventInspector
+   takes a fixed width alongside it, same shape app__body/app__sidebar
+   already use one level up for the map tree, just on the canvas's other
+   edge. Transparent pass-through, not a second background layer. */
+.app__map-editing-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+/* Review fix: same danger-bordered-panel technique as .save-dialog__refusal
+   (border: 1px solid var(--danger) on the ordinary panel background, no
+   tint) -- a failed move/add/delete reuses that convention rather than
+   inventing a second one. Sits below the toolbar/collision strip, above
+   the canvas+inspector row, so it's visible regardless of which side
+   triggered the failure. */
+.app__event-op-error {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-2) var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--danger);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.app__event-op-error-dismiss {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: var(--text-base);
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 var(--space-1);
+}
+
+.app__event-op-error-dismiss:hover {
+  color: var(--text-primary);
+}
+
+.app__event-op-error-dismiss:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Task 17: one-shot "sign added" confirmation -- identical layout to
+   .app__event-op-error just above, accent-toned (border: 1px solid
+   var(--accent), the same "primary action succeeded" hue every commit
+   button in this app already uses) instead of danger-toned, since this
+   reports a success rather than a failure. */
+.app__sign-added {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-2) var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.app__sign-added-dismiss {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: var(--text-base);
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 var(--space-1);
+}
+
+.app__sign-added-dismiss:hover {
+  color: var(--text-primary);
+}
+
+.app__sign-added-dismiss:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.app__canvas-placeholder {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-family: var(--font-data);
+  margin: 0;
+}
+
+.app__status {
+  color: var(--text-secondary);
+  font-size: var(--text-2xs);
+}
+
+.map-tree {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2);
+}
+
+.map-tree__filter {
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.map-tree__group {
+  border-bottom: 1px solid var(--border);
+}
+
+.map-tree__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-1);
+  cursor: pointer;
+  font-weight: 500;
+  list-style: none;
+}
+
+.map-tree__summary::-webkit-details-marker {
+  display: none;
+}
+
+.map-tree__group-name {
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+}
+
+.map-tree__count {
+  font-family: var(--font-data);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  background: var(--bg-panel-raised);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.map-tree__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--space-2) 0;
+}
+
+.map-tree__map {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.map-tree__map:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.map-tree__map[aria-current="true"] {
+  background: var(--bg-selected);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Feature A (dungeon-mode-and-warp-tools spec §3.3): the sidebar's third
+   visual state in World mode -- a map that isn't currently drawn, either
+   because it has no placement at all or because its type is hidden by
+   default. Review fix: this used to be --text-muted plus `opacity: 0.6`,
+   which (a) composited to roughly 2.1-2.2:1 against --bg-panel in both
+   themes, well under DESIGN.md's own 4.5:1 accessibility rule ("targets at
+   least 4.5:1... rather than relying on opacity tricks that quietly fail
+   it"), and (b) inverted on hover, since .map-tree__map:hover's own `color:
+   var(--text-primary)` (declared above, equal specificity) still applied
+   while only opacity changed here -- a hovered greyed row rendered BRIGHTER
+   than an ordinary row.
+   Checked plain (no-opacity) --text-muted (#64748b) against --bg-panel's
+   own hex before using it here: only ~3.45:1 (#64748b on #161f33) --
+   still short of the 4.5:1 body-text bar. Per this fix's own fallback, uses
+   --text-secondary instead (~6.41:1 -- clears it
+   comfortably), the same token .map-canvas__legend/.world-canvas__legend
+   already use directly against --bg-panel for dimmed-but-legible text
+   elsewhere in this file. That is also an ordinary row's own resting
+   colour, though, so colour alone can no longer mark a row greyed here --
+   font-style: italic carries that instead (not colour, and not opacity: a
+   real font attribute a screenshot or a colour-blind user reads the same
+   as anyone else), together with the title/cursor below, matching
+   DESIGN.md's "colour is never the sole carrier of meaning" several ways
+   over. Italic over a lighter font-weight because only 400/500/600 are
+   loaded (see this file's own @font-face rules) -- a "300" would just silently
+   fall back to 400 and vanish. No separate :hover/[aria-current] override
+   is needed: this now shares the exact same colour ladder as an ordinary
+   row (secondary at rest, primary on hover per .map-tree__map:hover and
+   [aria-current="true"] above), so nothing here can invert or fight either
+   one -- only the italic and cursor mark it as greyed, and both persist
+   through hover and selection unchanged. Draggable, like WorldCanvas.tsx's
+   own .world-canvas__rail-item. */
+.map-tree__map--greyed {
+  color: var(--text-secondary);
+  font-style: italic;
+  cursor: grab;
+}
+
+.map-tree__empty {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  padding: var(--space-3);
+}
+
+/* Plan 6b Task 4 fix round (spec review findings 1/2, quality review finding
+   1): the GBC hover status text can run to 150-250+ characters (id + 4
+   quadrants, each with an optional bracketed category/talk, plus every
+   event at that step), far longer than any GBA hover string ever produced.
+   Without an explicit `min-width: 0`, `.map-canvas` (a flex item in
+   `.app__map-editing-body`) resolves its own min-width to its min-content
+   width, which includes the `white-space: nowrap` status text -- so the
+   canvas column grows to fit it and pushes the metatile palette past the
+   right edge of the viewport, scrolling the whole page horizontally.
+   Verified live at 1280x800 and 1024x768 (fix round report):
+   `scrollWidth === clientWidth` while hovering the longest realistic status
+   line, both before and after this fix (the CSS is what makes it true).
+   GBA's `.map-canvas` had the identical latent bug; Plan 6c E1 (follow-up
+   D2) moved the fix here, so both families share it (GBC's root carries
+   `map-canvas` too). */
+.map-canvas {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.map-canvas__toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-panel-raised);
+  border-bottom: 1px solid var(--border);
+}
+
+.map-canvas__zoom,
+.map-canvas__toggles {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.map-canvas__btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  padding: var(--space-1) var(--space-2);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.map-canvas__btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.map-canvas__btn[aria-pressed="true"] {
+  background: var(--bg-selected);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.map-canvas__legend {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+
+.map-canvas__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* A failed encounter fetch shows its message here; the guarded-fetch text can
+   hold a long unspaced token, which must wrap instead of overflowing the row. */
+.map-canvas__legend-item[role="alert"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.map-canvas__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  font-style: normal;
+}
+
+.map-canvas__swatch--grid {
+  background: var(--overlay-grid);
+  border: 1px solid var(--border-strong);
+}
+
+.map-canvas__swatch--collision {
+  background: var(--overlay-collision);
+}
+
+.map-canvas__swatch--elevation {
+  background: linear-gradient(90deg, var(--overlay-elevation-low), var(--overlay-elevation-high));
+}
+
+.map-canvas__swatch--event-object {
+  background: var(--event-object);
+}
+
+.map-canvas__swatch--event-warp {
+  background: var(--event-warp);
+}
+
+.map-canvas__swatch--event-coord {
+  background: var(--event-coord);
+}
+
+.map-canvas__swatch--event-bg {
+  background: var(--event-bg);
+}
+
+/* GBC map view only (Task 4): the collision overlay's second colour --
+   GBA's own collision is a single wall hue, but GBC's collision-quadrant
+   overlay distinguishes wall (reuses --overlay-collision, same red as GBA)
+   from water (this new swatch), never tinting land at all. */
+.map-canvas__swatch--water {
+  background: var(--encounter-water);
+}
+
+.map-canvas__viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+.map-canvas__source-image {
+  /* Never shown -- decode source for the canvas only, per Task 21: the
+     canvas is what draws, at an explicit integer zoom, nearest-neighbour. */
+  display: none;
+}
+
+.map-canvas__stage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.map-canvas__status {
+  flex: 0 0 auto;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-3);
+  background: var(--bg-panel-raised);
+  border-top: 1px solid var(--border);
+  font-family: var(--font-data);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.map-canvas__status-item strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Right-aligned readout; `min-width: 0` + ellipsis let it shrink instead of
+   widening the strip when a long line has no room (shared by GBA and GBC). */
+.map-canvas__hover {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-canvas__hover--empty {
+  color: var(--text-muted);
+}
+
+/* GBC only (its hover line is far longer than GBA's one-row readout, which
+   keeps the base 28px strip). A FIXED-height, two-line strip -- wrapping the
+   two status items onto their own line each (not scrolling or clipping to
+   one line) is the primary fix. The height must stay fixed, not grow with content: growing
+   it would resize `.map-canvas__viewport` under the cursor, firing the
+   ResizeObserver and a re-blit, which can oscillate near the bottom edge --
+   the same class of bug as Task 21's own blanking postmortem, from the
+   opposite direction. */
+.gbc-map-canvas .map-canvas__status {
+  height: 44px;
+  flex-wrap: wrap;
+  align-content: center;
+  row-gap: 2px;
+}
+
+/* The hover span flows left after the status items (overriding the base
+   right alignment), still shrinks to fit its own line and ellipsises as the
+   last resort, in case a future map/tileset combination produces an even
+   longer line than any measured today. */
+.gbc-map-canvas .map-canvas__hover {
+  margin-left: 0;
+  max-width: 100%;
+}
+
+/* App-level mode switch (Map / World / Dungeon) -- three top-level views,
+   picked via App.tsx's toolbar buttons. */
+.app__mode {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: var(--space-2);
+}
+
+/* GBC shell (Plan 6b Task 3) -- reuses .app/.app__toolbar/.app__mode/etc.
+   directly so the two shells look identical; these two rules are the only
+   ones the GBC header needs on top of that. */
+.gbc-app__family {
+  font-family: var(--font-data);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+/* The Time-of-day group sits beside the View group in the same header --
+   .app__mode's own margin-left already separates it from whatever comes
+   before, this adds the extra gap between the two groups themselves. */
+.gbc-app__time {
+  margin-left: var(--space-3);
+}
+

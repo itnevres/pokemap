@@ -143,7 +143,7 @@ without reading either.
 
 ```css
 /* Self-hosted (packages/ui/public/fonts, OFL licences beside them): variable
-   woff2, latin subset, declared with @font-face in src/styles.css. */
+   woff2, latin subset, declared with @font-face in src/styles/tokens.css. */
 
 --font-ui: "IBM Plex Sans", system-ui, sans-serif;
 --font-data: "JetBrains Mono", ui-monospace, "Cascadia Code", monospace;

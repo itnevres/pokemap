@@ -1,0 +1,201 @@
+/* Task 14: EventInspector -- the canvas's own side panel (app__map-editing-
+   body above), same fixed-width-sidebar shape app__sidebar already uses on
+   the map tree's edge of the screen, just docked on the canvas's other
+   side. bg-panel + border-left, not border-radius/raised chrome: this is a
+   flush panel of the app shell, not a floating card. */
+.event-inspector {
+  width: 260px;
+  flex: 0 0 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border);
+}
+
+.event-inspector--empty {
+  align-items: flex-start;
+}
+
+.event-inspector__empty-text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.event-inspector__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* One hue per event kind, reusing DESIGN.md's own --event-* overlay tokens
+   verbatim -- the same colours MapCanvas's Events-overlay legend already
+   uses for object/warp/coord/bg, so the inspector and the canvas markers
+   read as one system rather than inventing a second colour language. */
+.event-inspector__kind-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.event-inspector__kind-dot--object { background: var(--event-object); }
+.event-inspector__kind-dot--warp { background: var(--event-warp); }
+.event-inspector__kind-dot--coord { background: var(--event-coord); }
+.event-inspector__kind-dot--bg { background: var(--event-bg); }
+
+.event-inspector__subtitle {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
+.event-inspector__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.event-inspector__field-label {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* Coordinates are DATA (DESIGN.md's own Developer Mono pairing), not UI
+   chrome -- monospaced like every hex id/count elsewhere in this app. */
+.event-inspector__input {
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.event-inspector__input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.event-inspector__input[readonly] {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.event-inspector__actions {
+  margin-top: auto;
+  padding-top: var(--space-2);
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Same technique as .toolbar__save-btn's own accent styling and
+   .save-dialog__refusal's own danger-bordered panel just above -- an
+   outlined control that only fills solid on hover, never a second,
+   independently-invented "danger button" look. */
+.event-inspector__delete-btn:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.event-inspector__delete-btn:not(:disabled):hover {
+  background: var(--danger);
+  color: var(--text-on-accent);
+}
+
+.event-inspector__add-btn:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.event-inspector__add-btn:not(:disabled):hover {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+/* Plan 9 (D4): one 272px right-hand rail for both families -- [collision palette, Collision tool only] over the
+   metatile palette (takes the spare height, scrolls inside) over the event inspector (at most half the height,
+   scrolls inside); the canvas keeps the rest of the row. min-width: 0 on every flex child so long text cannot
+   widen the rail (LESSONS: React / UI Patterns). */
+.edit-rail {
+  width: 272px; /* Plan 9F: 2 x 128 px columns + 2 px rule + thin scrollbar + 1 px border. */
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.edit-rail > .collision-palette {
+  flex: 0 0 auto;
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.edit-rail > .metatile-palette {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.edit-rail > .gbc-metatile-palette {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  border-left: none;
+}
+
+.edit-rail > .event-inspector {
+  width: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-height: 50%;
+  border-left: none;
+  border-top: 1px solid var(--border);
+}
+
+/* Plan 7 Task 5: GbcEventInspector additions. Duplicate and Delete share the actions row (space between, not
+   the lone right-aligned Delete GBA has); the renumber warning is a warn-bordered note at the panel top. */
+.event-inspector__actions--gbc {
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.event-inspector__warnings {
+  padding: var(--space-2);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--warn);
+  border-radius: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.event-inspector__warnings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.event-inspector__warnings-list {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+  font-family: var(--font-data);
+  word-break: break-word;
+}
+

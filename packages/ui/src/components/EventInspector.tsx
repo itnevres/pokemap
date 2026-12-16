@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { EventKind } from "@pokemap/core/edit/events";
 import { useIndicatorBlock } from "./PokemonIndicatorDialog.js";
 import type { IndicatorBlock } from "@pokemap/core/indicator/gba";
-import "../styles.css";
+import "../styles/index.js";
 
 /**
  * Grounded in Task 7's REAL event shapes (packages/core/src/load/maps.ts),

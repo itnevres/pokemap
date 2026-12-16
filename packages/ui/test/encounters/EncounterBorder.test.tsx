@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { sheetText } from "../sheet.js";
 import type { GbcEncounterSource } from "@pokemap/core/gbc/analyse/atlas";
 import {
   EncounterBorder,
@@ -470,7 +469,7 @@ describe("EncounterBorder: tooltip", () => {
 describe("EncounterBorder: dimming CSS", () => {
   // jsdom does not load styles.css; read the rules directly. The opacity sits on the img so the button's own
   // focus ring (outline) stays full strength; the dashed outline stays on the button.
-  const css = readFileSync(resolve(process.cwd(), "packages/ui/src/styles.css"), "utf8");
+  const css = sheetText();
   /** The declaration block of the rule whose selector is exactly `selector` (first match). */
   const rule = (selector: string): string => {
     const start = css.indexOf(`\n${selector} {`);
@@ -536,7 +535,7 @@ describe("EncounterBorder: controlled mode (enabled prop)", () => {
 describe("map-view legend: error text wraps (B4 QR-5)", () => {
   // The guarded-fetch message embeds up to 200 chars of unspaced JSON, so the alert item needs min-width: 0
   // and overflow-wrap in the flex-wrap legend row.
-  const css = readFileSync(resolve(process.cwd(), "packages/ui/src/styles.css"), "utf8");
+  const css = sheetText();
   it('`.map-canvas__legend-item[role="alert"]` has min-width: 0 and overflow-wrap: anywhere', () => {
     const start = css.indexOf('\n.map-canvas__legend-item[role="alert"] {');
     expect(start).toBeGreaterThan(-1);
