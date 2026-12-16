@@ -82,7 +82,7 @@ describe("createTerrainLibrary (Plan 14B-5a; routes from 14B-3)", () => {
 
   it("a non-JSON failure body still rejects with a status message", async () => {
     fetcher.mockReturnValue(Promise.resolve(new Response("oops", { status: 502 })));
-    await expect(createTerrainLibrary().list()).rejects.toThrow(/502/);
+    await expect(createTerrainLibrary().list()).rejects.toThrow("GET /api/terrain-brushes -> 502");
   });
 
   it("a list reply that is not an array rejects", async () => {

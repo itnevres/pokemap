@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { TerrainBrush } from "@pokemap/core/terrain/model";
 import { TerrainPanel } from "../../src/shared/TerrainPanel.js";
 import type { TerrainLibrary } from "../../src/shared/terrainApi.js";
@@ -122,6 +122,14 @@ describe("TerrainPanel list (Plan 14B-5a)", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("a GBC brush is usable on a GBC map with matching tileset files", async () => {
+    const { onSelect } = mountGba(fakeLibrary([gbc("g", "Johto grass")]), { family: "gbc", tilesetFiles: ["data/tilesets/johto_metatiles.bin"], split: undefined });
+    const row = await findRow(/Johto grass/);
+    expect(row.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(row);
+    expect(onSelect).toHaveBeenCalledWith("g");
+  });
+
   it("a good brush click and Enter call onSelect(id)", async () => {
     const { onSelect } = mountGba(fakeLibrary([gba("a", "Grass")]));
     const row = await findRow(/Grass/);
@@ -237,8 +245,8 @@ describe("TerrainPanel mode and new brush (14B-5a)", () => {
     expect(erase.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(erase);
     expect(onMode).toHaveBeenCalledWith("erase");
-    expect(paint.getAttribute("aria-pressed")).toBe("false");
-    expect(erase.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(paint);
+    expect(onMode).toHaveBeenLastCalledWith("paint");
     const group = screen.getByRole("group", { name: "Terrain mode" });
     expect(group).toBeTruthy();
   });
@@ -262,13 +270,24 @@ describe("TerrainPanel mode and new brush (14B-5a)", () => {
     expect(onNew).toHaveBeenCalledTimes(1);
   });
 
-  it("keys typed in the panel do not reach an outer listener", async () => {
+  it("a controlled mode change is reflected by aria-pressed", async () => {
+    const { rerender } = mountGba(fakeLibrary([]));
+    rerender(<TerrainPanel family="gba" library={fakeLibrary([])} tilesetFiles={[P1, S1]} split={SPLIT} selectedId={null} mode="erase" onSelect={vi.fn()} onMode={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Erase" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Paint" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("handled keys (arrows, Enter) stay in the panel; other keys still reach the window so tool shortcuts work", async () => {
     const outer = vi.fn();
-    document.addEventListener("keydown", outer);
-    mountGba(fakeLibrary([gba("a", "Grass")]));
-    await findRow(/Grass/);
-    fireEvent.keyDown(rows()[0]!, { key: "g" });
-    document.removeEventListener("keydown", outer);
+    window.addEventListener("keydown", outer);
+    mountGba(fakeLibrary([gba("a", "Grass"), gba("b", "Pond")]));
+    const row = await findRow(/Grass/);
+    fireEvent.keyDown(row, { key: "ArrowDown" });
+    fireEvent.keyDown(row, { key: "Enter" });
     expect(outer).not.toHaveBeenCalled();
+    fireEvent.keyDown(row, { key: "g" });
+    fireEvent.keyDown(row, { key: "z", ctrlKey: true });
+    window.removeEventListener("keydown", outer);
+    expect(outer).toHaveBeenCalledTimes(2);
   });
 });

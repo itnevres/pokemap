@@ -564,18 +564,18 @@ describe("GbcMapEditing Terrain panel (Plan 14B-5a)", () => {
     render(<GbcMapEditing mapName="M" data={{ ...DATA, tilesetFiles }} time="day" session={stub()} hoveredMetatileId={null} onHoverMetatile={() => {}} onOpenSave={() => {}} terrain={lib} />);
 
   it("without a library there is no Terrain panel", () => {
-    mountWithTerrain(undefined, [brush.tilesetFiles[0]]);
+    mountWithTerrain(undefined, brush.tilesetFiles);
     expect(screen.queryByRole("region", { name: /terrain/i })).toBeNull();
   });
 
   it("with a library the Terrain panel mounts and lists brushes", async () => {
-    mountWithTerrain(terrainLibrary(), [brush.tilesetFiles[0]]);
+    mountWithTerrain(terrainLibrary(), brush.tilesetFiles);
     expect(screen.getByRole("region", { name: /terrain/i })).toBeTruthy();
     await findRow(/Grass/);
   });
 
   it("choosing a brush marks it selected and activates the Terrain tool; Erase mode is kept", async () => {
-    mountWithTerrain(terrainLibrary(), [brush.tilesetFiles[0]]);
+    mountWithTerrain(terrainLibrary(), brush.tilesetFiles);
     const row = await findRow(/Grass/);
     expect(screen.getByRole("button", { name: /^Terrain$/ }).getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(row);

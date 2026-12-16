@@ -101,11 +101,12 @@ export function TerrainPanel({ family, library, tilesetFiles, split, selectedId,
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       moveFocus(index, event.key === "ArrowDown" ? 1 : -1);
+      event.stopPropagation();
     } else if (event.key === "Enter") {
       if (!disabled) onSelect(brush.id);
+      event.stopPropagation();
     }
-    // The panel has no text inputs: keys typed on a row must not leak into map shortcuts.
-    event.stopPropagation();
+    // Every other key is left alone: a row keeps focus after a click, and tool shortcuts and Ctrl+Z must still work.
   };
 
   const alert = actionError ?? listError;
@@ -137,7 +138,7 @@ export function TerrainPanel({ family, library, tilesetFiles, split, selectedId,
                 data-escape-local={confirmId === brush.id ? "true" : undefined}
                 tabIndex={index === activeIndex ? 0 : -1}
                 className={`terrain-panel__row${brush.id === selectedId ? " terrain-panel__row--selected" : ""}${disabled ? " terrain-panel__row--disabled" : ""}`}
-                aria-selected={brush.id === selectedId ? "true" : undefined}
+                aria-current={brush.id === selectedId ? "true" : undefined}
                 onFocus={(event) => { if (event.target === event.currentTarget) setFocusIndex(index); }}
                 onKeyDown={(event) => onRowKey(event, index, brush, disabled)}
                 onClick={(event) => { if (!(event.target instanceof Element && event.target.closest("button")) && !disabled) onSelect(brush.id); }}

@@ -198,6 +198,7 @@ describe("Toolbar", () => {
       const onSelectTool = vi.fn();
       render(<Toolbar {...baseProps} activeToolKind={null} onSelectTool={onSelectTool} tools={ALL_TOOLS} availableTools={ALL_TOOLS} />);
       fireEvent.keyDown(window, { key: "t" });
+      fireEvent.keyDown(window, { key: "" });
       expect(onSelectTool).not.toHaveBeenCalled();
     });
 
