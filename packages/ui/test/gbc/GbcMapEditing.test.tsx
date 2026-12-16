@@ -551,3 +551,38 @@ describe("GbcMapEditing Patterns panel (Plan 14A 14A-6)", () => {
     expect((await findRow(/Tree/)).getAttribute("aria-disabled")).toBe("true");
   });
 });
+
+describe("GbcMapEditing Terrain panel (Plan 14B-5a)", () => {
+  const brush = {
+    id: "t1", name: "Grass", family: "gbc" as const,
+    tilesetFiles: ["data/tilesets/johto_metatiles.bin"],
+    roles: { "255": { metatileId: 5 } },
+    erase: { metatileId: 6 }, createdAt: 1,
+  };
+  const terrainLibrary = () => ({ list: vi.fn(() => Promise.resolve([brush])), create: vi.fn(), replace: vi.fn(), rename: vi.fn(), remove: vi.fn() });
+  const mountWithTerrain = (lib: ReturnType<typeof terrainLibrary> | undefined, tilesetFiles: string[] | undefined) =>
+    render(<GbcMapEditing mapName="M" data={{ ...DATA, tilesetFiles }} time="day" session={stub()} hoveredMetatileId={null} onHoverMetatile={() => {}} onOpenSave={() => {}} terrain={lib} />);
+
+  it("without a library there is no Terrain panel", () => {
+    mountWithTerrain(undefined, [brush.tilesetFiles[0]]);
+    expect(screen.queryByRole("region", { name: /terrain/i })).toBeNull();
+  });
+
+  it("with a library the Terrain panel mounts and lists brushes", async () => {
+    mountWithTerrain(terrainLibrary(), [brush.tilesetFiles[0]]);
+    expect(screen.getByRole("region", { name: /terrain/i })).toBeTruthy();
+    await findRow(/Grass/);
+  });
+
+  it("choosing a brush marks it selected and activates the Terrain tool; Erase mode is kept", async () => {
+    mountWithTerrain(terrainLibrary(), [brush.tilesetFiles[0]]);
+    const row = await findRow(/Grass/);
+    expect(screen.getByRole("button", { name: /^Terrain$/ }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(row);
+    expect(screen.getByRole("button", { name: /^Terrain$/ }).getAttribute("aria-pressed")).toBe("true");
+    expect((await findRow(/Grass/)).className).toContain("terrain-panel__row--selected");
+    fireEvent.click(screen.getByRole("button", { name: /^Erase$/ }));
+    expect(screen.getByRole("button", { name: /^Erase$/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /^Paint$/ }).getAttribute("aria-pressed")).toBe("false");
+  });
+});

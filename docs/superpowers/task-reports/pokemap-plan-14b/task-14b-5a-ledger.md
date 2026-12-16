@@ -6,3 +6,12 @@ Tier: **Medium** (UI components across connected files; every wrong answer fails
 
 - Brief: `OVERNIGHT\h-14b-tools\brief-14b-5a.md` (tests described, implementer writes tests first).
 - `chain.py --tier sonnet --no-codex`: free hops, then Claude Sonnet floor.
+
+## Hop trail
+
+- My `--verify "git diff --check"` was a mistake: it flags the CR of CRLF files as trailing whitespace, so every hop "failed verify" (deepseek-v4.1-flash-free: stashed; nemotron-3.5-super-vl-120b-a12b: work left in tree). I stopped the chain and judged the tree myself.
+- The nemotron-3.5 work (tests + implementation, 14 files) was kept and corrected by the conductor, inline (about 25 lines, logged here):
+  - `TerrainPanel`: removed a stray `TESTMARK` marker; `TerrainBrush` imported from `terrain/model` (TS2459); the Delete button no longer disabled for a broken or incompatible brush (it must stay deletable).
+  - `GbcMapEditing`: brush selection and paint/erase mode were not kept (passed `selectedId={null}` and a no-op `onMode`); now `terrainSel` state like the GBA workspace.
+  - New files were LF; converted to CRLF like the repo.
+  - Tests added for those three defects.

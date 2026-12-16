@@ -21,6 +21,10 @@ export const TOOL_ICONS: Record<ToolKind, ReactElement> = {
   // Plan 14.2 (N7): a 2x2 block grid with a pencil stroke over its lower-right cell.
   editBlock: svg([<rect key="a" x="2.5" y="2.5" width="4.5" height="4.5" />, <rect key="b" x="9" y="2.5" width="4.5" height="4.5" />,
     <rect key="c" x="2.5" y="9" width="4.5" height="4.5" />, <path key="d" d="M9.5 13.5l4-4 1.5 1.5-4 4h-1.5z" />]),
+  // Plan 14B-5a: a 3x3 grid with the centre cell filled (terrain painting).
+  terrain: svg([<rect key="a" x="2" y="2" width="4" height="4" />, <rect key="b" x="7" y="2" width="4" height="4" />,
+    <rect key="c" x="2" y="7" width="4" height="4" />, <rect key="d" x="7" y="7" width="4" height="4" />,
+    <rect key="e" x="4.5" y="4.5" width="4" height="4" fill="currentColor" />]),
 };
 
 export const ADD_EVENT_ICONS: Record<EventKind, ReactElement> = {

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { Toolbar, type ToolKind } from "../src/components/Toolbar.js";
 
-const ALL_TOOLS: ToolKind[] = ["pencil", "rect", "bucket", "dropper", "shift", "collision", "sign", "editBlock"];
+const ALL_TOOLS: ToolKind[] = ["pencil", "rect", "bucket", "dropper", "shift", "collision", "sign", "editBlock", "terrain"];
 
 // No @testing-library/jest-dom in this repo (confirmed: no matcher
 // extension anywhere under packages/ui/test) -- toHaveAttribute/
@@ -33,7 +33,7 @@ describe("Toolbar", () => {
     render(<Toolbar {...baseProps} />);
     expect(screen.getByRole("button", { name: "Pencil" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "Rect" }).getAttribute("aria-pressed")).toBe("false");
-    for (const name of ["Pencil", "Rect", "Bucket", "Dropper", "Shift", "Collision tool", "Sign"]) {
+    for (const name of ["Pencil", "Rect", "Bucket", "Dropper", "Shift", "Collision tool", "Sign", "Terrain"]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
     }
   });
@@ -179,6 +179,33 @@ describe("Toolbar", () => {
       render(<Toolbar {...baseProps} activeToolKind={null} onSelectTool={onSelectTool} />);
       fireEvent.keyDown(window, { key: "k" });
       expect(onSelectTool).toHaveBeenCalledWith("editBlock");
+    });
+  });
+
+  // Task 14B-5a: the Terrain tool has no shortcut -- an empty key never matches, and its title is just "Terrain".
+  describe("Terrain tool", () => {
+    it("shows the Terrain button last, with no shortcut hint in its title", () => {
+      render(<Toolbar {...baseProps} tools={ALL_TOOLS} availableTools={ALL_TOOLS} />);
+      const group = screen.getByRole("group", { name: "Tools" });
+      const buttons = Array.from(group.querySelectorAll("button"));
+      const last = buttons.at(-1)!;
+      expect(last.getAttribute("title")).toBe("Terrain");
+      expect(last.textContent).toBe("Terrain");
+      expect(screen.getByRole("button", { name: "Terrain" })).toBe(last);
+    });
+
+    it("pressing t selects nothing (terrain has no shortcut)", () => {
+      const onSelectTool = vi.fn();
+      render(<Toolbar {...baseProps} activeToolKind={null} onSelectTool={onSelectTool} tools={ALL_TOOLS} availableTools={ALL_TOOLS} />);
+      fireEvent.keyDown(window, { key: "t" });
+      expect(onSelectTool).not.toHaveBeenCalled();
+    });
+
+    it("clicking the Terrain button calls onSelectTool("terrain")", () => {
+      const onSelectTool = vi.fn();
+      render(<Toolbar {...baseProps} activeToolKind={null} onSelectTool={onSelectTool} tools={ALL_TOOLS} availableTools={ALL_TOOLS} />);
+      fireEvent.click(screen.getByRole("button", { name: "Terrain" }));
+      expect(onSelectTool).toHaveBeenCalledWith("terrain");
     });
   });
 });

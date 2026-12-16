@@ -1,4 +1,5 @@
 import { createPatternLibrary } from "../shared/patternApi.js";
+import { createTerrainLibrary } from "../shared/terrainApi.js";
 import { addEventFields, addEventDefaults } from "./addEventFields.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GbcMapEditing, type GbcMapEditingCanvasProps } from "./GbcMapEditing.js";
@@ -101,6 +102,7 @@ export function useGbcRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
     onDismissIndicatorMessage: () => setIndicatorMessage(null),
     onDiscarded: () => setSwitchError(null),
     patterns,
+    terrain,
   };
 
   const renderWorld = (s: ShellSlots) => {
@@ -228,10 +230,12 @@ const blockEditorSpec: BlockEditorSpec = {
 };
 
 const patterns = createPatternLibrary();
+const terrain = createTerrainLibrary();
 
 export const gbcAdapter = {
   blockEditorSpec,
   patterns,
+  terrain,
   addEventFields, addEventDefaults,
   family: "gbc",
   label: "Crystal",
