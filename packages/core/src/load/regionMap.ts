@@ -26,7 +26,7 @@ function makefileTexts(root: string): string[] {
   let mk: string[] = [];
   try {
     mk = readdirSync(root, { withFileTypes: true })
-      .filter(e => e.isFile() && e.name.endsWith(".mk"))
+      .filter(e => (e.isFile() || e.isSymbolicLink()) && e.name.endsWith(".mk"))
       .map(e => e.name)
       .sort();
   } catch { /* unreadable root: no .mk files */ }
@@ -48,17 +48,31 @@ const pairs = (jsonName: string, templateName: string): boolean => {
 export function loadGbaRegionMapSources(root: string): RegionMapSources {
   let names: string[];
   try {
-    names = readdirSync(join(root, DIR), { withFileTypes: true }).filter(e => e.isFile()).map(e => e.name);
+    // Sorted by code unit, so paired templates, findings and `at` do not depend on the filesystem's listing order.
+    names = readdirSync(join(root, DIR), { withFileTypes: true })
+      .filter(e => e.isFile() || e.isSymbolicLink())
+      .map(e => e.name)
+      .sort(); // code-unit order
   } catch {
     return { sources: [], findings: [] };
   }
+  // A matching file that cannot be read (or a dangling link) is reported first, in name order.
+  const unreadable: RegionMapFinding[] = [];
   const files = names
     .filter(n => JSON_NAME.test(n) || TEMPLATE_NAME.test(n))
     .flatMap(name => {
+      const path = `${DIR}/${name}`;
       const bytes = tryRead(join(root, DIR, name));
-      return bytes === null ? [] : [{ name, path: `${DIR}/${name}`, bytes }];
+      if (bytes === null) {
+        unreadable.push({
+          severity: "defect", code: "JSON_UNREADABLE", path, fix: `Make ${path} a readable file.`,
+          message: `${path} cannot be read.`,
+        });
+        return [];
+      }
+      return [{ name, path, bytes }];
     });
-  if (files.length === 0) return { sources: [], findings: [] };
+  if (files.length === 0) return { sources: [], findings: unreadable };
 
   const makefiles = makefileTexts(root);
   const templates = files
@@ -90,5 +104,5 @@ export function loadGbaRegionMapSources(root: string): RegionMapSources {
   });
 
   loaded.sort((a, b) => (a.source.path < b.source.path ? -1 : a.source.path > b.source.path ? 1 : 0));
-  return { sources: loaded.map(l => l.source), findings: loaded.flatMap(l => l.findings) };
+  return { sources: loaded.map(l => l.source), findings: [...unreadable, ...loaded.flatMap(l => l.findings)] };
 }

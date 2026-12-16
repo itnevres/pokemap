@@ -1,9 +1,12 @@
 import type { IdKey, Liveness, RegionMapFinding, SectionList, TemplateLoop } from "./types.js";
 
-const LINE_FOR = /^\s*##\s*for\s+([A-Za-z_]\w*)\s+in\s+(\S+)/;
+// The loop head is matched loosely (`for k, v in obj` too) so every endfor pops the loop it closes.
+const LINE_FOR = /^\s*##\s*for\s+(.+?)\s+in\s+(\S+)/;
 const LINE_ENDFOR = /^\s*##\s*endfor\b/;
-const TAG = /\{%-?\s*(?:for\s+([A-Za-z_]\w*)\s+in\s+(\S+?)\s*-?%\}|endfor\s*-?%\})/g;
-const READ = /(?<![A-Za-z0-9_])([A-Za-z_]\w*)\.([A-Za-z_]\w*)/g;
+const TAG = /\{%-?\s*(?:for\s+([^%]+?)\s+in\s+(\S+?)\s*-?%\}|endfor\s*-?%\})/g;
+const READ = /(?<![A-Za-z0-9_.])([A-Za-z_]\w*)\.([A-Za-z_]\w*)/g;
+const COMMENT = /\{#.*?#\}/g;
+const SIMPLE_VARIABLE = /^[A-Za-z_]\w*$/;
 
 type Event =
   | { pos: number; kind: "for"; variable: string; listKey: string }
@@ -14,17 +17,22 @@ type Event =
 export function parseTemplateLoops(text: string): TemplateLoop[] {
   const loops: TemplateLoop[] = [];
   const open: TemplateLoop[] = [];
-  text.split(/\r?\n/).forEach((lineText, i) => {
+  // A loop whose head is not `VAR in LIST` (a key/value loop) is tracked so its endfor balances, but never listed.
+  const openLoop = (variable: string, listKey: string, line: number): void => {
+    const loop: TemplateLoop = { variable, listKey, line, reads: [] };
+    if (SIMPLE_VARIABLE.test(variable)) loops.push(loop);
+    open.push(loop);
+  };
+  text.split(/\r?\n/).forEach((rawLine, i) => {
     const line = i + 1;
-    const lineFor = LINE_FOR.exec(lineText);
+    const lineFor = LINE_FOR.exec(rawLine);
     if (lineFor) {
-      const loop: TemplateLoop = { variable: lineFor[1]!, listKey: lineFor[2]!, line, reads: [] };
-      loops.push(loop);
-      open.push(loop);
+      openLoop(lineFor[1]!, lineFor[2]!, line);
       return;
     }
-    if (LINE_ENDFOR.test(lineText)) { open.pop(); return; }
+    if (LINE_ENDFOR.test(rawLine)) { open.pop(); return; }
 
+    const lineText = rawLine.replace(COMMENT, m => " ".repeat(m.length));
     const events: Event[] = [];
     for (const m of lineText.matchAll(TAG)) {
       events.push(m[1] !== undefined
@@ -36,9 +44,7 @@ export function parseTemplateLoops(text: string): TemplateLoop[] {
 
     for (const e of events) {
       if (e.kind === "for") {
-        const loop: TemplateLoop = { variable: e.variable, listKey: e.listKey, line, reads: [] };
-        loops.push(loop);
-        open.push(loop);
+        openLoop(e.variable, e.listKey, line);
       } else if (e.kind === "endfor") {
         open.pop();
       } else {

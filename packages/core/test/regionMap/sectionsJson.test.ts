@@ -96,8 +96,7 @@ describe("parseSectionsJson: id keys", () => {
     expect(r.lists[0]!.entries.map(e => [e.idKey, e.id])).toEqual([["map_section", "MAPSEC_A"], ["id", "MAPSEC_B"]]);
     expect(r.findings).toHaveLength(1);
     expect(r.findings[0]).toMatchObject({ code: "KEY_MIXED", severity: "defect", path: PATH });
-    expect(r.findings[0]!.message).toContain("map_section");
-    expect(r.findings[0]!.message).toContain("id");
+    expect(r.findings[0]!.message).toContain('1 entries use "map_section", 1 use "id"');
     expect(r.findings[0]!.fix).toEqual(expect.any(String));
   });
 

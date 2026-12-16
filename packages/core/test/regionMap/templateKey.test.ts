@@ -96,6 +96,23 @@ describe("parseTemplateLoops: synthetic templates", () => {
     expect(parseTemplateLoops(text)).toEqual([loop("s", "map_sections", 1, [read("x", 2)])]);
   });
 
+  it("a key/value loop is not listed, but its endfor closes it and not the enclosing loop", () => {
+    const tag = ["## for s in map_sections", "{% for k, v in s.extra %}{% endfor %}", "{{ s.id }}", "## endfor"].join("\n");
+    expect(parseTemplateLoops(tag)).toEqual([loop("s", "map_sections", 1, [read("extra", 2), read("id", 3)])]);
+    const stmt = ["## for s in map_sections", "## for k, v in s.extra", "{{ s.name }}", "## endfor", "{{ s.id }}", "## endfor"].join("\n");
+    expect(parseTemplateLoops(stmt)).toEqual([loop("s", "map_sections", 1, [read("name", 3), read("id", 5)])]);
+  });
+
+  it("a read inside an Inja comment is not a read", () => {
+    const text = ["## for s in map_sections", "{# old: s.map_section #}{{ s.id }}", "## endfor"].join("\n");
+    expect(parseTemplateLoops(text)).toEqual([loop("s", "map_sections", 1, [read("id", 2)])]);
+  });
+
+  it("a dotted chain does not read its tail (foo.bar.s.id is not a read of s)", () => {
+    const text = ["## for s in map_sections", "{{ foo.bar.s.id }}", "## endfor"].join("\n");
+    expect(parseTemplateLoops(text)).toEqual([loop("s", "map_sections", 1, [])]);
+  });
+
   it("attributes a read to the innermost loop whose variable matches, and returns loops in order of their for line", () => {
     const text = [
       "## for a in outer_list",   // 1
@@ -250,8 +267,8 @@ describe("applyTemplateKey", () => {
     const f = r.findings[0] as RegionMapFinding;
     expect(f).toMatchObject({ severity: "defect", code: "KEY_TEMPLATE_MISMATCH", path: JSON_PATH });
     expect(f.message).toContain("map_sections");
-    expect(f.message).toContain("map_section");
-    expect(f.message).toContain("id");
+    expect(f.message).toContain('use the id key "map_section"');
+    expect(f.message).toContain('the template reads "id"');
     expect(f.fix).toContain(TEMPLATE_PATH);
     expect(f.fix).toMatch(/\b17\b/);
   });

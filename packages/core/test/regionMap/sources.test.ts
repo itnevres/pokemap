@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -201,6 +201,76 @@ describe("loadGbaRegionMapSources: engine-shaped trees", () => {
     ]);
     expect(r.sources[0]!.loops.map(l => [l.listKey, l.line])).toEqual([["map_sections", 10], ["hns_map_sections", 16], ["map_sections", 50]]);
     expect(r.findings).toEqual([]);
+  });
+});
+
+describe("loadGbaRegionMapSources: order and pairing do not depend on the filesystem", () => {
+  it("sources and findings come out in code-unit order of the path ('_' sorts before 'z'; NTFS lists them the other way)", () => {
+    const r = loadGbaRegionMapSources(tree({
+      [`${DIR}/region_map_sectionsz.json`]: F1,
+      [`${DIR}/region_map_sections_x.json`]: F1,
+    }));
+    const paths = [`${DIR}/region_map_sections_x.json`, `${DIR}/region_map_sectionsz.json`];
+    expect(r.sources.map(s => s.path)).toEqual(paths);
+    expect(r.findings.map(f => f.path)).toEqual(paths);
+  });
+
+  it("with two paired templates reading the wrong key, the fix names the one that sorts first by code unit (uppercase before lowercase)", () => {
+    const r = loadGbaRegionMapSources(tree({
+      "Makefile": "all:\n",
+      [`${DIR}/region_map_sections.json`]: F1,
+      [`${DIR}/region_map_sections.json.txt`]: ID_TEMPLATE,
+      [`${DIR}/region_map_sections.Zed.json.txt`]: ID_TEMPLATE,
+    }));
+    expect(r.findings).toHaveLength(1);
+    expect(r.findings[0]!.code).toBe("KEY_TEMPLATE_MISMATCH");
+    expect(r.findings[0]!.fix).toContain(`${DIR}/region_map_sections.Zed.json.txt line 4`);
+  });
+
+  it("a template whose name only starts with the JSON's stem (no dot) is not paired with it", () => {
+    const r = loadGbaRegionMapSources(tree({
+      [`${DIR}/region_map_sections.json`]: F1,
+      [`${DIR}/region_map_sectionsX.json.txt`]: ID_TEMPLATE,
+    }));
+    expect(r.sources.map(s => s.path)).toEqual([`${DIR}/region_map_sections.json`, `${DIR}/region_map_sectionsX.json.txt`]);
+    expect(r.sources[0]!.lists[0]!.templateKey).toBeNull();
+    expect(r.findings.map(f => f.code)).toEqual(["TEMPLATE_KEY_UNKNOWN"]);
+  });
+});
+
+describe("loadGbaRegionMapSources: links and unreadable files", () => {
+  // Symbolic links need a privilege on some Windows setups: the test ends early where they cannot be made.
+  const link = (target: string, path: string, type: "file" | "junction" = "file"): boolean => {
+    try { symlinkSync(target, path, type); return true; } catch { return false; }
+  };
+  // A link to a directory needs no privilege on Windows (a junction); reading it as a file fails.
+
+  it("a symlinked sections JSON is loaded like a regular file", () => {
+    const root = tree({ "elsewhere/real.json": F1, [`${DIR}/.keep`]: "" });
+    if (!link(join(root, "elsewhere/real.json"), join(root, DIR, "region_map_sections.json"))) return;
+    const r = loadGbaRegionMapSources(root);
+    expect(r.sources.map(s => [s.path, s.kind])).toEqual([[`${DIR}/region_map_sections.json`, "sections-json"]]);
+    expect(r.sources[0]!.lists[0]!.entries).toHaveLength(2);
+  });
+
+  it("a matching file that cannot be read is one JSON_UNREADABLE defect, not a silent gap", () => {
+    const root = tree({ [`${DIR}/region_map_sections_johto.json`]: F1, "elsewhere/real.json": F1 });
+    expect(link(join(root, "elsewhere"), join(root, DIR, "region_map_sections.json"), "junction")).toBe(true);
+    const r = loadGbaRegionMapSources(root);
+    expect(r.sources.map(s => s.path)).toEqual([`${DIR}/region_map_sections_johto.json`]);
+    expect(r.findings.map(f => [f.code, f.severity, f.path])).toEqual([
+      ["JSON_UNREADABLE", "defect", `${DIR}/region_map_sections.json`],
+      ["TEMPLATE_KEY_UNKNOWN", "finding", `${DIR}/region_map_sections_johto.json`],
+    ]);
+  });
+
+  it("only an unreadable matching file: no sources, still the defect", () => {
+    const root = tree({ [`${DIR}/.keep`]: "", "elsewhere/real.json": F1 });
+    expect(link(join(root, "elsewhere"), join(root, DIR, "region_map_sections.json"), "junction")).toBe(true);
+    expect(loadGbaRegionMapSources(root)).toEqual({
+      sources: [],
+      findings: [expect.objectContaining({ code: "JSON_UNREADABLE", severity: "defect", path: `${DIR}/region_map_sections.json` })],
+    });
   });
 });
 
