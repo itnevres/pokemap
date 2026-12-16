@@ -131,7 +131,7 @@ for (const dir of DIRECTIONS) {
   itWithCorpus(`plans, applies and reloads a 4x3 map on the ${dir} side of the first free neighbour`, () => {
     withScratch((root) => {
       const before = openProject(root);
-      const baseline = buildWorld(before).conflicts.length;
+      const baselineConflicts = buildWorld(before).conflicts;
       const nb = pickNeighbour(before);
       const nbLayout = before.layoutForMap(nb);
       const form: NewMapForm = {
@@ -158,7 +158,7 @@ for (const dir of DIRECTIONS) {
       const at = w.placements.get(name)!;
       const rel = placeFromConnection({ x: 0, y: 0, width: nbLayout.width, height: nbLayout.height }, { width: 4, height: 3 }, dir, 0);
       expect({ x: at.x, y: at.y }).toEqual({ x: nbAt.x + rel.x, y: nbAt.y + rel.y });
-      expect(w.conflicts.length).toBe(baseline);
+      expect(w.conflicts).toEqual(baselineConflicts);
 
       const r = reciprocal(dir, 0);
       expect(after.map(name).connections).toEqual([{ map: after.map(nb).id, offset: r.offset, direction: r.direction }]);

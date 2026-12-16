@@ -40,7 +40,7 @@ export interface NewMapForm {
 
 export type NewMapRefusalCode =
   | "NAME_TAKEN" | "INVALID_NAME" | "GROUP_NOT_FOUND" | "SOURCE_NOT_FOUND" | "SIZE_LIMIT"
-  | "LAYOUT_VERSION_REQUIRED" | "EDGE_OVERLAP" | "NO_EDGE_OVERLAP" | "GENERATED_UNREADABLE";
+  | "LAYOUT_VERSION_REQUIRED" | "INVALID_FORM" | "EDGE_OVERLAP" | "NO_EDGE_OVERLAP" | "GENERATED_UNREADABLE";
 
 export interface NewMapRefusal { code: NewMapRefusalCode; message: string }
 
@@ -58,6 +58,7 @@ type Json = Record<string, unknown>;
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const ID_RE = /^[A-Z][A-Z0-9_]*$/;
 const LAYOUT_VERSIONS: readonly LayoutVersion[] = ["emerald", "frlg", "hns"];
+const PLANAR: readonly string[] = ["up", "down", "left", "right"];
 const EVENT_KEYS = new Set(["object_events", "warp_events", "coord_events", "bg_events"]);
 /** Only used for a project whose layouts.json is empty: there is no sibling to copy. */
 const LAYOUT_FALLBACK_KEYS = [
@@ -68,7 +69,7 @@ const LAYOUT_FALLBACK_KEYS = [
 /** C6: `NewBarkTown` -> `NEW_BARK_TOWN`, `Route48` -> `ROUTE48`, `Abandoned_Ship` unchanged. */
 function upperSnake(name: string): string {
   return name
-    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([a-z])([A-Z])/g, "$1_$2")
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
     .toUpperCase()
     .replace(/__+/g, "_");
@@ -169,35 +170,31 @@ function chooseKeySet(raws: Json[]): KeySetChoice | undefined {
  * that line's leading whitespace and the file's line ending.
  */
 function insertIncludeLine(src: string, neighbour: string | undefined, name: string): string {
-  const eol = eolOf(src);
-  const lines = src.split(/\r?\n/);
-  const starts: number[] = [];
-  let offset = 0;
-  for (const line of lines) {
-    starts.push(offset);
-    offset += line.length + eol.length;
-  }
+  // One entry per physical line, keeping its own terminator so mixed `\n` / `\r\n` files stay intact.
+  const lines = [...src.matchAll(/([^\r\n]*)(\r\n|\n|$)/g)]
+    .filter((m) => m[0] !== "" || m.index < src.length)
+    .map((m) => ({ start: m.index, text: m[1]!, term: m[2]!, end: m.index + m[0].length }));
   let target = -1;
   if (neighbour !== undefined) {
     const wanted = `data/maps/${neighbour}/scripts.inc`;
-    target = lines.findIndex((line) => line.includes(".include") && line.includes(wanted));
+    target = lines.findIndex((line) => line.text.includes(".include") && line.text.includes(wanted));
   }
   if (target < 0) {
     for (let i = lines.length - 1; i >= 0; i--) {
-      if (lines[i]!.includes('.include "data/maps/')) { target = i; break; }
+      if (lines[i]!.text.includes('.include "data/maps/')) { target = i; break; }
     }
   }
   const include = `.include "data/maps/${name}/scripts.inc"`;
+  const fileEol = eolOf(src);
   if (target < 0) {
-    const lead = src.length > 0 && !src.endsWith(eol) ? eol : "";
-    return `${src}${lead}${include}${eol}`;
+    const lead = src.length > 0 && !/\n$/.test(src) ? fileEol : "";
+    return `${src}${lead}${include}${fileEol}`;
   }
   const line = lines[target]!;
-  const whitespace = /^[ \t]*/.exec(line)![0];
-  const afterLine = starts[target]! + line.length;
-  const afterEol = afterLine + (target < lines.length - 1 ? eol.length : 0);
-  const lead = afterEol === src.length && !src.endsWith(eol) ? eol : "";
-  return `${src.slice(0, afterEol)}${lead}${whitespace}${include}${eol}${src.slice(afterEol)}`;
+  const whitespace = /^[ \t]*/.exec(line.text)![0];
+  const eol = line.term === "" ? fileEol : line.term;
+  const lead = line.term === "" ? eol : "";
+  return `${src.slice(0, line.end)}${lead}${whitespace}${include}${eol}${src.slice(line.end)}`;
 }
 
 function sameConnections(actual: readonly Connection[], expected: readonly { map: string; offset: number; direction: string }[]): boolean {
@@ -316,8 +313,11 @@ export function planNewMap(
   let connectionEdit: ConnectionEdit | undefined;
   if (connection !== undefined) {
     const other = connection.neighbour;
+    if (!PLANAR.includes(connection.direction)) {
+      return refuse("INVALID_FORM", `"${String(connection.direction)}" is not a side of a map: use up, down, left or right.`);
+    }
     if (!Number.isInteger(connection.offset)) {
-      return refuse("NO_EDGE_OVERLAP", `connection offset ${connection.offset} is not a whole number of blocks, so it cannot put the map on a shared edge.`);
+      return refuse("INVALID_FORM", `connection offset ${connection.offset} is not a whole number of blocks.`);
     }
     const checked = checkNewConnection(proj, other, connection.direction, connection.offset, { width, height });
     warnings = checked.warnings;
@@ -353,6 +353,11 @@ export function planNewMap(
     borderBin = readFileSync(`${proj.paths.root}/${sourceLayout!.borderFilepath}`);
   } else {
     const fill = blankSource.fill ?? neighbourFill();
+    try {
+      encodeBlocks([fill], proj.profile);
+    } catch (error) {
+      return refuse("INVALID_FORM", `the fill block is not valid for this project: ${errorMessage(error)}`, warnings);
+    }
     mapBin = encodeBlocks(Array.from({ length: width * height }, () => fill), proj.profile);
     const sameTilesets = neighbourLayout !== undefined
       && neighbourLayout.primaryTileset === primary
@@ -394,7 +399,9 @@ export function planNewMap(
   const header = (form.header ?? {}) as Record<string, unknown>;
   const connectionsValue = connectionEdit === undefined ? 0 : [connectionEdit.reciprocal];
   const mapObject: Json = {};
-  for (const key of choice.order) {
+  // A key set without `connections` cannot carry the reciprocal link; add the key rather than lose the link.
+  const keyOrder = connectionEdit === undefined || choice.order.includes("connections") ? choice.order : [...choice.order, "connections"];
+  for (const key of keyOrder) {
     if (key === "id") mapObject[key] = mapId;
     else if (key === "name") mapObject[key] = form.name;
     else if (key === "layout") mapObject[key] = layoutId;
@@ -408,7 +415,9 @@ export function planNewMap(
   // ---------------------------------------------------------------- shared files
   const layoutsAfter = appendPretty(layoutsBefore.toString("utf8"), ["layouts"], layoutObject);
   const groupsBefore = readFileSync(proj.paths.mapGroupsJson);
-  const groupsAfter = insertArrayElement(groupsBefore.toString("utf8"), [form.group], groupMaps.length, form.name);
+  const groupsOnDisk = (JSON.parse(groupsBefore.toString("utf8")) as Record<string, unknown>)[form.group];
+  const groupsAfter = insertArrayElement(
+    groupsBefore.toString("utf8"), [form.group], Array.isArray(groupsOnDisk) ? groupsOnDisk.length : groupMaps.length, form.name);
   const eventScriptsAfter = insertIncludeLine(eventScriptsText, neighbour, form.name);
 
   let neighbourEdit: { before: Buffer; after: string } | undefined;

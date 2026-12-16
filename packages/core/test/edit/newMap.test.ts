@@ -804,3 +804,197 @@ describe("properties", () => {
   });
 });
 
+// ---------------------------------------------------------------- review gaps
+
+describe("review gaps", () => {
+  let fx: Fixture;
+  beforeEach(() => { fx = makeFixture(); });
+
+  const ALPHA_INC = '\t.include "data/maps/Alpha/scripts.inc"';
+  const BETA_INC = '\t.include "data/maps/Beta/scripts.inc"';
+  const DELTA_INC = '\t.include "data/maps/Delta/scripts.inc"';
+
+  const deltaLayoutRecord: Json = {
+    id: "LAYOUT_DELTA",
+    name: "Delta_Layout",
+    width: 3,
+    height: 2,
+    border_width: 2,
+    border_height: 2,
+    primary_tileset: "gTileset_General",
+    secondary_tileset: "gTileset_Town",
+    border_filepath: "data/layouts/Delta/border.bin",
+    blockdata_filepath: "data/layouts/Delta/map.bin",
+    layout_version: "frlg",
+  };
+
+  it("event_scripts.s with mixed line endings: the new line takes the Alpha line's own bare LF", () => {
+    // First break is CRLF; the Alpha include line ends with a bare LF; every other line is CRLF.
+    const src = EVENT_LINES.map((l, i) => l + (i === 2 ? "\n" : "\r\n")).join("");
+    writeFileSync(join(fx.root, "data/event_scripts.s"), src);
+    const plan = planNewMap(fx.proj, deltaForm());
+    expect(plan.refusals).toEqual([]);
+    const after = afterText(entry(plan, "data/event_scripts.s"));
+    expect(after).toBe(src.replace(ALPHA_INC + "\n", ALPHA_INC + "\n" + DELTA_INC + "\n"));
+    assertOneInsertion(src, after);
+  });
+
+  it("event_scripts.s all CRLF: the inserted line ends CRLF", () => {
+    const src = EVENT_LINES.join("\r\n") + "\r\n";
+    writeFileSync(join(fx.root, "data/event_scripts.s"), src);
+    const plan = planNewMap(fx.proj, deltaForm());
+    expect(plan.refusals).toEqual([]);
+    const lines = [...EVENT_LINES];
+    lines.splice(3, 0, DELTA_INC);
+    const after = afterText(entry(plan, "data/event_scripts.s"));
+    expect(after).toBe(lines.join("\r\n") + "\r\n");
+  });
+
+  it("event_scripts.s whose last line is the Alpha include with no trailing newline: old text + eol + new line + eol", () => {
+    const tail = ["@ fixture", "", BETA_INC, ALPHA_INC];
+    const lf = tail.join("\n");
+    writeFileSync(join(fx.root, "data/event_scripts.s"), lf);
+    const planLf = planNewMap(fx.proj, deltaForm());
+    expect(planLf.refusals).toEqual([]);
+    expect(afterText(entry(planLf, "data/event_scripts.s"))).toBe(lf + "\n" + DELTA_INC + "\n");
+
+    const crlf = tail.join("\r\n");
+    writeFileSync(join(fx.root, "data/event_scripts.s"), crlf);
+    const planCrlf = planNewMap(fx.proj, deltaForm());
+    expect(planCrlf.refusals).toEqual([]);
+    expect(afterText(entry(planCrlf, "data/event_scripts.s"))).toBe(crlf + "\r\n" + DELTA_INC + "\r\n");
+  });
+
+  it.each<[string, () => NewMapForm]>([
+    ["a fill with elevation 99", () => ({ ...deltaForm(), source: blankSource(3, 2, { fill: { metatileId: 1, collision: 0, elevation: 99 } }) })],
+    ["a connection direction of dive", () => ({ ...deltaForm(), connection: { neighbour: "Alpha", direction: "dive" as never, offset: 1 } })],
+    ["a fractional offset of 1.5", () => ({ ...deltaForm(), connection: { neighbour: "Alpha", direction: "right", offset: 1.5 } })],
+  ])("refuses INVALID_FORM for %s and touches nothing", (_label, make) => {
+    const before = tree(fx.root);
+    const plan = planNewMap(fx.proj, make());
+    expect(plan.files).toEqual([]);
+    expect(plan.refusals.map((r) => r.code)).toEqual(["INVALID_FORM"]);
+    expect(tree(fx.root)).toEqual(before);
+  });
+
+  it("NAME_TAKEN for a layout name clash only: an orphan layout named Orphan_Layout", () => {
+    const layouts = JSON.parse(read(fx.root, "data/layouts/layouts.json")) as { layouts: Json[] };
+    layouts.layouts.push({ ...layouts.layouts[0]!, id: "LAYOUT_ORPHAN_X", name: "Orphan_Layout" });
+    writeFileSync(join(fx.root, "data/layouts/layouts.json"), JSON.stringify(layouts, null, 2) + "\n");
+    const plan = planNewMap(makeProject(fx.root), blank({ name: "Orphan" }));
+    expect(plan.files).toEqual([]);
+    expect(plan.refusals.map((r) => r.code)).toEqual(["NAME_TAKEN"]);
+    expect(plan.refusals[0]!.message).toContain("Orphan_Layout");
+  });
+
+  it("NAME_TAKEN for an include-path clash only: event_scripts.s already includes Ghost", () => {
+    appendFileSync(join(fx.root, "data/event_scripts.s"), '\t.include "data/maps/Ghost/scripts.inc"\n');
+    const plan = planNewMap(fx.proj, blank({ name: "Ghost" }));
+    expect(plan.files).toEqual([]);
+    expect(plan.refusals.map((r) => r.code)).toEqual(["NAME_TAKEN"]);
+    expect(plan.refusals[0]!.message).toContain("data/maps/Ghost/scripts.inc");
+  });
+
+  it("a neighbour with no connections key gets the forward link appended as its last key", () => {
+    const stripped = JSON.parse(read(fx.root, "data/maps/Alpha/map.json")) as Json;
+    delete stripped.connections;
+    const strippedText = JSON.stringify(stripped, null, 2) + "\n";
+    writeFileSync(join(fx.root, "data/maps/Alpha/map.json"), strippedText);
+    const plan = planNewMap(makeProject(fx.root), deltaForm());
+    expect(plan.refusals).toEqual([]);
+    const e = entry(plan, "data/maps/Alpha/map.json");
+    expect(beforeText(e)).toBe(strippedText);
+    const after = JSON.parse(afterText(e)) as Json;
+    expect(Object.keys(after)).toEqual([...Object.keys(stripped), "connections"]);
+    expect(after.connections).toEqual([{ map: "MAP_DELTA", offset: 1, direction: "right" }]);
+    const withoutLink: Json = { ...after };
+    delete withoutLink.connections;
+    expect(withoutLink).toEqual(stripped);
+  });
+
+  it("key-set fallback: an Indoor group of only shared-script maps votes with the project-wide key set", () => {
+    const groups = {
+      group_order: ["gMapGroup_TownsAndRoutes", "gMapGroup_Indoor"],
+      gMapGroup_TownsAndRoutes: ["Alpha", "Beta", "Gamma"],
+      gMapGroup_Indoor: ["Hall1", "Hall2"],
+    };
+    writeFileSync(join(fx.root, "data/maps/map_groups.json"), JSON.stringify(groups, null, 2) + "\n");
+    const plan = planNewMap(makeProject(fx.root), blank({
+      name: "Zed",
+      group: "gMapGroup_Indoor",
+      source: blankSource(3, 2),
+      connection: { neighbour: "Alpha", direction: "right", offset: 1 },
+    }));
+    expect(plan.refusals).toEqual([]);
+    const j = JSON.parse(afterText(entry(plan, "data/maps/Zed/map.json"))) as Json;
+    expect(Object.keys(j)).toEqual(STD_KEYS);
+    expect(j).not.toHaveProperty("shared_scripts_map");
+  });
+
+  it("LAYOUT_VERSION_REQUIRED for a copy whose explicit layoutVersion is bogus", () => {
+    const plan = planNewMap(fx.proj, blank({
+      source: { kind: "copy", fromMap: "Beta" },
+      layoutVersion: "bogus" as never,
+    }));
+    expect(plan.files).toEqual([]);
+    expect(plan.refusals.map((r) => r.code)).toEqual(["LAYOUT_VERSION_REQUIRED"]);
+  });
+
+  it("default ids: MtPyre_1F, NewBarkTown and Route48 get MAP_ and LAYOUT_ ids by the upper-snake rule", () => {
+    const cases: [string, string, string][] = [
+      ["MtPyre_1F", "MAP_MT_PYRE_1F", "LAYOUT_MT_PYRE_1F"],
+      ["NewBarkTown", "MAP_NEW_BARK_TOWN", "LAYOUT_NEW_BARK_TOWN"],
+      ["Route48", "MAP_ROUTE48", "LAYOUT_ROUTE48"],
+    ];
+    for (const [name, mapId, layoutId] of cases) {
+      const plan = planNewMap(fx.proj, blank({ name, source: blankSource(1, 1) }));
+      expect(plan.refusals, name).toEqual([]);
+      const j = JSON.parse(afterText(entry(plan, `data/maps/${name}/map.json`))) as Json;
+      expect(j.id, name).toBe(mapId);
+      expect(j.layout, name).toBe(layoutId);
+      const layouts = JSON.parse(afterText(entry(plan, "data/layouts/layouts.json"))) as { layouts: Json[] };
+      expect(layouts.layouts[layouts.layouts.length - 1]!.id, name).toBe(layoutId);
+    }
+  });
+
+  it("a tab-indented layouts.json gets the new element indented with tabs and re-parses", () => {
+    const old = JSON.parse(read(fx.root, "data/layouts/layouts.json")) as { layouts_table_label: string; layouts: Json[] };
+    const tabbed = JSON.stringify(old, null, "\t") + "\n";
+    writeFileSync(join(fx.root, "data/layouts/layouts.json"), tabbed);
+    const plan = planNewMap(makeProject(fx.root), deltaForm());
+    expect(plan.refusals).toEqual([]);
+    const after = afterText(entry(plan, "data/layouts/layouts.json"));
+    expect(after.split("\n").some((l) => l.startsWith(" "))).toBe(false);
+    const tail = "\n\t]\n}\n";
+    const element = [
+      "\t\t{",
+      '\t\t\t"id": "LAYOUT_DELTA",',
+      '\t\t\t"name": "Delta_Layout",',
+      '\t\t\t"width": 3,',
+      '\t\t\t"height": 2,',
+      '\t\t\t"border_width": 2,',
+      '\t\t\t"border_height": 2,',
+      '\t\t\t"primary_tileset": "gTileset_General",',
+      '\t\t\t"secondary_tileset": "gTileset_Town",',
+      '\t\t\t"border_filepath": "data/layouts/Delta/border.bin",',
+      '\t\t\t"blockdata_filepath": "data/layouts/Delta/map.bin",',
+      '\t\t\t"layout_version": "frlg"',
+      "\t\t}",
+    ].join("\n");
+    expect(after).toBe(tabbed.slice(0, -tail.length) + ",\n" + element + tail);
+    expect(JSON.parse(after)).toEqual({ layouts_table_label: old.layouts_table_label, layouts: [...old.layouts, deltaLayoutRecord] });
+  });
+
+  it("a CRLF layouts.json keeps every newline CRLF and re-parses", () => {
+    const old = JSON.parse(read(fx.root, "data/layouts/layouts.json")) as { layouts_table_label: string; layouts: Json[] };
+    const crlf = (JSON.stringify(old, null, 2) + "\n").replace(/\n/g, "\r\n");
+    writeFileSync(join(fx.root, "data/layouts/layouts.json"), crlf);
+    const plan = planNewMap(makeProject(fx.root), deltaForm());
+    expect(plan.refusals).toEqual([]);
+    const after = afterText(entry(plan, "data/layouts/layouts.json"));
+    expect(after.replace(/\r\n/g, "")).not.toContain("\n");
+    expect(after).toContain('    {\r\n      "id": "LAYOUT_DELTA",\r\n');
+    expect(JSON.parse(after)).toEqual({ layouts_table_label: old.layouts_table_label, layouts: [...old.layouts, deltaLayoutRecord] });
+  });
+});
+
