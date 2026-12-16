@@ -1,0 +1,51 @@
+# Code-quality review: Plan 15a task 15-L1 (commit 5ae163f4)
+
+Verdict: **CHANGES** (no S1; three S2s; several S3s)
+
+Method: read `git show HEAD` and the changed files only through `git show HEAD:<path>`. Traced each Escape listener the drawer competes with (SaveDialog, AddEventDialog, BlockEditorDialog, EncounterEditor, SignEditor, PokemonIndicatorDialog, DungeonSidebar, useWorldContext, mapKeyboard claimEscape, WorldContextMenu). Did not run tests or builds, per the brief.
+
+## S2 findings
+
+### S2-1. Opening a dungeon closes the drawer, which also hides that dungeon's editor
+`packages/ui/src/shell/FamilyApp.tsx:301` wraps DungeonSidebar's `onOpen` as `(id) => { setTreeOpen(false); setOpenDungeonId(id); }`. DungeonSidebar renders the open dungeon's editor (the rename input, maps list and add-map input) inside the sidebar itself, below the list (`DungeonSidebar.tsx` `{open && (... dungeon-sidebar__edit ...)}`, around line 186 onward). It also calls `onOpen(created.id)` after Create (`DungeonSidebar.tsx:84`).
+Failure scenario: at a 1,024 px width in Dungeon mode, the user opens the drawer and clicks a dungeon, or creates one. The drawer closes at once, so the editor they just opened is hidden. Renaming the dungeon or adding a map takes a second click on Tree every time. In Map and World modes, "choosing closes" makes sense because the result appears on the canvas. In Dungeon mode the result appears in the drawer.
+Fix: do not close on dungeon open (drop the wrapper), or close only when the canvas is what changes. No test covers this path either way.
+
+### S2-2. Escape closes the drawer and a dialog with the same press. The comment's "never steals an Escape another handler already claimed" is not true in practice.
+`FamilyApp.tsx:115-125`. The listener is a bubble-phase `document` keydown listener that checks only `event.defaultPrevented`. Two problems:
+1. **Order of listeners on the same target.** SaveDialog (`SaveDialog.tsx:72-80`), AddEventDialog (`:107-111`), BlockEditorDialog (`:92-99`) and EncounterEditor (`:124-127`) also attach bubble-phase listeners to `document` when they mount. Listeners on the same target and phase run in the order they were registered. The drawer's listener is registered when `treeOpen` becomes true, before any of those dialogs mount, so it runs first. It sees `defaultPrevented === false` and closes the drawer. Then the dialog's listener calls `preventDefault` and cancels the dialog.
+   Scenario: below 1,032 px, the drawer is open and the user double-clicks a block in the visible part of the canvas (or opens Save). BlockEditorDialog or SaveDialog opens over everything. One Escape closes both the dialog and the drawer underneath it.
+2. **React handlers that never call preventDefault.** These run at the React root before the event reaches `document`, and they handle Escape without `preventDefault`: SignEditor (`SignEditor.tsx:87`), PokemonIndicatorDialog (`:149`), ProjectSwitcher (`hub/ProjectSwitcher.tsx:51`), and DungeonSidebar's rename input (`DungeonSidebar.tsx:199`), which sits inside the drawer itself. Pressing Escape to cancel a rename closes the whole drawer while the input still has focus (see S2-3).
+
+The test at `treeToggle.test.tsx:104-112` calls `preventDefault()` on the event before dispatching it, so it never exercises either path. That is why the bug passes the tests.
+Fix: follow the repo's own convention (`useWorldContext.ts:120-121`). Return early when `document.querySelector('[aria-modal="true"]')` matches, or when the target is a text field or sits inside `[data-escape-local="true"]`. Add a test that mounts a real SaveDialog (or any `[aria-modal]` document-listener dialog) after the drawer opens and checks that one Escape leaves the drawer open.
+
+### S2-3. Focus is lost to `<body>` when the drawer closes with focus inside it
+When the drawer closes through Escape (`FamilyApp.tsx:121`), choosing a map (`:163-166`) or opening a dungeon (`:301`), the aside switches to `display:none` (`styles.css:277-284`). The focused element inside it (a tree row, the dungeon rename input) stops being rendered, and focus falls to `<body>`. Nothing moves focus back to the toggle (`:263`). Nothing moves focus into the drawer on open, either. For Escape this is the standard disclosure-drawer failure.
+Scenario: a keyboard user tabs into the drawer and presses Escape. Their next Tab starts again from the top of the document. For the dungeon rename input, losing focus to `display:none` may also fire `onBlur` → `commitRename` in the same frame as the Escape that meant "cancel". This depends on the browser and I did not verify it live, but it should be checked.
+Fix: on an Escape close, if `aside.contains(document.activeElement)`, focus the toggle. When choosing a map, it is fine to let the canvas take focus, but confirm that something does take it.
+
+## S3 findings
+
+- **S3-1. `treeOpen` goes stale across the breakpoint.** `FamilyApp.tsx:50`. Open the drawer, widen past 1,032 px, then narrow again: the drawer reappears over the canvas without the user asking. While the window is wide, the Escape listener also stays attached and keeps flipping hidden state. Fix: close when `matchMedia("(max-width: 1031px)")` stops matching. This is low impact.
+- **S3-2. The drawer stays open across a mode switch.** Switching Map, World or Dungeon from the header (header buttons at `:268-276`) leaves the drawer open with different content. This is acceptable, and arguably correct. Noting it only because the brief asked.
+- **S3-3. A test that cannot fail.** `treeToggle.test.tsx:95-102` ("Escape while closed does nothing and is not claimed") still passes with the `if (!treeOpen) return;` guard at `FamilyApp.tsx:118` removed. The handler only calls `setTreeOpen(false)` and never calls `preventDefault`, so the closed state and `defaultPrevented === false` hold either way. It guards no logic. Either assert that the listener is not attached (spy on `document.addEventListener`) or drop the test.
+- **S3-4. Tests rely on exact class strings.** `toBe("app__sidebar")` and `toBe("app__sidebar app__sidebar--open")` (`:63, :70, :73, :81, :89, :101`) break if any other modifier class is ever added to the aside. Prefer `classList.contains("app__sidebar--open")`, and assert `aria-expanded`, which these tests already do and which is the accessible contract.
+- **S3-5. Coverage gaps.** No test covers the Dungeon `onOpen` close path, listener cleanup on unmount, or the real ordering against a dialog's document listener (see S2-2).
+- **S3-6. Line endings.** The new `packages/ui/test/shell/treeToggle.test.tsx` uses LF (0 CR bytes in 113 lines). Its siblings in `test/shell/` use CRLF (for example, `treeRenders.test.tsx` has 78 CRs in 78 lines). The edited files keep consistent CRLF (CR count equals line count in FamilyApp.tsx, styles.css, styles.test.ts and DESIGN.md), and the numstat is small (26/3, 33/0, 36/0, 13/9), so nothing was rewritten wholesale.
+- **S3-7. The breakpoint ignores mode.** The 1,031 px query assumes the 272 px edit rail, which only exists in Map editing. World and Dungeon modes would fit 280 + 480 at 1,024 px but still collapse the tree. This is defensible because it keeps one layout per width. It is worth one line in DESIGN.md.
+
+## Checked and fine
+
+- **Cascade.** No later rule in `styles.css` touches `.app__sidebar` (the only occurrences are `:251`, `:277` and `:286`, plus comments). `.app__sidebar--open` has the same specificity as `.app__sidebar` and comes later, so `display:block` wins. `.map-canvas__btn` (`:584`) declares no `display`, so `.app__tree-toggle {display:none}` at `:261` is not overridden. The only other `.map-canvas__btn` display rule is scoped to `.add-event-bar` (`:3272`).
+- **Breakpoint arithmetic.** There is a global `box-sizing: border-box` (`:191`), so 280 + 480 + 272 = 1,032 includes the borders, and `max-width: 1031px` is right. The styles test reads all three numbers from the sheet. `ruleBody` takes the first, base occurrence, which comes before the media block. A drift in any minimum fails the test.
+- **z-index 12.** `.app__body` gets `position: relative` with no z-index, so it creates no stacking context, and the drawer competes in the root context. Inside the canvas, everything is ≤ 12 except the fixed modal scrims (z 1000) and SignEditor (fixed, z 20). Those correctly sit above the drawer. World tooltips and toasts (z 10) and the in-context overlay (z 11) sit below it. `.world-context-menu` (z 12, its viewport is not a stacking context) paints over the drawer where they overlap because it comes later in the DOM. A transient menu on top is acceptable. The header is outside `.app__body`, so the drawer never covers the toggle.
+- **`display:none` and focus order.** The closed aside is out of the tab order. When open, the DOM order puts it after the header, so Tab goes from the toggle through the mode buttons and the switcher into the tree. This is acceptable, aside from S2-3.
+- **`aria-expanded`/`aria-controls`.** `aria-controls="app-sidebar"` matches the id at `:284`. `aria-expanded` reflects state. Above the breakpoint the toggle is `display:none`, so it is hidden from assistive tech. `aria-label="Toggle map tree"` overrides the visible "Tree" text. That is OK, but the label stays "map tree" in Dungeon mode, where the drawer holds dungeons (S3-level wording only).
+- **Listener cleanup.** The effect returns `removeEventListener` with the same function reference and re-registers on every `treeOpen` change. It is correct and does not leak.
+- **`onTreeSelect`.** It stays a stable `useCallback([])`, and `setTreeOpen` is stable, so the memoised tree does not re-render. It closes before `selectMap`. If the "discard and switch" confirm is then cancelled, the drawer is already closed. That is minor and acceptable.
+- **Comment style** matches the repo's convention (L1-tagged, explains why).
+
+## Mutation evidence
+
+I did not run any mutations myself, because the brief says no tests or builds. From reading the code: the `defaultPrevented` guard is guarded by test `:104`. The `--open` class and `aria-expanded` are guarded by tests `:66-83`. The choose-closes path is guarded by `:85-92`. The breakpoint number is guarded by styles.test. The `!treeOpen` guard is not guarded (S3-3), and neither is the Dungeon `onOpen` close (S3-5).

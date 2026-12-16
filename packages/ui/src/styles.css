@@ -256,6 +256,39 @@ input {
   border-right: 1px solid var(--border);
 }
 
+/* L1: the tree toggle only exists below the breakpoint. At 1,032 px and wider the tree is always in the row,
+   so the button is hidden and `treeOpen` has no visual effect. */
+.app__tree-toggle {
+  display: none;
+}
+
+/* L1: 280 (sidebar) + 480 (canvas minimum) + 272 (edit rail) = 1,032. One pixel narrower and the row can no
+   longer honour all three declared minimums, so the tree leaves the flex row: it becomes a 280 px drawer over
+   the canvas, opened by the header toggle, and the canvas keeps the full width. */
+@media (max-width: 1031px) {
+  .app__tree-toggle {
+    display: inline-flex;
+  }
+
+  .app__body {
+    position: relative;
+  }
+
+  .app__sidebar {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 12;
+  }
+
+  .app__sidebar--open {
+    display: block;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  }
+}
+
 .app__canvas {
   flex: 1 1 auto;
   min-width: 480px;
