@@ -89,6 +89,38 @@ describe("HeaderPanel", () => {
     expect(applyFlags).toHaveBeenCalledWith(SESSION);
   });
 
+  it("the control shows what the server stored, not what was picked", async () => {
+    hub(() => gbaHeaderPayload(), [{ body: { ...gbaHeaderPayload({ music: "MUS_ROUTE102" }), session: SESSION } }]);
+    open(gbaHeaderFields, "LittlerootTown");
+    await screen.findByLabelText("music");
+    pick("music", "MUS_ROUTE101");
+    await waitFor(() => expect(select("music").value).toBe("MUS_ROUTE102"));
+  });
+
+  it("a text field commits on blur as well as on Enter", async () => {
+    const payload = gbaHeaderPayload();
+    const noOptions = { ...payload, options: { ...payload.options, music: [] } };
+    const server = hub(() => noOptions, [{ body: { ...noOptions, header: { ...noOptions.header, music: "MUS_CUSTOM" }, session: SESSION } }]);
+    open(gbaHeaderFields, "LittlerootTown");
+    await screen.findByLabelText("music");
+    const input = screen.getByLabelText("music") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "MUS_CUSTOM" } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(server.posts().map(p => p.body)).toEqual([{ key: "music", value: "MUS_CUSTOM" }]));
+  });
+
+  it("a collapsed panel reads once; opening it and a reloadKey move read again", async () => {
+    const server = hub(() => gbaHeaderPayload());
+    const view = render(<HeaderPanel mapName="LittlerootTown" fields={gbaHeaderFields} session={{ applyFlags: vi.fn() }} reloadKey={0} />);
+    await waitFor(() => expect(server.gets()).toHaveLength(1));
+    view.rerender(<HeaderPanel mapName="LittlerootTown" fields={gbaHeaderFields} session={{ applyFlags: vi.fn() }} reloadKey={1} />);
+    expect(server.gets()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /Map header/ }));
+    await waitFor(() => expect(server.gets()).toHaveLength(2));
+    view.rerender(<HeaderPanel mapName="LittlerootTown" fields={gbaHeaderFields} session={{ applyFlags: vi.fn() }} reloadKey={2} />);
+    await waitFor(() => expect(server.gets()).toHaveLength(3));
+  });
+
   it("GBC posts exactly { key, value }, the phone flag as TRUE or FALSE text", async () => {
     const server = hub(() => gbcHeaderPayload(), [{ body: { ...gbcHeaderPayload({ phoneFlag: "TRUE" }), session: SESSION } }]);
     open(gbcHeaderFields, "NewBarkTown");

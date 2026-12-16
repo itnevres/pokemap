@@ -65,8 +65,14 @@ export function HeaderPanel({ mapName, fields, session, reloadKey, defaultOpen =
       setModel(fields.parse(body)); setLoadError(null);
     } catch (e) { if (alive.current && mine === getSeq.current) setLoadError(errorMessage(e)); }
   }, [url, fields]);
-  // Mount, and every move of reloadKey (Undo, Redo, save, discard happened elsewhere).
-  useEffect(() => { void load(); }, [load, reloadKey]);
+  // The first read runs on mount (the collapsed bar shows the changed count). After that a read follows each move of
+  // reloadKey (Undo, Redo, save, discard happened elsewhere, and a paint reply moves it too) only while the section is open.
+  const loadedOnce = useRef(false);
+  useEffect(() => {
+    if (!open && loadedOnce.current) return;
+    loadedOnce.current = true;
+    void load();
+  }, [load, reloadKey, open]);
 
   /** POSTs one edit. A refusal shows the server's text and re-reads the staged header, because the controls must show
    *  what is staged, not the refused draft. A lost request does the same (the server may have applied it). */
