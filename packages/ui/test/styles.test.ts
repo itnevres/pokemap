@@ -182,4 +182,33 @@ describe("styles.css", () => {
       expect(text).not.toMatch(/\blight[\s-]+(mode|theme)\b/i);
     }
   });
+  // One popover shadow token and one z-index scale: a change lands in one place.
+  it("keeps the popover shadow in one token", () => {
+    const text = css.toString();
+    expect(text.split("0 4px 16px rgba(0, 0, 0, 0.4)")).toHaveLength(2);
+    expect(text).toMatch(/--shadow-popover:\s*0 4px 16px rgba\(0, 0, 0, 0\.4\);/);
+    expect(text.split("box-shadow: var(--shadow-popover)").length - 1).toBeGreaterThanOrEqual(8);
+    expect(text.match(/0 4px 16px/g)).toHaveLength(1);
+  });
+
+  it("z-index is a scale token or a local value 1-7", () => {
+    const text = css.toString().replace(/\/\*[\s\S]*?\*\//g, "");
+    const values = [...text.matchAll(/z-index:\s*([^;]+);/g)].map((m) => m[1]!.trim());
+    expect(values.length).toBeGreaterThan(0);
+    const token = /^var\(--z-(toast|overlay|popover|dialog)\)$/;
+    // The only literal outside the scale and 1-7 is the .world-canvas__tooltip 10, which occurs once.
+    const literals = values.filter((v) => !token.test(v) && !/^[1-7]$/.test(v));
+    expect(literals).toEqual(["10"]);
+
+    const root = /:root\s*\{([^}]*)\}/.exec(text);
+    expect(root).not.toBeNull();
+    const z = Object.fromEntries(
+      [...root![1]!.matchAll(/--z-(toast|overlay|popover|dialog):\s*(\d+);/g)].map((m) => [m[1], Number(m[2])]),
+    );
+    expect(Object.keys(z).sort()).toEqual(["dialog", "overlay", "popover", "toast"]);
+    expect(z.toast!).toBeLessThan(z.overlay!);
+    expect(z.overlay!).toBeLessThan(z.popover!);
+    expect(z.popover!).toBeLessThan(z.dialog!);
+    expect(z.dialog!).toBeGreaterThanOrEqual(1000);
+  });
 });
