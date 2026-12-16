@@ -118,7 +118,7 @@ describe("WildTablesDialog", () => {
   it("posts species, level, bite chance and the day / nite editors as their own ops", async () => {
     const server = hub(() => payload(), [reply(), reply(), reply(), reply(), reply()]);
     await open();
-    commit(`${FISH} Super Rod row 2 species`, "STARYU");
+    commit(`${FISH} Super Rod row 2 species`, "KRABBY");
     await waitFor(() => expect(server.posts()).toHaveLength(1));
     await idle();
     commit(`${FISH} Super Rod row 2 level`, "25");
@@ -133,7 +133,7 @@ describe("WildTablesDialog", () => {
     commit(`${FISH} time group 2 night level`, "30");
     await waitFor(() => expect(server.posts()).toHaveLength(5));
     expect(server.posts().map(c => c.body)).toEqual([
-      { op: "fishRod", groupIndex: 1, rod: "super", slots: [{ index: 1, species: "STARYU" }] },
+      { op: "fishRod", groupIndex: 1, rod: "super", slots: [{ index: 1, species: "KRABBY" }] },
       { op: "fishRod", groupIndex: 1, rod: "super", slots: [{ index: 1, level: 25 }] },
       { op: "fishChance", groupIndex: 1, percent: 40 },
       { op: "fishTime", index: 2, day: { species: "GOLDEEN" } },
