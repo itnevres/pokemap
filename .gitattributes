@@ -1,3 +1,4 @@
 packages/core/test/fixtures/indicator/** -text
+packages/core/test/fixtures/regionMap/** -text
 *.sh text eol=lf
 *.cmd text eol=crlf
