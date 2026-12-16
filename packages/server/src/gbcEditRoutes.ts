@@ -24,6 +24,8 @@ import { signHash, type SignMode } from "@pokemap/core/signs/marker";
 import { gbcSignLabels, gbcSignParagraphs, refreshGbcLinkedSigns } from "./signRefresh.js";
 import { gbcOffTableSigns, stagedGbcWildView } from "./stagedWild.js";
 import { errorMessage } from "@pokemap/core/errorMessage";
+import { applyTerrain } from "@pokemap/core/terrain/apply";
+import { loadBrushForMap } from "./terrainRoutes.js";
 /**
  * `/api/edit/:map/*` for GBC (pokecrystal-family) projects -- the GBC
  * counterpart of the edit routes in `index.ts`, with the same paths and the
@@ -194,7 +196,7 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
   }
 
   /** Applies a paint tool's request body to the session's blocks. Validates everything before touching the session. */
-  function paintApply(name: string, body: Obj): void {
+  function paintApply(name: string, body: Obj): Result | void {
     const tool = body.tool;
     let ids: number[] = [];
     let paint: (blocks: Block[], w: number, h: number) => Block[];
@@ -227,11 +229,28 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
       const id = (body.replacement as Obj).metatileId as number;
       ids = [id];
       paint = (b, w, h) => floodFill(b, w, h, x, y, id);
+    } else if (tool === "terrain") {
+      const { brushId, mode } = body;
+      if (typeof brushId !== "string" || brushId.length === 0) return bad('"brushId" must be a non-empty string');
+      if (mode !== "paint" && mode !== "erase") return bad('"mode" must be "paint" or "erase"');
+      const targets = points(body.targets, "targets");
+      const entry = store.open(name);
+      const { width: w, height: h } = entry.session.layout;
+      const tileset = proj.tileset(entry.session.map.tileset);
+      const loaded = loadBrushForMap(proj.root, brushId, {
+        family: "gbc", openTilesetFiles: [canonicalTilesetPath(tileset.metatilesPath)],
+        split: undefined, blockCount: tileset.metatiles.length,
+      });
+      if (!loaded.ok) return { code: 409, body: { error: `brush ${brushId}: ${loaded.error}`, kind: loaded.kind } };
+      const result = applyTerrain(entry.session.blocks, w, h, loaded.brush, mode, targets);
+      ids = result.changed.map(({ x, y }) => result.blocks[y * w + x]!.metatileId);
+      // Computed above from this same entry in this synchronous call, so the (blocks, w, h) arguments are not needed.
+      paint = () => result.blocks;
     } else if (tool === "shift") {
       const [dx, dy] = [int(body, "dx"), int(body, "dy")];
       paint = (b, w, h) => shiftGrid(b, w, h, dx, dy);
     } else {
-      return bad(`"tool" must be one of pencil, rect, bucket, shift, got ${show(tool)}`);
+      return bad(`"tool" must be one of pencil, rect, bucket, terrain, shift, got ${show(tool)}`);
     }
     const entry = store.open(name);
     const { width: w, height: h } = entry.session.layout;
@@ -422,7 +441,7 @@ export function createGbcEditRoutes(proj: GbcProject, hooks: { onCommit(): void;
       entry.strokeStartBlocks ??= entry.session.blocks.map((b) => ({ ...b }));
       return asSession(entry);
     } },
-    "POST paint/apply": { body: true, run: (name, body) => { paintApply(name, body); return asSession(store.open(name)); } },
+    "POST paint/apply": { body: true, run: (name, body) => paintApply(name, body) ?? asSession(store.open(name)) },
     "POST paint/end": { body: false, run: (name) => {
       const entry = store.open(name);
       const start = entry.strokeStartBlocks;
