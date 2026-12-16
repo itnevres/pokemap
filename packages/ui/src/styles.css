@@ -136,6 +136,14 @@
   --space-3: 12px;
   --space-4: 16px;
   --space-6: 24px;
+  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.4);
+
+  /* z-index scale: toast < overlay < popover < dialog. Local stacking values 1-7
+     stay literal numbers: they order siblings inside one stacking context. */
+  --z-toast: 10;
+  --z-overlay: 11;
+  --z-popover: 12;
+  --z-dialog: 1000;
 }
 
 * {
@@ -231,12 +239,12 @@ input {
     top: 0;
     bottom: 0;
     left: 0;
-    z-index: 12;
+    z-index: var(--z-popover);
   }
 
   .app__sidebar--open {
     display: block;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-popover);
   }
 }
 
@@ -924,7 +932,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   font-size: var(--text-xs);
   color: var(--text-primary);
   pointer-events: none;
@@ -940,7 +948,7 @@ input {
    relative); inline left/top are the measured, clamped viewport-relative px. */
 .world-context-menu {
   position: absolute;
-  z-index: 12;
+  z-index: var(--z-popover);
   box-sizing: border-box;
   width: max-content;
   min-width: 0;
@@ -953,7 +961,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
 }
 
 .world-context-menu__item {
@@ -995,7 +1003,7 @@ input {
 .world-canvas__context {
   position: absolute;
   inset: 0;
-  z-index: 11;
+  z-index: var(--z-overlay);
   display: flex;
 }
 
@@ -1027,7 +1035,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
 }
 
 .world-canvas__context-name {
@@ -1054,7 +1062,7 @@ input {
    "the whole world failed to load". */
 .world-canvas__toast {
   position: absolute;
-  z-index: 10;
+  z-index: var(--z-toast);
   left: var(--space-3);
   bottom: var(--space-3);
   max-width: min(480px, calc(100% - var(--space-3) * 2));
@@ -1065,7 +1073,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--danger);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   font-size: var(--text-xs);
   color: var(--text-primary);
 }
@@ -1073,7 +1081,7 @@ input {
 /* GBA can show its conflict, save and reload toasts at once: the group sits where one toast would and stacks them. */
 .world-canvas__toasts {
   position: absolute;
-  z-index: 10;
+  z-index: var(--z-toast);
   left: var(--space-3);
   bottom: var(--space-3);
   max-width: min(480px, calc(100% - var(--space-3) * 2));
@@ -1267,7 +1275,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   font-size: var(--text-xs);
   color: var(--text-secondary);
 }
@@ -1440,7 +1448,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   font-family: var(--font-data);
   font-size: var(--text-2xs);
   color: var(--text-primary);
@@ -1528,7 +1536,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   min-width: 200px;
 }
 
@@ -1899,7 +1907,7 @@ input {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: var(--z-dialog);
 }
 
 .warp-modal__panel {
