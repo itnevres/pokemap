@@ -14,6 +14,7 @@ export type GbcPaintBody =
   | { tool: "pencil"; targets: { x: number; y: number }[]; stamp: GbcStamp; origin: { x: number; y: number } }
   | { tool: "rect"; x0: number; y0: number; x1: number; y1: number; stamp: GbcStamp; origin: { x: number; y: number } }
   | { tool: "bucket"; x: number; y: number; replacement: { metatileId: number } }
+  | { tool: "terrain"; brushId: string; mode: "paint" | "erase"; targets: { x: number; y: number }[] }
   | { tool: "shift"; dx: number; dy: number };
 
 export interface UseGbcEditSessionResult {
