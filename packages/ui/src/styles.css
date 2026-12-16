@@ -54,8 +54,7 @@
 
   /* World canvas badges (Task 25): dive/emerge reuse the elevation
      low/high hues -- "goes down" / "comes up" already means something in
-     this palette, and neither is overridden in light mode (see the
-     [data-theme="light"] block's own comment), so these two are safe to
+     this palette, and neither varies by theme, so these two are safe to
      read as theme-independent constants from JS rather than re-resolving
      getComputedStyle per badge kind on every redraw. --conflict-badge
      mirrors --danger and IS re-read live (see WorldCanvas's redraw),
@@ -66,10 +65,10 @@
   /* Encounter gutter (Task 28): one hue per wild-encounter method, its own
      small semantic group -- not a reuse of the event-kind colours above,
      which already mean something else (object/warp/coord/bg event) and
-     could co-occur on screen with these in principle. Not overridden in
-     light mode, matching the event-kind and elevation tokens' own precedent
+     could co-occur on screen with these in principle. Not overridden per
+     theme, matching the event-kind and elevation tokens' own precedent
      just above: these sit on small swatches/borders, not body text, so a
-     single value clears contrast in both themes. */
+     single value clears contrast on any background. */
   --encounter-land: #65a30d;
   --encounter-water: #06b6d4;
   --encounter-rock-smash: #a8763c;
@@ -90,23 +89,14 @@
   /* Species spotlight (Task 29): darkens every non-matching map so the
      hits (their own outline + badge, not a colour of their own) read as
      lit by contrast. Review fix: this used to be a bare rgba() literal
-     inline on .world-canvas__spotlight-dim below, with no light-theme
-     override at all -- the only raw colour left in this file, and in
-     light mode it dimmed the world to near-black instead of the muted
-     grey every other overlay achieves via its own light-mode override
-     just below. A themed token, overridden in [data-theme="light"] like
-     --overlay-grid/--overlay-collision above, not a hardcoded constant. */
+     inline on .world-canvas__spotlight-dim below -- the only raw colour
+     left in this file. A token, not a hardcoded constant. */
   --overlay-spotlight-dim: rgba(4, 8, 16, 0.72);
 
   /* Feature B's destination-popup scrim (Task 8). Review fix: this used to
-     be a bare rgba() literal inline on .warp-modal__backdrop below, with no
-     light-theme override -- the SAME base RGB as --overlay-spotlight-dim's
-     own dark value above, and the exact defect that token's own review-fix
-     comment already documents: in light mode it punched a near-black hole
-     over the app instead of the muted scrim every other overlay achieves via
-     its own light-mode override. A themed token, overridden in
-     [data-theme="light"] just like --overlay-spotlight-dim, not a hardcoded
-     constant. */
+     be a bare rgba() literal inline on .warp-modal__backdrop below -- the
+     SAME base RGB as --overlay-spotlight-dim's own dark value above. A
+     token, not a hardcoded constant. */
   --overlay-modal-scrim: rgba(4, 8, 16, 0.6);
 
   /* Multi-select move: selection outlines and the live marquee rect share
@@ -146,45 +136,14 @@
   --space-3: 12px;
   --space-4: 16px;
   --space-6: 24px;
-}
+  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.4);
 
-[data-theme="light"] {
-  --bg-canvas: #e2e8f0;
-  --bg-app: #f8fafc;
-  --bg-panel: #f1f5f9;
-  --bg-panel-raised: #ffffff;
-  --bg-hover: #e2e8f0;
-  --bg-selected: #dbeafe;
-  --border: #cbd5e1;
-  --border-strong: #94a3b8;
-
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-
-  --accent: #16a34a;
-  --accent-strong: #15803d;
-  --warn: #d97706;
-  --danger: #dc2626;
-
-  /* DESIGN.md only overrides these overlay tokens for light mode -- the
-     rest (elevation, event-kind colours, text-on-accent) are shared across
-     both themes by design, defined once on :root above. */
-  --overlay-grid: rgba(15, 23, 42, 0.14);
-  --overlay-collision: rgba(200, 30, 30, 0.5);
-  /* Same near-black-slate darkening approach as dark mode's own value,
-     just proportioned for a light background -- --text-primary's own dark
-     value (#0f172a) at high opacity, not literal black, so a dimmed map
-     still reads as "muted" rather than "a hole punched in the page." */
-  --overlay-spotlight-dim: rgba(15, 23, 42, 0.65);
-  /* Same near-black-slate darkening approach as --overlay-spotlight-dim's
-     own light value just above, at the dark value's original 0.6 opacity --
-     --text-primary's own dark value (#0f172a), not literal black, so the
-     scrim behind the destination-popup panel still reads as "dimmed" rather
-     than "a hole punched in the page." */
-  --overlay-modal-scrim: rgba(15, 23, 42, 0.6);
-  --overlay-selection: #0891b2;
-  --focus-ring: #2563eb;
+  /* z-index scale: toast < overlay < popover < dialog. Local stacking values 1-7
+     stay literal numbers: they order siblings inside one stacking context. */
+  --z-toast: 10;
+  --z-overlay: 11;
+  --z-popover: 12;
+  --z-dialog: 1000;
 }
 
 * {
@@ -280,12 +239,12 @@ input {
     top: 0;
     bottom: 0;
     left: 0;
-    z-index: 12;
+    z-index: var(--z-popover);
   }
 
   .app__sidebar--open {
     display: block;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-popover);
   }
 }
 
@@ -508,10 +467,9 @@ input {
    while only opacity changed here -- a hovered greyed row rendered BRIGHTER
    than an ordinary row.
    Checked plain (no-opacity) --text-muted (#64748b) against --bg-panel's
-   own hex in both themes before using it here: only ~3.45:1 in dark
-   (#64748b on #161f33) and ~4.34:1 in light (#64748b on #f1f5f9) -- both
+   own hex before using it here: only ~3.45:1 (#64748b on #161f33) --
    still short of the 4.5:1 body-text bar. Per this fix's own fallback, uses
-   --text-secondary instead (~6.41:1 dark, ~6.92:1 light -- clears both
+   --text-secondary instead (~6.41:1 -- clears it
    comfortably), the same token .map-canvas__legend/.world-canvas__legend
    already use directly against --bg-panel for dimmed-but-legible text
    elsewhere in this file. That is also an ordinary row's own resting
@@ -974,7 +932,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   font-size: var(--text-xs);
   color: var(--text-primary);
   pointer-events: none;
@@ -990,7 +948,7 @@ input {
    relative); inline left/top are the measured, clamped viewport-relative px. */
 .world-context-menu {
   position: absolute;
-  z-index: 12;
+  z-index: var(--z-popover);
   box-sizing: border-box;
   width: max-content;
   min-width: 0;
@@ -1003,7 +961,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
 }
 
 .world-context-menu__item {
@@ -1045,7 +1003,7 @@ input {
 .world-canvas__context {
   position: absolute;
   inset: 0;
-  z-index: 11;
+  z-index: var(--z-overlay);
   display: flex;
 }
 
@@ -1077,7 +1035,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
 }
 
 .world-canvas__context-name {
@@ -1104,7 +1062,7 @@ input {
    "the whole world failed to load". */
 .world-canvas__toast {
   position: absolute;
-  z-index: 10;
+  z-index: var(--z-toast);
   left: var(--space-3);
   bottom: var(--space-3);
   max-width: min(480px, calc(100% - var(--space-3) * 2));
@@ -1115,7 +1073,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--danger);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   font-size: var(--text-xs);
   color: var(--text-primary);
 }
@@ -1123,7 +1081,7 @@ input {
 /* GBA can show its conflict, save and reload toasts at once: the group sits where one toast would and stacks them. */
 .world-canvas__toasts {
   position: absolute;
-  z-index: 10;
+  z-index: var(--z-toast);
   left: var(--space-3);
   bottom: var(--space-3);
   max-width: min(480px, calc(100% - var(--space-3) * 2));
@@ -1317,7 +1275,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   font-size: var(--text-xs);
   color: var(--text-secondary);
 }
@@ -1490,7 +1448,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   font-family: var(--font-data);
   font-size: var(--text-2xs);
   color: var(--text-primary);
@@ -1578,7 +1536,7 @@ input {
   background: var(--bg-panel-raised);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   min-width: 200px;
 }
 
@@ -1949,7 +1907,7 @@ input {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: var(--z-dialog);
 }
 
 .warp-modal__panel {
@@ -3504,6 +3462,198 @@ input {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* Plan 14B-5a: the terrain brushes panel. Mirrors `.pattern-panel*` tokens so it needs no second visual language. */
+.terrain-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--bg-panel);
+}
+
+.terrain-panel__heading {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.terrain-panel__hint {
+  margin: 0;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.terrain-panel__error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--danger);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.terrain-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.terrain-panel__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.terrain-panel__row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.terrain-panel__row--selected {
+  border-color: var(--border-strong);
+  background: var(--bg-selected);
+}
+
+.terrain-panel__row--disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.terrain-panel__thumbnail {
+  flex: 0 0 auto;
+}
+
+.terrain-panel__thumbnail img {
+  width: 24px;
+  height: 24px;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  display: block;
+}
+
+.terrain-panel__name {
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+/* The whole reason a row is aria-disabled takes its own line, so a disabled row still reads its reason where the user lands. */
+.terrain-panel__reason {
+  flex-basis: 100%;
+  font-size: var(--text-xs);
+  color: var(--danger);
+}
+
+.terrain-panel__action {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.terrain-panel__action:hover {
+  background: var(--bg-hover);
+}
+
+.terrain-panel__action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.terrain-panel__confirm {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.terrain-panel__confirm-text {
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.terrain-panel__mode {
+  display: flex;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.terrain-panel__mode-btn {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.terrain-panel__mode-btn:hover {
+  background: var(--bg-hover);
+}
+
+.terrain-panel__mode-btn[aria-pressed="true"] {
+  background: var(--bg-selected);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.terrain-panel__new {
+  display: flex;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.terrain-panel__new-button {
+  align-self: flex-start;
+  background: var(--bg-panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.terrain-panel__new-button:hover:enabled {
+  background: var(--bg-hover);
+}
+
+.terrain-panel__new-button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.terrain-panel__new-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* EncounterEditor (Plan 3 row 3e): native controls only; rod boundaries are a heavier rule. */
