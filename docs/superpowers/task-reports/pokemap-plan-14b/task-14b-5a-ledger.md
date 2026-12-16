@@ -24,3 +24,11 @@ Report: `task-14b-5a-review-sonnet.md`. Round 1: CHANGES NEEDED (2 S1, 1 S2, 9 S
 - S2 blanket `stopPropagation` on every key pressed on a focused row swallowed tool shortcuts and Ctrl+Z after a click: now only ArrowUp/Down and Enter are stopped; new test shows other keys reach the window.
 - S3 applied: full 502 fallback string pinned; empty-key Toolbar test; `aria-selected` -> `aria-current`; functional `setTerrainSel` updates; unused imports removed; positive GBC-brush test.
 - S3 left: icon geometry (cosmetic), `as any` in one fixture, tests for map-change reset and stale-library guard (same shape as PatternPanel, covered there), effect-based reset (harmless, panel is key-remounted).
+
+## Evidence
+
+- Affected vitest (terrainApi, TerrainPanel, shell/, Toolbar, ToolbarGbc, GbcMapEditing, MapEditingWorkspace): **362 pass, 0 fail** (17 files) after the duplicate-key fix. First runs found: GBC fixtures missing `extraMembers`, a nested-quote test title, a removed `within` import, and a real bug: `PatternPanel` and `TerrainPanel` shared `key={mapName}` as siblings, so `PatternPanel` remounted and refetched (kills the `switchPrompt` fetch-count test); fixed with `terrain:` keys and a regression test in both workspaces.
+- `npm run typecheck`: pass (before merging origin/master; rerun on the merged tree queued).
+- UI build: `vite build` cannot load its config in this worktree (junctioned node_modules, `@vitejs/plugin-react` unresolved from the main root); retry with `--configLoader runner` queued. CI builds the UI.
+- Full `npm test` gate on the merged tree: queued on the test lock for over 90 minutes (the lock was taken by other sessions each time it freed). The PR is opened now so CI runs the full gate; the local result is added here if it lands.
+- Live UI check: not done in 14B-5a (the Terrain tool paints nothing until 14B-6; the live check of panel + tool belongs to 14B-6/7).
