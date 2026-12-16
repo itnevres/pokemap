@@ -16,7 +16,7 @@ const gba = (id: string, name: string, secondary = S1, split: unknown = SPLIT): 
 });
 const gbc = (id: string, name: string, file = "data/tilesets/johto_metatiles.bin"): TerrainBrush => ({
   id, name, family: "gbc", tilesetFiles: [file],
-  roles: { "255": { metatileId: 5 } },
+  roles: { "255": { metatileId: 5 } }, extraMembers: [],
   erase: { metatileId: 6 }, createdAt: 1,
 });
 
@@ -50,8 +50,8 @@ describe("TerrainPanel list (Plan 14B-5a)", () => {
     const row = await findRow(/Grass/);
     expect(lib.list).toHaveBeenCalledTimes(1);
     expect(rows()).toHaveLength(2);
-    const img = within(row).getByAltText("");
-    expect(img.getAttribute("src")).toBe("/api/metatile/layout/1.png");
+    const img = row.querySelector("img");
+    expect(img?.getAttribute("src")).toBe("/api/metatile/layout/1.png");
   });
 
   it("an empty library says so", async () => {
@@ -219,6 +219,7 @@ describe("TerrainPanel delete (14B-5a)", () => {
     const lib = fakeLibrary([gba("a", "Grass")]);
     lib.remove.mockRejectedValue(new Error("no brush a"));
     mountGba(lib);
+    await findRow(/Grass/);
     fireEvent.click(screen.getByRole("button", { name: /^delete Grass$/i }));
     fireEvent.click(screen.getByRole("button", { name: /confirm delete/i }));
     expect((await screen.findByRole("alert")).textContent).toContain("no brush a");

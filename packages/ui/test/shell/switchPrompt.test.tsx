@@ -107,6 +107,7 @@ for (const base of [gbaAdapter, gbcAdapter]) describe(`${base.family} switch pro
     click(h.names[1]!);
     expect(screen.getByText(`You have unsaved changes on ${h.names[0]}.`)).toBeTruthy();
     click("Cancel"); expect(status()).toBe(h.names[0]); expect(h.discards()).toHaveLength(0);
+    console.log("DBGURLS", JSON.stringify(h.fetcher.mock.calls.map((c) => c[0])));
     expect(h.fetcher.mock.calls).toHaveLength(requestsBeforeSwitch);
     expect(settled).not.toHaveBeenCalled();
     expect(screen.getByTestId("dirty-indicator")).toBeTruthy();

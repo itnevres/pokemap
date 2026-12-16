@@ -22,7 +22,7 @@ const gba = (id: string, name: string): TerrainBrush => ({
 const gbc = (id: string, name: string): TerrainBrush => ({
   id, name, family: "gbc",
   tilesetFiles: ["data/tilesets/johto_metatiles.bin"],
-  roles: { "255": { metatileId: 5 } },
+  roles: { "255": { metatileId: 5 } }, extraMembers: [],
   erase: { metatileId: 6 },
   createdAt: 1,
 });

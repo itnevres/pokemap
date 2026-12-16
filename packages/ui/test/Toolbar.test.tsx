@@ -202,7 +202,7 @@ describe("Toolbar", () => {
       expect(onSelectTool).not.toHaveBeenCalled();
     });
 
-    it("clicking the Terrain button calls onSelectTool("terrain")", () => {
+    it('clicking the Terrain button calls onSelectTool("terrain")', () => {
       const onSelectTool = vi.fn();
       render(<Toolbar {...baseProps} activeToolKind={null} onSelectTool={onSelectTool} tools={ALL_TOOLS} availableTools={ALL_TOOLS} />);
       fireEvent.click(screen.getByRole("button", { name: "Terrain" }));
