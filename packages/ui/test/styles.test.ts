@@ -141,7 +141,7 @@ describe("styles.css", () => {
       blocks.push({ maxWidth: Number(m[1]), body: text.slice(start, i - 1) });
       opener.lastIndex = i;
     }
-    const showing = blocks.filter((b) => /\.app__tree-toggle\s*\{[^}]*display\s*:\s*(?!none)/.test(b.body));
+    const showing = blocks.filter((b) => /\.app__tree-toggle\s*\{[^}]*display\s*:\s*(?!none\b)[a-z-]+/.test(b.body));
     expect(showing).toHaveLength(1);
     expect(showing[0]!.maxWidth).toBe(sum - 1);
   });
