@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { IndicatorBlock, IndicatorSpecies } from "@pokemap/core/indicator/gba";
 import { trapDialogFocus, useRestoreFocus } from "../shared/dialogFocus.js";
 import { postJson } from "../hooks/useGuardedFetch.js";
-import "../styles.css";
+import "../styles/index.js";
 
 
 interface IndicatorSuggestions { species: IndicatorSpecies[]; placement: { x: number; y: number } | null }

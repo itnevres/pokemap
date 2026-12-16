@@ -4,7 +4,7 @@ import type { GbcEventKind, GbcWarpRenumberWarning } from "@pokemap/core/gbc/edi
 import type { GbcEventRef } from "./GbcMapCanvas.js";
 import { useIndicatorBlock } from "../components/PokemonIndicatorDialog.js";
 import type { IndicatorBlock } from "@pokemap/core/indicator/gba";
-import "../styles.css";
+import "../styles/index.js";
 
 type AnyEvent = GbcMapEvents["warps"][number] | GbcMapEvents["coords"][number] | GbcMapEvents["bgs"][number] | GbcMapEvents["objects"][number];
 
