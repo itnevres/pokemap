@@ -5,7 +5,9 @@ import { HEADER_BOOLEAN_KEYS, HEADER_KEYS, HEADER_STRING_KEYS, type MapData } fr
 import { validateConstant } from "../header/options.js";
 import type { GbaHeaderOptions } from "../header/gbaOptions.js";
 
-export type HeaderErrorCode = "UNKNOWN_KEY" | "KEY_ABSENT" | "UNKNOWN_CONSTANT" | "BAD_VALUE";
+export type HeaderErrorCode = "UNKNOWN_KEY" | "KEY_ABSENT" | "UNKNOWN_CONSTANT" | "BAD_VALUE"
+  /** GBC (row 2c): the patched `maps.asm` did not read back as the requested change. */
+  | "GENERATED_UNREADABLE";
 export class HeaderEditError extends Error {
   constructor(readonly code: HeaderErrorCode, message: string, readonly closest: string[] = []) {
     super(message);
