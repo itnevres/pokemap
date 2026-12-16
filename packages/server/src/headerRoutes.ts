@@ -2,12 +2,14 @@ import type { IncomingMessage } from "node:http";
 import { isDeepStrictEqual } from "node:util";
 import { BlockEditRefusal } from "@pokemap/core/blockEdit/types";
 import { HeaderEditError } from "@pokemap/core/edit/header";
+import { MapsPatchError } from "@pokemap/core/gbc/write/mapsPatch";
 import type { EditCommandStack } from "@pokemap/core/edit/commands";
 import { errorMessage } from "@pokemap/core/errorMessage";
 import { BodyTooLarge, decodeSegment, jsonBody } from "./http.js";
 import { brokenPathBody } from "./brokenComponents.js";
 import { snapshotCommand } from "./editSessions.js";
 import type { SessionStore } from "./sessionStore.js";
+import { requireSharedFileOwnership, type SharedFileEntry } from "./sharedFileOwnership.js";
 
 type Send = (code: number, body: unknown) => void;
 type Body = Record<string, unknown>;
@@ -17,9 +19,8 @@ export class HeaderBadRequest extends Error {
   constructor(message: string) { super(message); this.name = "HeaderBadRequest"; }
 }
 
-/** What an open session entry must carry for the header routes. */
-export interface HeaderEntryShape {
-  session: { isDirty: boolean };
+/** What an open session entry must carry for the header routes (both families' entries do). */
+export interface HeaderEntryShape extends SharedFileEntry {
   // `any` so one type covers every family's stack, as the encounter routes do.
   stack: EditCommandStack<any>;
 }
@@ -32,6 +33,12 @@ export interface HeaderFamilyOps<E extends HeaderEntryShape = HeaderEntryShape> 
   read(name: string, entry?: E): object;
   /** Applies ONE change to `entry.session`. Validates before mutating, so a throw leaves the session as it was. */
   apply(name: string, entry: E, key: string, value: unknown): void;
+  /**
+   * Optional (Plan 3 row 2c): the project-relative SHARED file a change of `key` stages into, or undefined
+   * when there is none (an unknown key, or a family whose header file belongs to the one map). When it
+   * names a file the route runs the one-owner-per-file check before opening a session. GBA passes none.
+   */
+  targetFile?(key: string): string | undefined;
 }
 
 export interface HeaderRouteContext<E extends HeaderEntryShape> {
@@ -48,7 +55,9 @@ export interface HeaderRouteContext<E extends HeaderEntryShape> {
  * `GET|POST /api/edit/:map/header` (Plan 3 row 2b).
  *  - GET reads the STAGED header and never opens a session.
  *  - POST `{ key, value }` stages ONE scalar as one undo step. Refusals change nothing: no session, no dirty flag, no undo step.
- * No ownership check: a map's `map.json` belongs to that one map, unlike the shared encounter / header files.
+ * Ownership: GBA has no check (a map's `map.json` belongs to that one map). GBC headers share `data/maps/maps.asm`,
+ * so its ops name that file through `targetFile` and a second map's edit is refused 409 `NOT_OWNER` before any
+ * session opens, exactly like the encounter routes.
  * Returns true when it answered (or will answer) the request.
  */
 export function createHeaderRoutes<E extends HeaderEntryShape>(ctx: HeaderRouteContext<E>): { handle(req: IncomingMessage, url: URL, send: Send): boolean } {
@@ -60,6 +69,7 @@ export function createHeaderRoutes<E extends HeaderEntryShape>(ctx: HeaderRouteC
     const broken = brokenPathBody(error);
     if (broken) return send(409, broken);
     if (error instanceof HeaderEditError) return send(400, { error: `${name}: ${error.message}`, code: error.code, closest: error.closest });
+    if (error instanceof MapsPatchError) return send(400, { error: `${name}: ${error.message}`, code: error.code, closest: [] });
     if (error instanceof BlockEditRefusal) return send(409, { error: `${name}: ${error.message}`, code: error.code });
     if (error instanceof HeaderBadRequest) return send(400, { error: error.message });
     console.error(error);
@@ -71,6 +81,9 @@ export function createHeaderRoutes<E extends HeaderEntryShape>(ctx: HeaderRouteC
     if (!("value" in body)) throw new HeaderBadRequest("value: required");
     const { key, value } = body;
     ctx.syncOverlay?.();
+    // Ownership first: a refused edit must not even open (or dirty) a session.
+    const target = ops.targetFile?.(key);
+    if (target !== undefined) requireSharedFileOwnership(store.entries(), store.root, name, target);
     const existed = store.has(name);
     const entry = store.open(name);
     const wasDirty = entry.session.isDirty;
