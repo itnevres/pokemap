@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { norm } from "../config/paths.js";
-import { loadGbcMaps, loadLayout, loadGbcGroupNames, type LoadedGbcMaps } from "./load/map.js";
+import { loadGbcMaps, loadLayout, loadGbcGroupNames, parseMapHeaders, type LoadedGbcMaps } from "./load/map.js";
 import { loadGbcTileset, loadGbcWaterCollisionValues, loadGbcCollisionInfo } from "./load/tileset.js";
 import { loadPaletteTables, type PaletteTables } from "./load/palette.js";
 import { loadGbcRoofs, type GbcRoofs } from "./load/roofs.js";
@@ -70,6 +70,12 @@ export interface GbcProject {
   /** Drop the cached `wild()` so the next call re-reads `data/wild/*.asm`.
    *  A save that wrote a wild file calls this. `proj.maps` is unaffected. */
   forgetWild(): void;
+  /** Re-read `data/maps/maps.asm` and update the six header fields (environment, landmark, music,
+   *  phoneFlag, palette, fishGroup) IN PLACE on the existing `proj.maps` objects, so every holder of a
+   *  `GbcMap` sees the saved header (Plan 3 row 2c, spec H5). Object identity is kept; the tileset and
+   *  every non-header field are left alone. A map with no header line keeps its old values. Parses
+   *  before it mutates: a throw changes nothing. A save that wrote `maps.asm` calls this. */
+  refreshHeaders(): void;
   /** Lazy, cached once per root: the set of raw `COLL_*` byte values that
    *  resolve to the `WATER_TILE` category (`load/tileset.ts`'s
    *  `loadGbcWaterCollisionValues`) -- Task 12's fishing-reachability check
@@ -138,6 +144,19 @@ export function openGbcProject(root: string): GbcProject {
       return paddingWidthCache;
     },
     forgetWild: (): void => { wildCache = undefined; },
+    refreshHeaders: (): void => {
+      const headers = new Map(parseMapHeaders(readFileSync(`${r}/data/maps/maps.asm`, "utf8")).map((h) => [h.name, h]));
+      for (const map of loaded.maps) {
+        const h = headers.get(map.name);
+        if (!h) continue;
+        map.environment = h.environment;
+        map.landmark = h.landmark;
+        map.music = h.music;
+        map.phoneFlag = h.phoneFlag;
+        map.palette = h.palette;
+        map.fishGroup = h.fishGroup;
+      }
+    },
     wild: (): GbcWildData => {
       if (!wildCache) wildCache = loadGbcWildData(r);
       return wildCache;

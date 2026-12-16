@@ -26,6 +26,26 @@ describe("createInvalidatorList", () => {
     expect(calls).toEqual(["one", "two", "three", "four"]);
   });
 
+  it("a guarded hook that throws reports to onError, never reaches run(), and later hooks still run", () => {
+    const calls: string[] = [];
+    const errors: unknown[] = [];
+    const list = createInvalidatorList();
+    list.addGuarded("g", () => { calls.push("g"); throw new Error("boom"); }, e => errors.push(e));
+    list.add("after", () => calls.push("after"));
+    expect(() => list.run()).not.toThrow();
+    expect(calls).toEqual(["g", "after"]);
+    expect(errors).toHaveLength(1);
+    expect((errors[0] as Error).message).toBe("boom");
+    expect(list.names()).toEqual(["g", "after"]);
+  });
+
+  it("an unguarded hook next to a guarded one still rethrows its own error", () => {
+    const list = createInvalidatorList();
+    list.addGuarded("g", () => { throw new Error("swallowed"); }, () => {});
+    list.add("u", () => { throw new Error("kept"); });
+    expect(() => list.run()).toThrow("kept");
+  });
+
   it("rethrows a thrown falsy value too", () => {
     const list = createInvalidatorList();
     list.add("zero", () => { throw 0; });
