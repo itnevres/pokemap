@@ -25,7 +25,8 @@ State the tier and give a one-line reason in the plan or the task ledger.
 
 ## Evidence (every tier, scaled to its scope)
 
-- The full gate result (pass / fail / file count), plus passing typecheck and UI build, before any claim that work is done (`superpowers:verification-before-completion`).
+- Lighter gate (decided 2026-12-16): CI is the full-suite gate (about 9 min on GitHub, public corpora only). Before pushing, run locally: eslint on changed files, typecheck, and the AFFECTED tests (through the lock). Do NOT run the full local suite, except for the tests that CI skips (anything gated on the private GBA subject: run those locally when the change touches them). A task is done when CI is green (pass / fail / skipped count, pin `EXPECTED_SKIPPED` re-summed) plus the checks below (`superpowers:verification-before-completion`).
+- Batching: Low and Medium tasks in the same area may share one branch, one PR, one combined review and one gate. High tasks stay one PR each. Run all mutants of a PR in ONE lock hold.
 - A live check of any UI change in the real app (headless Playwright is fine), with the result recorded.
 - High risk: mutation checks showing the new tests fail when the logic breaks.
 - Task reports go to `docs/superpowers/task-reports/<plan-slug>/` per global rule 7.
