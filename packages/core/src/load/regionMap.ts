@@ -167,13 +167,16 @@ function incbinLiterals(text: string): { literal: string; line: number }[] {
   return out;
 }
 
-function readCFiles(root: string): CFile[] {
+function readCFiles(root: string, findings: RegionMapFinding[]): CFile[] {
   const files: CFile[] = [];
   for (const name of listFiles(join(root, "src")).filter(n => n.endsWith(".c"))) {
     const bytes = tryRead(join(root, "src", name));
-    if (bytes === null) continue;
+    if (bytes === null) {
+      findings.push(defect("SOURCE_UNREADABLE", `src/${name}`, `src/${name} cannot be read.`, `Make src/${name} readable.`));
+      continue;
+    }
     const text = bytes.toString("utf8");
-    const includes = [...text.matchAll(/^[ \t]*#[ \t]*include[ \t]+"data\/region_map\/([^"]+)"/gm)].map(m => m[1] ?? "");
+    const includes = [...stripComments(text).matchAll(/^[ \t]*#[ \t]*include[ \t]+"data\/region_map\/([^"]+)"/gm)].map(m => m[1] ?? "");
     files.push({
       path: `src/${name}`,
       bytes,
@@ -196,11 +199,14 @@ interface HeaderFile {
   oneDim: { name: string; line: number }[];
 }
 
-function readHeaders(root: string, cFiles: CFile[]): HeaderFile[] {
+function readHeaders(root: string, cFiles: CFile[], findings: RegionMapFinding[]): HeaderFile[] {
   const headers: HeaderFile[] = [];
   for (const name of listFiles(join(root, REGION_DIR)).filter(n => n.endsWith(".h"))) {
     const bytes = tryRead(join(root, REGION_DIR, name));
-    if (bytes === null) continue;
+    if (bytes === null) {
+      findings.push(defect("SOURCE_UNREADABLE", `${REGION_DIR}/${name}`, `${REGION_DIR}/${name} cannot be read.`, `Make ${REGION_DIR}/${name} readable.`));
+      continue;
+    }
     const text = bytes.toString("utf8");
     if (isGeneratedHeader(text)) continue;
     const liveness: Liveness = cFiles.length === 0 ? "unknown" : cFiles.some(c => c.includes.includes(name)) ? "included" : "unreferenced";
@@ -529,9 +535,9 @@ function buildPages(grids: GridEntry[], tables: TableRef[], artSets: ArtSet[], r
 
 export function loadGbaRegionMap(root: string): RegionMapModel {
   const base = loadGbaRegionMapSources(root);
-  const cFiles = readCFiles(root);
-  const headers = readHeaders(root, cFiles);
   const findings: RegionMapFinding[] = [...base.findings];
+  const cFiles = readCFiles(root, findings);
+  const headers = readHeaders(root, cFiles, findings);
 
   const grids: GridEntry[] = headers.flatMap(h => {
     const cFile = includerOf(h, cFiles, headers);

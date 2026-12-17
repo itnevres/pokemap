@@ -75,12 +75,16 @@ function tokenize(expr: string): Tok[] | null {
   return toks;
 }
 
+const MAX_EXPR_DEPTH = 64;
+const MAX_INIT_DEPTH = 16;
+
 /** Integer expression (+ - * / parentheses, literals, defined names). Null when anything is unresolvable. */
 export function evalIntExpr(expr: string, defines: Map<string, number>): number | null {
   const toks = tokenize(expr);
   if (!toks || toks.length === 0) return null;
   let pos = 0;
   let failed = false;
+  let depth = 0;
 
   const peek = (): Tok | undefined => toks[pos];
   const sum = (): number => {
@@ -106,12 +110,21 @@ export function evalIntExpr(expr: string, defines: Map<string, number>): number 
     return left;
   };
   const unary = (): number => {
-    const t = peek();
-    if (t && t.t === "op" && t.v === "-") {
-      pos++;
-      return -unary();
+    if (depth >= MAX_EXPR_DEPTH) {
+      failed = true;
+      return 0;
     }
-    return atom();
+    depth++;
+    try {
+      const t = peek();
+      if (t && t.t === "op" && t.v === "-") {
+        pos++;
+        return -unary();
+      }
+      return atom();
+    } finally {
+      depth--;
+    }
   };
   const atom = (): number => {
     const t = peek();
@@ -179,7 +192,8 @@ interface InitNode {
 }
 
 /** Parse the `{ ... }` starting at `start` (which must be `{`). Returns null when unbalanced. */
-function parseInit(text: string, start: number): { node: InitNode; end: number } | null {
+function parseInit(text: string, start: number, nest = 0): { node: InitNode; end: number } | null {
+  if (nest > MAX_INIT_DEPTH) return null;
   let pos = start + 1;
   const items: InitItem[] = [];
   for (;;) {
@@ -199,7 +213,7 @@ function parseInit(text: string, start: number): { node: InitNode; end: number }
     }
 
     if (text[pos] === "{") {
-      const inner = parseInit(text, pos);
+      const inner = parseInit(text, pos, nest + 1);
       if (!inner) return null;
       items.push({ designator, value: inner.node });
       pos = inner.end;

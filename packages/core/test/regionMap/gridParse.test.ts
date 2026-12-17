@@ -7,6 +7,7 @@ import {
   parseEntryTables,
   isGeneratedHeader,
   parseOneDimLists,
+  evalIntExpr,
 } from "../../src/regionMap/gridParse.js";
 
 const d = (text: string): Map<string, number> => parseDefines(text);
@@ -228,11 +229,33 @@ describe("gridParse: isGeneratedHeader / parseOneDimLists", () => {
       `static const u8 sRegionMapFlat[MAP_HEIGHT * MAP_WIDTH] = {1};\n` +
       `static const u16 sPokenavCityMaps[NUM_CITY_MAPS] = {1};\n` +
       `static const u16 sGrid[3][4] = {{1}};\n` +
-      `const struct RegionMapLocation gRegionMapEntries[] = {};\n`;
+      `const struct RegionMapLocation sRegionMapEntries[] = {};\n`;
     const lists = parseOneDimLists(text);
     expect(lists).toEqual([
       { name: "sRegionMapSections_Kanto", line: 1 },
       { name: "sRegionMapFlat", line: 3 },
     ]);
+  });
+});
+
+describe("gridParse: review fixes (15-1b)", () => {
+  it("A8 block comments: a commented-out grid is absent and a brace inside a comment does not unbalance a grid", () => {
+    const text = `/* u16 sOld[1][1] = {{MAPSEC_OLD}}; */\n` +
+      `u16 sNew[1][2] = { {/* { */ MAPSEC_A, MAPSEC_B /* } */ } };\n`;
+    const decls = parseGridDecls(text);
+    expect(decls.map(g => g.name)).toEqual(["sNew"]);
+    expect(decls[0]!.error).toBeNull();
+    expect(decls[0]!.layers[0]!.rows).toEqual([["MAPSEC_A", "MAPSEC_B"]]);
+  });
+
+  it("A9 deeply nested input never throws (braces, parentheses, unary minus)", () => {
+    const braces = parseGridDecls("u16 sDeep[1][1] = " + "{".repeat(30000));
+    expect(braces).toHaveLength(1);
+    expect(braces[0]!.error).not.toBeNull();
+    expect(evalIntExpr("(".repeat(30000) + "1" + ")".repeat(30000), new Map())).toBeNull();
+    expect(evalIntExpr("-".repeat(30000) + "1", new Map())).toBeNull();
+    expect(() => parseDefines("#define X " + "(".repeat(30000))).not.toThrow();
+    expect(evalIntExpr("((((1 + 2))))", new Map())).toBe(3);
+    expect(evalIntExpr("--4", new Map())).toBe(4);
   });
 });

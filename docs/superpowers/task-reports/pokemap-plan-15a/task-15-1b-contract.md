@@ -98,3 +98,9 @@ Discovery (all paths project-relative, `/`):
 
 ### `core/test/helpers/testRoots.ts`
 `COPY_ALLOW_LISTS.gba` gains `graphics/pokenav/region_map`, `graphics/pokedex` and `graphics/region_map` (so the scratch copy of a subject carries the art).
+
+## Review amendments (15-1b review, S2-1 and S2-2)
+
+- `FindingCode` gains `"SOURCE_UNREADABLE"` (defect, path = the file): a `src/*.c` or `src/data/region_map/*.h` that is listed but cannot be read is reported, not dropped (spec R11).
+- The parsers never throw on pathological nesting: `{` nesting deeper than 16 makes the grid a `GRID_SHAPE` (`unbalanced braces`) defect, and expressions nested deeper than 64 levels (parentheses or unary minus) evaluate to unresolved.
+- `#include` lines are matched on comment-stripped text.
