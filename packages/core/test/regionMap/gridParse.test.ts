@@ -259,3 +259,52 @@ describe("gridParse: review fixes (15-1b)", () => {
     expect(evalIntExpr("--4", new Map())).toBe(4);
   });
 });
+
+describe("gridParse: mutation survivors (15-1b)", () => {
+  const ev = (text: string): number | null => evalIntExpr(text, new Map());
+
+  it("A10 integer expressions: suffixes, C division, precedence, sign, malformed text", () => {
+    expect([ev("4u"), ev("0x10UL"), ev("7 / 2"), ev("8 - 2 - 1"), ev("1 + 2 * 3"), ev("-4")]).toEqual([4, 16, 3, 5, 7, -4]);
+    expect([ev("1 / 0"), ev("4 4"), ev("(4")]).toEqual([null, null, null]);
+  });
+
+  it("A11 line numbers survive a multi-line block comment", () => {
+    const text = `/* one\ntwo\nthree */\nu16 sLate[1][1] = {{MAPSEC_A}};\n` +
+      `const struct RegionMapLocation gRegionMapEntries[] = {\n    [MAPSEC_A] = { 0, 0, 1, 1, sA},\n};\n`;
+    expect(parseGridDecls(text)[0]!.line).toBe(4);
+    const table = parseEntryTables(text)[0]!;
+    expect([table.line, table.rows[0]!.line]).toEqual([5, 6]);
+  });
+
+  it("A12 a 3-D grid that is not square reads [layers][rows][cols]", () => {
+    const decl = parseGridDecls(`u8 sWide[1][2][3] = {{{A, B, C}, {D, E, F}}};\n`)[0]!;
+    const res = resolveGrid(decl, new Map());
+    if (!res.ok) throw new Error(res.message);
+    expect([res.grid.rows, res.grid.cols]).toEqual([2, 3]);
+  });
+
+  it("A13 a footprint grows left on a later row and up on a later layer", () => {
+    const decl = parseGridDecls(
+      `u8 sBox[2][2][2] = {\n` +
+      `  {{MAPSEC_NONE, MAPSEC_A}, {MAPSEC_A, MAPSEC_B}},\n` +
+      `  {{MAPSEC_NONE, MAPSEC_B}, {MAPSEC_NONE, MAPSEC_NONE}},\n};\n`)[0]!;
+    const res = resolveGrid(decl, new Map());
+    if (!res.ok) throw new Error(res.message);
+    expect(gridFootprints(res.grid)).toEqual([
+      { section: "MAPSEC_A", x: 0, y: 0, w: 2, h: 2, cells: 2, layers: [0] },
+      { section: "MAPSEC_B", x: 1, y: 0, w: 1, h: 2, cells: 2, layers: [0, 1] },
+    ]);
+  });
+
+  it("A14 a macro call with a comma is one cell; a 2-D RegionMapLocation array is not a grid", () => {
+    const decls = parseGridDecls(
+      `const struct RegionMapLocation sPairs[1][1] = {{0}};\nu16 sMacro[1][2] = {{SEC(1, 2), MAPSEC_A}};\n`);
+    expect(decls.map(g => g.name)).toEqual(["sMacro"]);
+    expect(decls[0]!.layers[0]!.rows).toEqual([["SEC(1, 2)", "MAPSEC_A"]]);
+  });
+
+  it("A15 the generated marker is matched in any case; a 1-D name containing Section is listed", () => {
+    expect(isGeneratedHeader("// do not modify this file\n")).toBe(true);
+    expect(parseOneDimLists(`u8 sMySectionList[] = {1};\n`)).toEqual([{ name: "sMySectionList", line: 1 }]);
+  });
+});

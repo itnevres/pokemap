@@ -537,12 +537,9 @@ describe("gbaRegionMap: review fixes", () => {
 
   it("R11 an unreadable header or .c file is reported, not dropped", () => {
     const root = tree({ "src/region_map.c": miniC, "src/data/region_map/region_map_layout.h": miniH() });
-    try {
-      symlinkSync("no-such-target", join(root, "src/data/region_map/dangling.h"));
-      symlinkSync("no-such-target", join(root, "src/dangling.c"));
-    } catch {
-      return; // the platform refuses symlinks (Windows without the privilege): CI runs this
-    }
+    // "junction" needs no privilege on Windows and is an ordinary symlink elsewhere, so this runs everywhere.
+    symlinkSync(join(root, "no-such-target"), join(root, "src/data/region_map/dangling.h"), "junction");
+    symlinkSync(join(root, "no-such-target"), join(root, "src/dangling.c"), "junction");
     const f = loadGbaRegionMap(root).findings.filter(x => x.code === "SOURCE_UNREADABLE");
     expect(f.map(x => x.path).sort()).toEqual(["src/dangling.c", "src/data/region_map/dangling.h"]);
     expect(f.every(x => x.severity === "defect")).toBe(true);
@@ -550,7 +547,7 @@ describe("gbaRegionMap: review fixes", () => {
 
   it("R12 an #include inside a comment does not make a header included", () => {
     const root = tree({
-      "src/region_map.c": `#define MAP_WIDTH 1\n#define MAP_HEIGHT 1\n/* #include "data/region_map/region_map_layout_alt.h" */\n// #include "data/region_map/region_map_layout_alt.h"\n#include "data/region_map/region_map_layout.h"\n`,
+      "src/region_map.c": `#define MAP_WIDTH 1\n#define MAP_HEIGHT 1\n/*\n#include "data/region_map/region_map_layout_alt.h"\n*/\n// #include "data/region_map/region_map_layout_alt.h"\n#include "data/region_map/region_map_layout.h"\n`,
       "src/data/region_map/region_map_layout.h": miniH(),
       "src/data/region_map/region_map_layout_alt.h": miniH("sRegionMap_MapSectionLayout_Alt", "MAPSEC_D"),
     });
@@ -559,5 +556,61 @@ describe("gbaRegionMap: review fixes", () => {
     expect(kindOf(r, "grid-header").map(s => [s.path, s.liveness])).toEqual([
       ["src/data/region_map/region_map_layout.h", "included"], ["src/data/region_map/region_map_layout_alt.h", "unreferenced"],
     ]);
+  });
+});
+
+describe("gbaRegionMap: mutation survivors (15-1b)", () => {
+  const H = "src/data/region_map/region_map_layout.h";
+
+  it("R13 Main takes only a stem named map: other art gives a page without art and no art finding", () => {
+    const r = loadGbaRegionMap(tree({ "src/region_map.c": miniC, [H]: miniH(), ...artFiles("map_hoenn") }));
+    expect(r.pages.map(p => [p.label, p.art])).toEqual([["Main", null]]);
+    expect(r.findings.filter(f => f.code.startsWith("ART_"))).toEqual([]);
+  });
+
+  it("R14 pokedex art whose name matches the page label is listed but not attached", () => {
+    const r = loadGbaRegionMap(tree({
+      "src/region_map.c": miniC, [H]: miniH("sRegionMap_MapSectionLayout_Alt"), ...artFiles("region_map_alt", "graphics/pokedex"),
+    }));
+    expect(kindOf(r, "art").map(s => s.path)).toEqual(["graphics/pokedex/region_map_alt.bin"]);
+    expect(r.pages.map(p => [p.label, p.art])).toEqual([["Alt", null]]);
+  });
+
+  it("R15 art proof: a commented INCBIN is none, an INCGFX literal is one, at the line of the literal", () => {
+    const r = loadGbaRegionMap(tree({
+      "src/region_map.c": miniC + `/* INCBIN_U32("${ART}/map.bin.lz") */\nstatic const u32 sGfx[] = INCGFX_U32(\n    "${ART}/map_hoenn.png", ".4bpp.lz");\n`,
+      [H]: miniH(), ...artFiles("map"), ...artFiles("map_hoenn"),
+    }));
+    expect(kindOf(r, "art").map(s => [s.items[0]!.name, s.liveness, s.items[0]!.detail.proof])).toEqual([
+      [`${ART}/map`, "unreferenced", null], [`${ART}/map_hoenn`, "included", "src/region_map.c:6"],
+    ]);
+  });
+
+  it("R16 a .bin without a .png is not an art set", () => {
+    const r = loadGbaRegionMap(tree({ "src/region_map.c": miniC, [H]: miniH(), ...artFiles(), [`${ART}/alone.bin`]: mainBin() }));
+    expect(kindOf(r, "art").map(s => s.path)).toEqual([`${ART}/map.bin`]);
+  });
+
+  it("R17 labels: RegionMapSections prefix removed, other names kept; art matches with underscores ignored", () => {
+    const r = loadGbaRegionMap(tree({
+      "src/region_map.c": miniC, [H]: miniH("sRegionMapSections_Sevii123") + miniH("sTown_Grid"), ...artFiles("sevii_123"),
+    }));
+    expect(r.pages.map(p => [p.label, p.art?.stem ?? null])).toEqual([["Sevii123", `${ART}/sevii_123`], ["Town_Grid", null]]);
+  });
+
+  it("R18 two tables of one name: the built .c supplies the row; table sources are sorted by path", () => {
+    const table = (x: number): string => `const struct RegionMapLocation gRegionMapEntries[] = {\n    [MAPSEC_A] = { ${x}, 0, 1, 1, sA},\n};\n`;
+    const r = loadGbaRegionMap(tree({
+      "src/a.c": miniC + table(3), [H]: miniH(), "src/data/region_map/region_map_entries.h": table(7),
+    }));
+    expect(r.pages[0]!.items[0]!.detail.entryCells).toEqual({ x: 3, y: 0, w: 1, h: 1 });
+    expect(kindOf(r, "entry-table").map(s => s.path)).toEqual(["src/a.c", "src/data/region_map/region_map_entries.h"]);
+  });
+
+  it("R19 cross findings: one per id, however often the JSON or the grid repeats it", () => {
+    const r = loadGbaRegionMap(projB(RULE, ["MAPSEC_A", "MAPSEC_X", "MAPSEC_X"]));
+    const ids = (code: string): string[] => r.findings.filter(f => f.code === code).map(f => /MAPSEC_[A-Z]/.exec(f.message)![0]);
+    expect(ids("SECTION_NO_GRID")).toEqual(["MAPSEC_X"]);
+    expect(ids("GRID_ID_NOT_IN_JSON")).toEqual(["MAPSEC_B", "MAPSEC_C", "MAPSEC_D"]);
   });
 });

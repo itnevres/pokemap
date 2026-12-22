@@ -227,3 +227,46 @@ describe("compose: refusals", () => {
     expect(res.ok ? null : res.code).toBe("ART_PNG_UNREADABLE");
   });
 });
+
+describe("compose: mutation survivors (15-1b)", () => {
+  const columns = (): Buffer => { // 24x8, tile 1 = its column, tiles 0 and 2 = index 0
+    const idx = Buffer.alloc(24 * 8);
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) idx[r * 24 + 8 + c] = c;
+    return idx;
+  };
+
+  it("B8 the first tile past the PNG and a tile above 255 are both ART_SHAPE", () => {
+    const png = writePng(24, 8, 8, palBuf(pal8()), columns());
+    for (const tile of [3, 0x100]) {
+      const bin = Buffer.alloc(2048, 0);
+      bin.writeUInt16LE(tile, 0);
+      const res = composeTilemapArt({ png, pal: pal8(), bin });
+      expect(res.ok ? null : res.code, `tile ${tile}`).toBe("ART_SHAPE");
+    }
+  });
+
+  it("B9 a 30x20 tilemap advances 30 entries per row", () => {
+    const bin = Buffer.alloc(1200, 0);
+    bin.writeUInt16LE(1, 30 * 2); // entry 30 = column 0, row 1
+    const res = composeTilemapArt({ png: writePng(24, 8, 8, palBuf(pal8()), columns()), pal: pal8(), bin });
+    if (!res.ok) throw new Error(res.message);
+    expect([res.raster.width, res.raster.height]).toEqual([240, 160]);
+    expect(at(res.raster, 3, 8)).toEqual(rgba(pal8()[3]));
+    expect(at(res.raster, 3, 0)).toEqual(rgba(pal8()[0]));
+  });
+
+  it("B10 index 0 of a 4-bit tile in bank 1 is colour 16 when palBase is 0", () => {
+    const png = writePng(16, 8, 4, palBuf(pal32().slice(0, 16)), Buffer.alloc(16 * 8));
+    const bin = Buffer.alloc(2048, 0);
+    bin.writeUInt16LE(0x1000, 0); // tile 0, bank 1
+    const res = composeTilemapArt({ png, pal: pal32(), bin });
+    if (!res.ok) throw new Error(res.message);
+    expect(at(res.raster, 0, 0)).toEqual(rgba(pal32()[16]));
+    expect(at(res.raster, 8, 0)).toEqual(rgba(pal32()[0]));
+  });
+
+  it("B11 derivePalBase at the exact palette length", () => {
+    expect(derivePalBase(Uint8Array.from([0, 16]), 16)).toEqual({ palBase: 16 }); // index 16 is one past a 16-colour palette
+    expect("error" in derivePalBase(Uint8Array.from([17, 32]), 16)).toBe(true); // base 16, index 32 is one past it
+  });
+});
