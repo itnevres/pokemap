@@ -175,6 +175,7 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
         onOpenWarpDestination={s.openWarpDestination}
         onPlacementsSaved={(names) => names.forEach(s.markManualPlacement)} />
     ),
+    renderRegionMap: () => <p className="app__canvas-placeholder">Town map: nothing to show yet.</p>,
     headerExtras: null,
     banners: switchError && (
       <div className="app__event-op-error" role="alert">

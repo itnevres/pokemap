@@ -20,7 +20,7 @@ export function gbaEventSymbolDefects(map: MapData, symbols: SymbolIndex): DataD
     // SR2: expressions are only checked when all their identifiers resolve.
     // ponytail: token-pasting macros such as OBJ_EVENT_GFX_SPECIES(ZYGARDE) are not evaluated; a macro-generated label or constant is outside the text-scan index, so such expressions stay unchecked.
     if (/[+(]/.test(expr) && !resolvesAll(expr, symbols)) return;
-    if (!resolvesAll(expr, { labels: labels ? symbols.labels : new Set(), constants: labels ? new Set() : symbols.constants })) {
+    if (!resolvesAll(expr, { labels: labels ? symbols.labels : new Set(), constants: labels ? new Set() : symbols.constants, locations: new Map() })) {
       out.push({ file, kind: "build", message: `${code}: ${subject} references undefined ${expr}.`,
         fix: `Define ${expr} in ${labels ? "data/**/*.inc or data/*.s" : "include/constants/*.h"}, or correct ${subject} in ${file}.` });
     }
@@ -41,18 +41,29 @@ export function gbaEventSymbolDefects(map: MapData, symbols: SymbolIndex): DataD
 const SPECIAL_MAPS = new Set(["MAP_DYNAMIC", "MAP_UNDEFINED"]);
 const SPECIAL_WARPS = new Set(["WARP_ID_NONE", "WARP_ID_DYNAMIC", "WARP_ID_SECRET_BASE"]);
 
+/**
+ * `maps` shares parsed map.json files between calls. Each check reads every map to resolve destinations,
+ * so checking a whole project without it is quadratic. Only pass it for one pass over unchanging files.
+ */
+export interface GbaDefectOptions { symbols?: SymbolIndex; maps?: Map<string, MapData> }
+
 /** Read source data afresh: Project.map/layout caches can predate a successful save. */
-export function gbaMapDefects(proj: Project, mapName: string, opts?: { symbols?: SymbolIndex }): DataDefect[] {
+export function gbaMapDefects(proj: Project, mapName: string, opts?: GbaDefectOptions): DataDefect[] {
   return checkGbaMapDefects(proj, mapName, opts).defects;
 }
 
-export function checkGbaMapDefects(proj: Project, mapName: string, opts?: { symbols?: SymbolIndex }): MapDefectsCheck {
+export function checkGbaMapDefects(proj: Project, mapName: string, opts?: GbaDefectOptions): MapDefectsCheck {
   const names = parseMapGroups(readFileSync(proj.paths.mapGroupsJson, "utf8")).allMapNames();
   if (!names.includes(mapName)) throw new Error(`unknown map ${mapName}`);
   const readMap = (name: string) => {
+    const cached = opts?.maps?.get(name);
+    if (cached) return cached;
     const path = proj.paths.mapJson(name);
-    try { return parseMap(readFileSync(path, "utf8")); }
-    catch (error) { throw new Error(`${path}: ${errorMessage(error)}`); }
+    try {
+      const parsed = parseMap(readFileSync(path, "utf8"));
+      opts?.maps?.set(name, parsed);
+      return parsed;
+    } catch (error) { throw new Error(`${path}: ${errorMessage(error)}`); }
   };
   const map = readMap(mapName);
   const layout = parseLayouts(readFileSync(proj.paths.layoutsJson, "utf8")).layouts.find((l) => l.id === map.layout);

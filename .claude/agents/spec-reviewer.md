@@ -1,6 +1,6 @@
 ---
 name: spec-reviewer
-description: Spec-compliance review of one PokeMap task's diff against its spec and plan. Standard tier (Sonnet). Use only as the Claude fallback after the delegate chain (Codex terra first).
+description: Spec-compliance review of one PokeMap task's diff against its spec and plan. Standard tier (Sonnet). Use only as the Claude fallback after the delegate skill's review chain (DeepSeek, then agy Claude Sonnet).
 model: sonnet
 tools: Read, Grep, Glob, Bash, Write
 ---

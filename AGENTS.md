@@ -2,13 +2,13 @@
 
 Launch steps and the required maintenance rule are in [LAUNCH.md](LAUNCH.md). Keep it updated alongside any launch-related change.
 
-The global `~/.Codex/AGENTS.md` rules still apply: session length, offload, and the cost-discipline rules 0-7. This file only adds risk-based execution on top of them. Where a Superpowers skill's default asks for more process than the task's tier, this file wins.
+This file is the only copy; `CLAUDE.md` just imports it. The global rules still apply (`~/.claude/CLAUDE.md` for Claude, `~/.codex/AGENTS.md` for Codex): session length, offload, and the cost-discipline rules 0-7 (`~/.claude/skills/delegate/sdd-cost-discipline.md`). This file only adds risk-based execution on top of them. Where a Superpowers skill's default asks for more process than the task's tier, this file wins.
 
 ## Keep Anthropic token use to a minimum
 
-- Run the `delegate` skill before every implementation and every bulk read. It walks the chain: free offload models, then Codex, then Anthropic subagents. Anthropic is the last resort, not the default.
-- Codex's own context is for the work only Codex should do: classification, design decisions, review judgment, and final verification. Digesting logs, diffs, unfamiliar code, and large files goes to `offload`.
-- Inline Codex edits are allowed only for tiny changes (roughly ≤20 lines, 1-2 files) where writing a brief would cost more than the edit. Log the reason in the task ledger.
+- Run the `delegate` skill before every implementation and every bulk read. It walks the chain: free offload models, then Antigravity (`agy`), then Codex, then Anthropic subagents. Anthropic is the last resort, not the default.
+- Your own context is for the work only you should do: classification, design decisions, review judgment, and final verification. Digesting logs, diffs, unfamiliar code, and large files goes to `offload`.
+- Inline edits are allowed only for tiny changes (roughly ≤20 lines, 1-2 files) where writing a brief would cost more than the edit. Log the reason in the task ledger.
 - Pick the lowest tier that meets the risk. Do not escalate the tier, the model, or the number of reviews without a stated reason.
 
 ## Classify every task before implementing
@@ -25,7 +25,9 @@ State the tier and give a one-line reason in the plan or the task ledger.
 
 ## Evidence (every tier, scaled to its scope)
 
-- The full gate result (pass / fail / file count), plus passing typecheck and UI build, before any claim that work is done (`superpowers:verification-before-completion`).
+- Lighter gate (decided 2026-12-16): CI is the full-suite gate (about 9 min on GitHub, public corpora only). Before pushing, run locally: eslint on changed files, typecheck, and the AFFECTED tests (through the lock). Do NOT run the full local suite, except for the tests that CI skips (anything gated on the private GBA subject: run those locally when the change touches them). A task is done when CI is green (pass / fail / skipped count, pin `EXPECTED_SKIPPED` re-summed) plus the checks below (`superpowers:verification-before-completion`).
+- Test workers: up to 3 (`--maxWorkers=3`), one test run at a time through the lock (user, 2026-12-22). This replaces `--no-file-parallelism` in plans and specs written earlier. CI keeps its own flags.
+- Batching: Low and Medium tasks in the same area may share one branch, one PR, one combined review and one gate. High tasks stay one PR each. Run all mutants of a PR in ONE lock hold.
 - A live check of any UI change in the real app (headless Playwright is fine), with the result recorded.
 - High risk: mutation checks showing the new tests fail when the logic breaks.
 - Task reports go to `docs/superpowers/task-reports/<plan-slug>/` per global rule 7.

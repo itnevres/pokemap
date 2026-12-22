@@ -123,7 +123,7 @@ for (const family of ["gba", "gbc"] as const) {
             dungeons: { data: [], error: null, create: async () => dungeon, rename: async () => dungeon, setMaps: async () => dungeon, remove: async () => {} },
             map: { error: null, ready: true, name: selected },
             renderMap: () => <button onClick={() => { create = session.createEvent(form); }}>Start create</button>,
-            renderWorld: () => null, renderDungeon: () => null, headerExtras: null, banners: null, modals: null,
+            renderWorld: () => null, renderDungeon: () => null, renderRegionMap: () => null, headerExtras: null, banners: null, modals: null,
             saveDialog: { open: false, setOpen: vi.fn(), onCommitted: vi.fn() },
           };
         },

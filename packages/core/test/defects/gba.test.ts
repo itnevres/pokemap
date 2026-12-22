@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gbaMapDefects, checkGbaMapDefects } from "../../src/defects/gba.js";
 import { projectPaths } from "../../src/config/paths.js";
+import type { MapData } from "../../src/load/maps.js";
 import { stubProject, stubTileset } from "../helpers/stubProject.js";
 import { openProject, type Project } from "../../src/project.js";
 
@@ -70,12 +71,12 @@ describe("GBA structural defects", () => {
   it("C7-C9 report unknown references and skip checks without an index", () => {
     editMap({ object_events: [{ ...object, script: "MissingScript", flag: "FLAG_MISSING", graphics_id: "OBJ_EVENT_GFX_MISSING" }] });
     expect(gbaMapDefects(proj, "Test")).toEqual([]);
-    const hits = gbaMapDefects(proj, "Test", { symbols: { labels: new Set(), constants: new Set() } });
+    const hits = gbaMapDefects(proj, "Test", { symbols: { labels: new Set(), constants: new Set(), locations: new Map() } });
     expect(hits.map((d) => d.message.slice(0, 2))).toEqual(["C7", "C8", "C9"]);
     expect(hits.every((d) => d.kind === "build" && d.fix.includes("data/maps/Test/map.json"))).toBe(true);
   });
   it("SR2 accepts null scripts, zero flags, variable graphics and known expressions", () => {
-    const symbols = { labels: new Set<string>(), constants: new Set(["OBJ_EVENT_GFX_MON_BASE", "SPECIES_MACHAMP", "FLAG_NONE"]) };
+    const symbols = { labels: new Set<string>(), constants: new Set(["OBJ_EVENT_GFX_MON_BASE", "SPECIES_MACHAMP", "FLAG_NONE"]), locations: new Map() };
     for (const script of ["0x0", "NULL"]) for (const graphics_id of ["OBJ_EVENT_GFX_VAR_0", "OBJ_EVENT_GFX_MON_BASE+SPECIES_MACHAMP", "OBJ_EVENT_GFX_SPECIES(ZYGARDE)"]) {
       editMap({ object_events: [{ ...object, script, flag: "0", graphics_id }] });
       expect(gbaMapDefects(proj, "Test", { symbols })).toEqual([]);
@@ -85,7 +86,7 @@ describe("GBA structural defects", () => {
     editMap({ coord_events: [{ x: 0, y: 0, script: "MissingCoord" }], bg_events: [
       { type: "sign", script: "MissingSign" }, { type: "hidden_item", flag: "FLAG_MISSING_ITEM" },
     ] });
-    const hits = gbaMapDefects(proj, "Test", { symbols: { labels: new Set(), constants: new Set() } });
+    const hits = gbaMapDefects(proj, "Test", { symbols: { labels: new Set(), constants: new Set(), locations: new Map() } });
     expect(hits.map((d) => d.message.slice(0, 2))).toEqual(["C7", "C7", "C9"]);
   });
   it("reports C1: map.bin 561 blocks over, with both repair options and byte counts", () => {
@@ -190,6 +191,14 @@ describe("GBA structural defects", () => {
     const result = checkGbaMapDefects(proj, "Test");
     expect(result.defects).toEqual([]);
     expect(result.incomplete).toEqual([{ file: "data/maps/Dest/map.json", reason: expect.any(String) }]);
+  });
+  it("a shared map cache reads each map once; without one every check reads afresh", () => {
+    const maps = new Map<string, MapData>();
+    editMap({ warp_events: [warp] });
+    expect(checkGbaMapDefects(proj, "Test", { maps })).toEqual({ defects: [], incomplete: [] });
+    writeFileSync(proj.paths.mapJson("Dest"), "{");
+    expect(checkGbaMapDefects(proj, "Test", { maps })).toEqual({ defects: [], incomplete: [] });
+    expect(checkGbaMapDefects(proj, "Test").incomplete).toEqual([{ file: "data/maps/Dest/map.json", reason: expect.any(String) }]);
   });
   it("returns an exact clean result with no incomplete reads", () => {
     expect(checkGbaMapDefects(proj, "Test")).toEqual({ defects: [], incomplete: [] });

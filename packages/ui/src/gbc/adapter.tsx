@@ -188,6 +188,7 @@ export function useGbcRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
         onOpenMap={s.openMapFromWorld} onOpenWarpDestination={s.openWarpDestination}
         onPlacementsSaved={(names) => names.forEach(s.markManualPlacement)} />
     ),
+    renderRegionMap: () => <p className="app__canvas-placeholder">Town map: nothing to show yet.</p>,
     headerExtras: (
       <div className="app__mode gbc-app__time" role="group" aria-label="Time of day">
         {TIME_ORDER.map((t) => (

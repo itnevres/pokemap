@@ -7,12 +7,12 @@ import type { TerrainLibrary } from "../../src/shared/terrainApi.js";
 describe("capabilities (Plan 9)", () => {
   it("pins every GBA flag", () => {
     expect(GBA_CAPABILITIES).toEqual({
-      collisionTool: true, elevationOverlay: true, addEvent: true, pokemonIndicator: true, signTool: true, blockEditor: true, terrain: true, timeOfDay: false, encounters: true,
+      collisionTool: true, elevationOverlay: true, addEvent: true, pokemonIndicator: true, signTool: true, blockEditor: true, terrain: true, timeOfDay: false, encounters: true, regionMap: true,
     });
   });
   it("pins every GBC flag", () => {
     expect(GBC_CAPABILITIES).toEqual({
-      collisionTool: false, elevationOverlay: false, addEvent: false, pokemonIndicator: true, signTool: true, blockEditor: true, terrain: true, timeOfDay: true, encounters: true,
+      collisionTool: false, elevationOverlay: false, addEvent: false, pokemonIndicator: true, signTool: true, blockEditor: true, terrain: true, timeOfDay: true, encounters: true, regionMap: true,
     });
   });
   it("toolsFor keeps toolbar order and drops Collision without collisionTool", () => {
