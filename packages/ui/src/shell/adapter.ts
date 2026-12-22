@@ -10,7 +10,7 @@ import type { PatternLibrary } from "../shared/patternApi.js";
 import type { TerrainLibrary } from "../shared/terrainApi.js";
 
 export type Family = "gba" | "gbc";
-export type Mode = "map" | "world" | "dungeon";
+export type Mode = "map" | "world" | "dungeon" | "regionMap";
 
 /** What only one engine does today (Plan 9). Flags marked "descriptive" have no reader yet; a test pins their values. */
 export interface Capabilities {
@@ -23,14 +23,15 @@ export interface Capabilities {
   terrain: boolean;             // read: toolbar Terrain tool (toolsFor)
   timeOfDay: boolean;           // read: header slot
   encounters: boolean;          // read: toolbar "Encounters" button and the Indicator dialog's "Edit encounters" (Plan 3 row 3e)
+  regionMap: boolean;           // read: header "Town map" button (Plan 15a)
 }
 
 export const GBA_CAPABILITIES: Capabilities = {
-  collisionTool: true, elevationOverlay: true, addEvent: true, pokemonIndicator: true, signTool: true, blockEditor: true, terrain: true, timeOfDay: false, encounters: true,
+  collisionTool: true, elevationOverlay: true, addEvent: true, pokemonIndicator: true, signTool: true, blockEditor: true, terrain: true, timeOfDay: false, encounters: true, regionMap: true,
 };
 
 export const GBC_CAPABILITIES: Capabilities = {
-  collisionTool: false, elevationOverlay: false, addEvent: false, pokemonIndicator: true, signTool: true, blockEditor: true, terrain: true, timeOfDay: true, encounters: true,
+  collisionTool: false, elevationOverlay: false, addEvent: false, pokemonIndicator: true, signTool: true, blockEditor: true, terrain: true, timeOfDay: true, encounters: true, regionMap: true,
 };
 
 export const ALL_TOOLS: ToolKind[] = ["pencil", "rect", "bucket", "dropper", "shift", "collision", "sign", "editBlock", "terrain"];
@@ -87,6 +88,7 @@ export interface FamilyRuntime {
   renderMap(slots: ShellSlots): ReactNode;
   renderWorld(slots: ShellSlots): ReactNode;
   renderDungeon(mapFilter: Set<string>, slots: ShellSlots): ReactNode;
+  renderRegionMap(slots: ShellSlots): ReactNode;
   headerExtras: ReactNode;
   /** At <main> level in every mode. */
   banners: ReactNode;

@@ -109,7 +109,7 @@ for (const family of ["gba", "gbc"] as const) {
             dungeons: { data: [], error: null, create: async () => dungeon, rename: async () => dungeon, setMaps: async () => dungeon, remove: async () => {} },
             map: { error: null, ready: true, name: selected },
             renderMap: () => <button onClick={() => { apply = session.blockApply({ mode: "ok" }, "rev1"); }}>Start apply</button>,
-            renderWorld: () => null, renderDungeon: () => null, headerExtras: null, banners: null, modals: null,
+            renderWorld: () => null, renderDungeon: () => null, renderRegionMap: () => null, headerExtras: null, banners: null, modals: null,
             saveDialog: { open: false, setOpen: vi.fn(), onCommitted: vi.fn() },
           };
         },
@@ -323,7 +323,7 @@ for (const family of ["gba", "gbc"] as const) {
             dungeons: { data: [], error: null, create: async () => dungeon, rename: async () => dungeon, setMaps: async () => dungeon, remove: async () => {} },
             map: { error: null, ready: true, name: selected },
             renderMap: () => <><button onClick={() => { apply = session.blockApply({ mode: "ok" }, "rev1"); }}>Start apply</button><button onClick={() => { check = session.blockCheck({ mode: "ok" }, "rev1"); }}>Start check</button></>,
-            renderWorld: () => null, renderDungeon: () => null, headerExtras: null, banners: null, modals: null,
+            renderWorld: () => null, renderDungeon: () => null, renderRegionMap: () => null, headerExtras: null, banners: null, modals: null,
             saveDialog: { open: false, setOpen: vi.fn(), onCommitted: vi.fn() },
           };
         },
