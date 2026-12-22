@@ -91,7 +91,7 @@ describe("GbcApp", () => {
       : base(url)));
     render(<FamilyApp adapter={gbcAdapter} />);
     const view = screen.getByRole("group", { name: "View" });
-    expect(view.querySelectorAll("button").length).toBe(3);
+    expect(view.querySelectorAll("button").length).toBe(4);
     fireEvent.click(screen.getByRole("button", { name: "Dungeon" }));
     await waitFor(() => expect(screen.getByText("Select or create a dungeon")).toBeTruthy());
     expect(screen.getByRole("navigation", { name: "Dungeons" })).toBeTruthy();

@@ -263,6 +263,36 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
   };
   const { error, data } = runtime.groups;
 
+  // One entry per Mode: adding a mode without handling it here fails the typecheck.
+  const mapTree = () => error ? null : data ? (
+    <MapTree data={data} selected={selected} onSelect={onTreeSelect} worldMode={mode === "world"}
+      visibility={visibility} hiddenMapTypes={runtime.hiddenMapTypes} />
+  ) : (
+    <p className="map-tree__empty">Loading map groups…</p>
+  );
+  const sidebarFor: Record<Mode, () => ReactNode> = {
+    map: mapTree,
+    world: mapTree,
+    dungeon: () => (
+      <DungeonSidebar dungeons={runtime.dungeons.data} error={runtime.dungeons.error} openId={openDungeonId}
+        onOpen={setOpenDungeonId} onCreate={runtime.dungeons.create} onRename={runtime.dungeons.rename}
+        onSetMaps={runtime.dungeons.setMaps} onDelete={deleteDungeon} allMapNames={allMapNames} />
+    ),
+    regionMap: () => <p className="map-tree__empty">Town map view: no map list.</p>,
+  };
+  const canvasFor: Record<Mode, () => ReactNode> = {
+    map: () => !selected ? <p className="app__canvas-placeholder">Select a map</p> : runtime.map.error ? (
+      runtime.map.defects?.length ? (
+        <BrokenPathPlaceholder name={selected} defects={runtime.map.defects} />
+      ) : (
+        <p className="app__canvas-placeholder">Could not load {selected}: {runtime.map.error}</p>
+      )
+    ) : runtime.map.ready ? runtime.renderMap(slots) : <p className="app__canvas-placeholder">Loading {selected}…</p>,
+    world: () => runtime.renderWorld(slots),
+    dungeon: () => openDungeon && mapFilter ? runtime.renderDungeon(mapFilter, slots) : <p className="app__canvas-placeholder">Select or create a dungeon</p>,
+    regionMap: () => runtime.renderRegionMap(slots),
+  };
+
   return (
     <div className="app">
       <header className="app__toolbar">
@@ -282,6 +312,11 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
           <button type="button" className="map-canvas__btn" aria-pressed={mode === "dungeon"} onClick={() => switchMode("dungeon")}>
             Dungeon
           </button>
+          {caps.regionMap && (
+            <button type="button" className="map-canvas__btn" aria-pressed={mode === "regionMap"} onClick={() => switchMode("regionMap")}>
+              Town map
+            </button>
+          )}
         </div>
         {caps.timeOfDay && runtime.headerExtras}
         {mode === "map" && selected && <span className="app__status">{selected}</span>}
@@ -303,28 +338,11 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
           {mode === "world" && runtime.visibility.error && (
             <p className="map-tree__empty">Could not load world visibility: {runtime.visibility.error}</p>
           )}
-          {mode === "dungeon" ? (
-            <DungeonSidebar dungeons={runtime.dungeons.data} error={runtime.dungeons.error} openId={openDungeonId}
-              onOpen={setOpenDungeonId} onCreate={runtime.dungeons.create} onRename={runtime.dungeons.rename}
-              onSetMaps={runtime.dungeons.setMaps} onDelete={deleteDungeon} allMapNames={allMapNames} />
-          ) : error ? null : data ? (
-            <MapTree data={data} selected={selected} onSelect={onTreeSelect} worldMode={mode === "world"}
-              visibility={visibility} hiddenMapTypes={runtime.hiddenMapTypes} />
-          ) : (
-            <p className="map-tree__empty">Loading map groups…</p>
-          )}
+          {sidebarFor[mode]()}
         </aside>
         <main className="app__canvas">
           {runtime.banners}
-          {mode === "world" ? runtime.renderWorld(slots) : mode === "dungeon" ? (
-            openDungeon && mapFilter ? runtime.renderDungeon(mapFilter, slots) : <p className="app__canvas-placeholder">Select or create a dungeon</p>
-          ) : !selected ? <p className="app__canvas-placeholder">Select a map</p> : runtime.map.error ? (
-            runtime.map.defects?.length ? (
-              <BrokenPathPlaceholder name={selected} defects={runtime.map.defects} />
-            ) : (
-              <p className="app__canvas-placeholder">Could not load {selected}: {runtime.map.error}</p>
-            )
-          ) : runtime.map.ready ? runtime.renderMap(slots) : <p className="app__canvas-placeholder">Loading {selected}…</p>}
+          {canvasFor[mode]()}
           {warp.popup && (
             <WarpPopup mapName={warp.popup.destination} onClose={warp.requestClose}>
               {runtime.banners}
