@@ -45,9 +45,66 @@ export interface RegionMapSource {
 }
 
 export type FindingCode =
-  | "JSON_UNREADABLE" | "JSON_SHAPE" | "KEY_MIXED" | "KEY_TEMPLATE_MISMATCH" | "TEMPLATE_KEY_UNKNOWN" | "ENTRY_NO_ID";
+  | "JSON_UNREADABLE" | "JSON_SHAPE" | "KEY_MIXED" | "KEY_TEMPLATE_MISMATCH" | "TEMPLATE_KEY_UNKNOWN" | "ENTRY_NO_ID"
+  | "GRID_SIZE_UNRESOLVED" | "GRID_SHAPE" | "ENTRY_TABLE_SHAPE" | "SOURCE_UNREADABLE"
+  | "ART_SHAPE" | "ART_PAL_MISSING" | "ART_PNG_UNREADABLE" | "ART_PAL_UNREADABLE" | "ART_PAL_RANGE" | "ART_PAL_OFFSET"
+  | "FOOTPRINT_MISMATCH" | "SECTION_NO_GRID" | "GRID_ID_NOT_IN_JSON" | "MAP_SECTION_NOT_IN_JSON" | "UNSUPPORTED_SHAPE";
+
+export interface Rect { x: number; y: number; w: number; h: number }
+
+export interface ArtRef {
+  stem: string;
+  png: string;
+  pal: string;
+  bin: string;
+  widthPx: number;
+  heightPx: number;
+  palBase: number;
+}
+
+export interface RegionMapItem {
+  id: string;
+  label: string;
+  kind: "section" | "landmark" | "flypoint";
+  rect: Rect | null;
+  point: { x: number; y: number } | null;
+  detail: Record<string, unknown>;
+}
+
+export interface RegionMapPage {
+  id: string;
+  label: string;
+  widthPx: number;
+  heightPx: number;
+  art: ArtRef | null;
+  items: RegionMapItem[];
+}
+
+export interface FileSource {
+  path: string;
+  kind: "grid-header" | "entry-table" | "art" | "unsupported-shape";
+  liveness: Liveness;
+  rawSha256: string;
+  items: { name: string; detail: Record<string, string | number | null> }[];
+}
+
+export interface RegionMapModel {
+  family: "gba" | "gbc";
+  pages: RegionMapPage[];
+  sources: Array<RegionMapSource | FileSource>;
+  findings: RegionMapFinding[];
+}
 
 /** A defect names the component and what to change (D25) without stopping the load; a finding is information. */
-export interface RegionMapFinding { severity: "defect" | "finding"; code: FindingCode; path: string; message: string; fix: string | null }
+export interface RegionMapFinding {
+  severity: "defect" | "finding";
+  code: FindingCode;
+  path: string;
+  message: string;
+  fix: string | null;
+}
 
-export interface RegionMapSources { sources: RegionMapSource[]; findings: RegionMapFinding[] }
+export interface RegionMapSources {
+  sources: RegionMapSource[];
+  findings: RegionMapFinding[];
+}
