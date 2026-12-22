@@ -4,7 +4,7 @@ Per-engine loaders for the in-game region map (GBA `src/data/region_map/`; Cryst
 
 ## Status
 
-Open. Not started. Spec: [2026-12-09-pokemap-plan-15a-town-map-view-design.md](../specs/2026-12-09-pokemap-plan-15a-town-map-view-design.md).
+Open. In progress: 15-1b is done (itnevres/pokemap#148) and leaves the fixes in 15-1c. Spec: [2026-12-09-pokemap-plan-15a-town-map-view-design.md](../specs/2026-12-09-pokemap-plan-15a-town-map-view-design.md).
 
 ## Depends on
 
@@ -68,10 +68,17 @@ Provisional phases:
 - 15-L4 split the sheet by area (`packages/ui/src/styles/*.css`, the import site, `packages/ui/test/styles.test.ts`; Medium; verify `packages/ui/test/styles.test.ts`, the UI build and live). After 15-L3.
 - 15-0 the three residual checks the spec lists (regenerate the entries header in a scratch clone and build; the GBC tile-id sources; the town map palette colours). The spec holds the measurement of both formats, including that the GBA game reads `src/data/heal_locations.h`, not the JSON (Plan 5 trap 9).
 - 15-1a GBA sections: types, discovery, liveness, template key, JSON lists, key-preserving (High, parsing).
-- 15-1b GBA grids, entry tables, art pairing, findings (High, parsing).
+- 15-1b GBA grids, entry tables, art pairing, findings (High, parsing). Done.
+- 15-1c GBA loader fixes left by the 15-1b review, **before 15-3** (High, parsing; `packages/core/src/regionMap/gridParse.ts`, `packages/core/src/load/regionMap.ts`; verify `packages/core/test/regionMap`, with a mutation check). The numbers are the S3 items of the [15-1b review](../task-reports/pokemap-plan-15a/task-15-1b-review.md), which gives the evidence and a fix for each:
+  - S3-7: art whose tilemap names a tile the PNG lacks, or a colour outside the palette, loads as valid and only fails when drawn. Report it at load and give the page no art.
+  - S3-11: two included headers that declare the same grid name produce two pages with one id, so the 15-3 image route cannot tell them apart. Make the ids unique and add a finding.
+  - S3-2: designated rows (`[1] = {...}, [0] = {...}`) are placed in source order. Refuse a row whose designator differs from its position.
+  - S3-4: entry tables with positional rows or a sized bracket (`[MAPSEC_COUNT]`) are skipped without a finding. Read them or report them.
+  - S3-9: an unreadable `.bin` gets the SHA-256 of an empty buffer. Give it no hash and a finding, so the Plan 15b conflict check cannot take it for real content.
+  - Not needed before 15-3, take them only if they are cheap: S3-1 (comment markers inside string literals), S3-3 (`nameRef` cut at a comma), S3-5 (`u16 const`, octal), S3-6 (a row taken from an unreferenced header's table), S3-8 (the code of a render failure), S3-12 (speed on very large files), S3-15 (one deleted comment).
 - 15-2a GBC landmarks and fly points (High, parsing).
 - 15-2b GBC tilemaps, tile sources, palette, page PNG (High, parsing).
-- 15-3 read routes, one module (Medium).
+- 15-3 read routes, one module (Medium). After 15-1c.
 - 15-4a the fourth mode and its exhaustive check (Medium, shell).
 - 15-4b the read-only view, both families (High, shell).
 
