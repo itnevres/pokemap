@@ -1,13 +1,15 @@
 import { expect } from "vitest";
 import { gbaMapDefects } from "../../src/defects/gba.js";
 import { buildGbaSymbolIndex } from "../../src/defects/symbols.js";
+import type { MapData } from "../../src/load/maps.js";
 import { openProject } from "../../src/project.js";
 import { SUBJECT_ROOT, itWithCorpus } from "../helpers/corpus.js";
 
 itWithCorpus("GBA structural corpus equals the triaged real-defect allow-list", () => {
   const proj = openProject(SUBJECT_ROOT);
   const symbols = buildGbaSymbolIndex(SUBJECT_ROOT);
-  const hits = proj.mapNames().flatMap((map) => gbaMapDefects(proj, map, { symbols }).map((defect) => ({ map, ...defect })));
+  const maps = new Map<string, MapData>(); // one read per map; without it this test takes 10+ minutes
+  const hits = proj.mapNames().flatMap((map) => gbaMapDefects(proj, map, { symbols, maps }).map((defect) => ({ map, ...defect })));
   // 640-primary split + 230 secondary metatiles = ids through 869.
   // Independently decoded map.bin contains these ids beyond that ceiling; see Task 3 report.
   // C2 is dropped: 71 off-map events in the subject are staging/edge-adjacent/vanilla leftovers, not provable errors.
@@ -18,7 +20,7 @@ itWithCorpus("GBA structural corpus equals the triaged real-defect allow-list", 
     message: "Metatile id(s) 876, 877, 879, 882, 883, 888, 892, 893, 894, 902, 915, 916, 919, 920, 921, 922, 923, 924 are out of range for this layout's split.",
     fix: "Replace these ids in data/layouts/Saffron_Temp/map.bin with ids in 0..639 or 640..869.",
   }]);
-}, 1_800_000); // about 12 minutes on the scratch copy (vitest 2 never enforced this limit on sync code)
+}, 300_000);
 
 itWithCorpus("Route101 has no defects, including its off-map light", () => {
   expect(gbaMapDefects(openProject(SUBJECT_ROOT), "Route101")).toEqual([]);
