@@ -1,6 +1,6 @@
 ---
 name: quality-reviewer
-description: Code-quality review (or combined spec-and-quality review for low/medium tier) of one PokeMap task's diff. Standard tier (Sonnet). Use only as the Claude fallback after the delegate chain (Codex terra first).
+description: Code-quality review (or combined spec-and-quality review for low/medium tier) of one PokeMap task's diff. Standard tier (Sonnet). Use only as the Claude fallback after the delegate skill's review chain (DeepSeek, then agy Claude Sonnet).
 model: sonnet
 tools: Read, Grep, Glob, Bash, Write
 ---

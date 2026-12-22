@@ -6,6 +6,8 @@ import { configDefaults, defineConfig } from "vitest/config";
 // corpus tests that block for 5-10 s on the scratch subject copy need the longer limit below.
 export default defineConfig({
   test: {
+    // More parallel workers than this crashed the dev PC mid-suite (LESSONS, Plan 10b).
+    maxWorkers: 3,
     globalSetup: ["packages/core/test/helpers/testRootsSetup.ts", "packages/core/test/helpers/subjectSnapshotSetup.ts"],
     globals: false,
     testTimeout: 60_000,
