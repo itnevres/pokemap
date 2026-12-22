@@ -1,6 +1,6 @@
 ---
 name: high-risk-reviewer
-description: Adversarial review for PokeMap high-tier tasks only (concurrency/async ordering, hand-derived numeric fixtures, decomp/ROM/hub I/O parsing, subject-repo writes, save/discard ownership, canvas-core behavior). Opus. Use only as the Claude fallback after the delegate chain (Codex astra first).
+description: Adversarial review for PokeMap high-tier tasks only (concurrency/async ordering, hand-derived numeric fixtures, decomp/ROM/hub I/O parsing, subject-repo writes, save/discard ownership, canvas-core behavior). Opus. Use only as the Claude fallback after the delegate skill's review chain (agy Claude Opus, then Codex astra).
 model: opus
 tools: Read, Grep, Glob, Bash, Write
 ---

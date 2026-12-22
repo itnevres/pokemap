@@ -7,7 +7,7 @@ description: Run PokeMap's lighter gate (eslint on changed files, typecheck, aff
 
 CI is the full-suite gate (about 9 min). **Do not run the full suite or the UI build locally.** Work is done only when CI is green.
 
-Every command below goes through the machine-wide test lock, and every vitest call carries `--no-file-parallelism` (parallel runs crashed the machine):
+Every command below goes through the machine-wide test lock, and every vitest call carries `--maxWorkers=3` (user, 2026-12-22). Never go above 3: runs with more workers crashed the machine. If a run at 3 crashes it, go back to `--no-file-parallelism` and tell the user:
 
 ```bash
 python -I C:/Users/Serve/.claude/locks/lockrun.py "<cmd>"
@@ -28,7 +28,7 @@ python -I C:/Users/Serve/.claude/locks/lockrun.py "<cmd>"
 5. **Typecheck:** `npm run typecheck`.
 6. **Affected tests:** pass the changed source and test files to vitest, which follows the import graph:
    ```bash
-   python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest related --run --no-file-parallelism <changed .ts/.tsx files>"
+   python -I C:/Users/Serve/.claude/locks/lockrun.py "npx vitest related --run --maxWorkers=3 <changed .ts/.tsx files>"
    ```
    - Never pass `package.json` or a `vite`/`vitest` config: they re-run the whole suite. Leave those to CI.
    - A run that collects 0 tests is a failure, not a pass. If no changed file is code (docs only), record `affected n/a`.
@@ -37,7 +37,7 @@ python -I C:/Users/Serve/.claude/locks/lockrun.py "<cmd>"
    ```bash
    grep -rlE '\bSUBJECT_ROOT\b|itWithCorpus|subjectOnly|blockEditRoutesSuite|subjectSnapshot|(config|cfg)\.projectPath' packages/*/test --include=*.test.ts --include=*.test.tsx
    ```
-   If the change can alter GBA behaviour that step 6 did not reach, run the relevant files from that list: `npx vitest run --no-file-parallelism <paths>`. Check that they ran and did not skip. (The GBC subject is public and runs in CI. The few `win32`-only tests also skip in CI; step 6 runs them when affected.)
+   If the change can alter GBA behaviour that step 6 did not reach, run the relevant files from that list: `npx vitest run --maxWorkers=3 <paths>`. Check that they ran and did not skip. (The GBC subject is public and runs in CI. The few `win32`-only tests also skip in CI; step 6 runs them when affected.)
 8. **Snapshot the subjects again** and compare with step 3. Any new porcelain line is damage the run caused. Restore only those paths from subject HEAD and keep the user's own lines.
 9. **Push and wait for CI.** If the change adds or removes tests that skip in CI (new corpus-gated or `win32`-only tests), update `EXPECTED_SKIPPED` in `.github/workflows/ci.yml`. CI's "Skipped count" step prints the measured number; check the difference matches the tests you added.
 

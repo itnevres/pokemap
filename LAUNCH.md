@@ -69,4 +69,4 @@ The `.claude/launch.json` profiles `ui`, `server`, and `server-gbc` provide the 
 
 ## Keeping this guide current
 
-Any change to prerequisites, scripts, the server entry point, ports or proxy, project selection/config behavior, or launch tooling must update this guide in the same change. Keep the launch pointers in `AGENTS.md`, `CLAUDE.md`, and `docs/superpowers/RESUME.md` synchronized.
+Any change to prerequisites, scripts, the server entry point, ports or proxy, project selection/config behavior, or launch tooling must update this guide in the same change. Keep the launch pointers in `AGENTS.md` (which `CLAUDE.md` imports) and `docs/superpowers/RESUME.md` synchronized.
