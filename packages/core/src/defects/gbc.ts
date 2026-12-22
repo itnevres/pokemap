@@ -24,7 +24,7 @@ export function gbcEventSymbolDefects(name: string, events: GbcMapEvents, text: 
     check("C7", subject, event.script.startsWith(".") ? scope + event.script : event.script, true);
   };
   const check = (code: string, subject: string, expr: string, labels = false) => {
-    if (!resolvesAll(expr, { labels: labels ? symbols.labels : new Set(), constants: labels ? new Set() : symbols.constants })) {
+    if (!resolvesAll(expr, { labels: labels ? symbols.labels : new Set(), constants: labels ? new Set() : symbols.constants, locations: new Map() })) {
       out.push({ file, kind: "build", message: `${code}: ${subject} references undefined ${expr}.`,
         fix: `Define ${expr} in the project's .asm sources, or correct ${subject} in ${file}.` });
     }
