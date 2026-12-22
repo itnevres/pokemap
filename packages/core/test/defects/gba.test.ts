@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gbaMapDefects, checkGbaMapDefects } from "../../src/defects/gba.js";
 import { projectPaths } from "../../src/config/paths.js";
+import type { MapData } from "../../src/load/maps.js";
 import { stubProject, stubTileset } from "../helpers/stubProject.js";
 import { openProject, type Project } from "../../src/project.js";
 
@@ -190,6 +191,14 @@ describe("GBA structural defects", () => {
     const result = checkGbaMapDefects(proj, "Test");
     expect(result.defects).toEqual([]);
     expect(result.incomplete).toEqual([{ file: "data/maps/Dest/map.json", reason: expect.any(String) }]);
+  });
+  it("a shared map cache reads each map once; without one every check reads afresh", () => {
+    const maps = new Map<string, MapData>();
+    editMap({ warp_events: [warp] });
+    expect(checkGbaMapDefects(proj, "Test", { maps })).toEqual({ defects: [], incomplete: [] });
+    writeFileSync(proj.paths.mapJson("Dest"), "{");
+    expect(checkGbaMapDefects(proj, "Test", { maps })).toEqual({ defects: [], incomplete: [] });
+    expect(checkGbaMapDefects(proj, "Test").incomplete).toEqual([{ file: "data/maps/Dest/map.json", reason: expect.any(String) }]);
   });
   it("returns an exact clean result with no incomplete reads", () => {
     expect(checkGbaMapDefects(proj, "Test")).toEqual({ defects: [], incomplete: [] });
