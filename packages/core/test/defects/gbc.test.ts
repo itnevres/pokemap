@@ -38,17 +38,17 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 it("C7-C9 report unknown object references only when supplied an index", () => {
   write("maps/Test.asm", events("Test", "", object.replace("Script, -1", "MissingScript, EVENT_MISSING")));
   expect(check()).toEqual([]);
-  const hits = gbcMapDefects(proj, "Test", { symbols: { labels: new Set(), constants: new Set() } });
+  const hits = gbcMapDefects(proj, "Test", { symbols: { labels: new Set(), constants: new Set(), locations: new Map() } });
   expect(hits.map((d) => d.message.slice(0, 2))).toEqual(["C7", "C8", "C9"]);
 });
 it("SR2 accepts backup flags and variable sprite expressions", () => {
   write("maps/Test.asm", events("Test", "", object.replace("SPRITE_TEST", "SPRITE_VARS + 1")));
-  expect(gbcMapDefects(proj, "Test", { symbols: { labels: new Set(["Script"]), constants: new Set(["SPRITE_VARS"]) } })).toEqual([]);
+  expect(gbcMapDefects(proj, "Test", { symbols: { labels: new Set(["Script"]), constants: new Set(["SPRITE_VARS"]), locations: new Map() } })).toEqual([]);
 });
 it("C7 resolves local callback labels in scope and catches missing local labels", () => {
   const source = events("Test").replace("\tdef_callbacks", "\tdef_callbacks\n\tcallback MAPCALLBACK_NEWMAP, .Local\n.Local:\n\tendcallback");
   write("maps/Test.asm", source);
-  const symbols = { labels: new Set(["Test_MapScripts.Local"]), constants: new Set<string>() };
+  const symbols = { labels: new Set(["Test_MapScripts.Local"]), constants: new Set<string>(), locations: new Map() };
   expect(gbcMapDefects(proj, "Test", { symbols })).toEqual([]);
   write("maps/Test.asm", source.replace(", .Local", ", .Missing"));
   expect(gbcMapDefects(proj, "Test", { symbols })[0]!.message).toContain("Test_MapScripts.Missing");
@@ -58,7 +58,7 @@ it("C9 includes stored hidden-item and trainer flags", () => {
     .replace("\tdef_bg_events", "\tdef_bg_events\n\tbg_event 1, 1, BGEVENT_ITEM, Hidden")
     + "Hidden:\n\thiddenitem POTION, EVENT_HIDDEN_MISSING\nTrainer:\n\ttrainer YOUNGSTER, JOEY, EVENT_TRAINER_MISSING, Seen, Beaten, 0, After\n";
   write("maps/Test.asm", source);
-  const hits = gbcMapDefects(proj, "Test", { symbols: { labels: new Set(["Hidden", "Trainer"]), constants: new Set(["SPRITE_TEST"]) } });
+  const hits = gbcMapDefects(proj, "Test", { symbols: { labels: new Set(["Hidden", "Trainer"]), constants: new Set(["SPRITE_TEST"]), locations: new Map() } });
   expect(hits.map((d) => d.message.slice(0, 2))).toEqual(["C9", "C9"]);
   expect(hits[0]!.message).toContain("EVENT_HIDDEN_MISSING");
   expect(hits[1]!.message).toContain("EVENT_TRAINER_MISSING");

@@ -47,7 +47,7 @@ ENDM
   expect(idx.labels.has("Ghost")).toBe(false);
 });
 it("numeric literals resolve without treating radix digits as identifiers", () => {
-  const idx = { labels: new Set<string>(), constants: new Set<string>() };
+  const idx = { labels: new Set<string>(), constants: new Set<string>(), locations: new Map() };
   for (const expr of ["0", "-1", "0xFF", "$ff", "%101", "0b101", "123"]) expect(resolvesAll(expr, idx)).toBe(true);
   expect(resolvesAll("MISSING + 0xFF", idx)).toBe(false);
 });
@@ -55,4 +55,23 @@ it("numeric literals resolve without treating radix digits as identifiers", () =
 it("qualified local labels do not replace the current global scope", () => {
   const idx = buildGbcSymbolIndex(fixture({ "maps/A.asm": "Global:\nGlobal.First:\n.Second:\nNext:\n.Local:\n" }));
   expect([...idx.labels]).toEqual(["Global", "Global.First", "Global.Second", "Next", "Next.Local"]);
+});
+
+it("GBA locations are on-disk 1-based lines, even after a multi-line block comment in a CRLF file", () => {
+  const idx = buildGbaSymbolIndex(fixture({
+    "data/maps/A/scripts.inc": "First::\r\n/* one\r\ntwo\r\nthree */\r\nAfter::\r\n// Fake::\r\nLast::\r\n",
+    "data/zdup.s": "First::\r\n",
+  }));
+  expect(idx.locations.get("First")).toEqual({ file: "data/maps/A/scripts.inc", line: 1 });
+  expect(idx.locations.get("After")).toEqual({ file: "data/maps/A/scripts.inc", line: 5 });
+  expect(idx.locations.get("Last")).toEqual({ file: "data/maps/A/scripts.inc", line: 7 });
+  expect(idx.locations.size).toBe(idx.labels.size);
+});
+
+it("GBC locations: global, scoped local, and a label after a MACRO block", () => {
+  const idx = buildGbcSymbolIndex(fixture({ "maps/A.asm": "; head\nGlobal::\n.Local:\nMACRO fake\nGhost:\nENDM\nAfterMacro:\n" }));
+  expect(idx.locations.get("Global")).toEqual({ file: "maps/A.asm", line: 2 });
+  expect(idx.locations.get("Global.Local")).toEqual({ file: "maps/A.asm", line: 3 });
+  expect(idx.locations.get("AfterMacro")).toEqual({ file: "maps/A.asm", line: 7 });
+  expect(idx.locations.has("Ghost")).toBe(false);
 });

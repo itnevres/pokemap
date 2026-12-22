@@ -20,7 +20,7 @@ export function gbaEventSymbolDefects(map: MapData, symbols: SymbolIndex): DataD
     // SR2: expressions are only checked when all their identifiers resolve.
     // ponytail: token-pasting macros such as OBJ_EVENT_GFX_SPECIES(ZYGARDE) are not evaluated; a macro-generated label or constant is outside the text-scan index, so such expressions stay unchecked.
     if (/[+(]/.test(expr) && !resolvesAll(expr, symbols)) return;
-    if (!resolvesAll(expr, { labels: labels ? symbols.labels : new Set(), constants: labels ? new Set() : symbols.constants })) {
+    if (!resolvesAll(expr, { labels: labels ? symbols.labels : new Set(), constants: labels ? new Set() : symbols.constants, locations: new Map() })) {
       out.push({ file, kind: "build", message: `${code}: ${subject} references undefined ${expr}.`,
         fix: `Define ${expr} in ${labels ? "data/**/*.inc or data/*.s" : "include/constants/*.h"}, or correct ${subject} in ${file}.` });
     }

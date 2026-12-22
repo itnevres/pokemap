@@ -24,6 +24,7 @@ export function createSymbolIndexCache(root: string, family: "gba" | "gbc", now:
   };
   return {
     get,
+    locate: (label: string) => get().locations.get(label),
     check<T extends MapDefectsCheck>(run: (index?: SymbolIndex) => T): T {
       let index: SymbolIndex | undefined;
       let reason: string | undefined;

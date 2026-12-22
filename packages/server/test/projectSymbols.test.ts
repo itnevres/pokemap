@@ -52,3 +52,14 @@ it("F13 strips a root given with forward slashes or a trailing separator", () =>
     expect(incomplete).toEqual([{ file: ".", reason: expect.stringMatching(/^C7-C9 symbol checks unavailable: ENOENT: no such file or directory, scandir '\.[\\/]?'$/) }]);
   }
 });
+
+it.each(["gba", "gbc"] as const)("%s locate returns file and line for a known label, undefined for an unknown one", (family) => {
+  const root = mkdtempSync(join(tmpdir(), "pokemap-symbol-locate-"));
+  roots.push(root);
+  mkdirSync(join(root, "data"), { recursive: true });
+  const file = family === "gba" ? "data/scripts.s" : "data/scripts.asm";
+  writeFileSync(join(root, file), "\n\nScript:\n");
+  const cache = createSymbolIndexCache(root, family, () => 0);
+  expect(cache.locate("Script")).toEqual({ file, line: 3 });
+  expect(cache.locate("Missing")).toBeUndefined();
+});
