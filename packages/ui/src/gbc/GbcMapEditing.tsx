@@ -284,7 +284,7 @@ export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId,
         selectedStamp={stamp}
         onEditBlock={blockEditorSpec && "blockCheck" in session ? onPaletteEditBlock : undefined}
       />
-      {patterns && <PatternPanel key={mapName ?? ""} family="gbc" library={patterns} brush={stamp} onLoad={setStamp} tilesetFiles={data.tilesetFiles} />}
+      {patterns && <PatternPanel key={`patterns:${mapName ?? ""}`} family="gbc" library={patterns} brush={stamp} onLoad={setStamp} tilesetFiles={data.tilesetFiles} />}
       {terrain && data && <TerrainPanel key={`terrain:${mapName ?? ""}`} family="gbc" library={terrain} tilesetFiles={data.tilesetFiles} selectedId={terrainSel.brushId} mode={terrainSel.mode} thumbnailSrc={(id) => `/api/metatile/${encodeURIComponent(mapName ?? "")}/${id}.png?time=${time}`} onSelect={(id) => { setTerrainSel((s) => ({ ...s, brushId: id })); if (id !== null) { placement.clear(); setToolKind("terrain"); } }} onMode={(mode) => setTerrainSel((s) => ({ ...s, mode }))} editorContext={{ stamp, gbcCollision: { byBlock: data.collision, info: Object.fromEntries(Object.entries(data.collisionInfo).map(([k, v]) => [k, { name: v.name ?? k }])) } }} />}
       <AddEventBar ref={placement.barRef} placing={placement.placing} onToggle={placement.onToggle} disabled={busy ? {
         object: "An edit request is in flight", warp: "An edit request is in flight", coord: "An edit request is in flight", bg: "An edit request is in flight",
