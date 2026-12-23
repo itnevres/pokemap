@@ -173,6 +173,7 @@ export function addMapHeader(text: string, group: number, header: NewMapHeader):
   if (start === -1) refuse("UNRECOGNISED_SHAPE", file, name, `no "${label}:" label`);
 
   let sibling: CodeLine | undefined;
+  let count = 0;
   for (const line of lines.slice(start + 1)) {
     const code = bare(line);
     if (/^MapGroup_\w+::?$|^(SECTION|ENDSECTION)\b/.test(code)) break;
@@ -180,11 +181,13 @@ export function addMapHeader(text: string, group: number, header: NewMapHeader):
       const given = code.slice(3).split(",").map((a) => a.trim());
       if (given.length !== args.length || given.includes("")) refuse("UNRECOGNISED_SHAPE", file, name, `unexpected map line "${code}"`);
       sibling = line;
+      count++;
     } else if (code !== "" && !/^(table_width|assert_table_length)\b/.test(code)) {
       refuse("UNRECOGNISED_SHAPE", file, name, `unexpected line under ${label}: "${code}"`);
     }
   }
   if (!sibling) refuse("UNRECOGNISED_SHAPE", file, name, `${label} has no map lines`);
+  if (count >= 0xff) refuse("UNRECOGNISED_SHAPE", file, name, `group ${group} is full (255 maps)`);
   return insertLines(text, sibling, [`${indentOf(sibling.text)}map ${args.join(", ")}`], file, name);
 }
 

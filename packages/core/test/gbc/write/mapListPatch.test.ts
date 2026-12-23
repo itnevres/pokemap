@@ -259,6 +259,7 @@ describe("refusals", () => {
     ["inline bytes after the INCBIN", () => addMapBlocks('A_Blocks:\n\tINCBIN "a"\n\tdb $01\n', "A", "NewMap"), "UNRECOGNISED_SHAPE", "data/maps/blocks.asm"],
     ["another label inside an entry", () => addMapBlocks('A_Blocks:\n\tINCBIN "a"\nAExtension:\n\tdb $01\n', "A", "NewMap"), "UNRECOGNISED_SHAPE", "data/maps/blocks.asm"],
     ["256th map in a group", () => addMapConstant(`newgroup ONE\n${Array.from({ length: 255 }, (_, i) => `map_const M${i}, 1, 1\n`).join("")}endgroup\n`, 1, CONST), "UNRECOGNISED_SHAPE", "constants/map_constants.asm"],
+    ["256th map line in a group", () => addMapHeader(MAPS.replace("\tmap OneTown", `${Array.from({ length: 253 }, (_, i) => `\tmap M${i}, ${TAIL}\n`).join("")}\tmap OneTown`), 1, HEADER), "UNRECOGNISED_SHAPE", "data/maps/maps.asm"],
     ["INCLUDE inside IF", () => addMapScript('IF DEF(_DEBUG)\nINCLUDE "maps/A.asm"\nENDC\n', "A", "NewMap"), "UNRECOGNISED_SHAPE", "data/maps/scripts.asm"],
   ];
   it.each(cases)("%s", (_label, run, code, file) => {
