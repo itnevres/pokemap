@@ -1,6 +1,6 @@
 # Plan 14B design: terrain painting
 
-Design spec for [Plan 14B](../plans/plan-14b-terrain-painting.md), phase one: water and path brushes whose strokes and erases repair neighbouring edges. Requirements come from the plan, `plans/decisions.md` (D17, D23, D25, D29, D33, D34) and the Plan 14A spec ([2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md](2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md): the capture gesture, the pattern library and its compatibility rule, which this plan reuses). Nobody was available to interview. The plan's six open questions are answered with the plan's own recommendations or with the reasoning below; each is marked **recommended, awaiting user confirmation** (Q1-Q6) and listed again under "Questions for the user".
+Design spec for [Plan 14B](../plans/plan-14b-terrain-painting.md), phase one: water and path brushes whose strokes and erases repair neighbouring edges. Requirements come from the plan, `plans/decisions.md` (D17, D23, D25, D29, D33, D34) and the Plan 14A spec ([2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md](2026-11-28-pokemap-plan-14a-stamps-and-patterns-design.md): the capture gesture, the pattern library and its compatibility rule, which this plan reuses). The plan's six open questions are settled: Q4 by the user on 2026-12-08, the other five recommended defaults confirmed by the user on 2026-12-22. They are listed under "Questions for the user".
 
 Measurements are read-only: the GBA subject `Pokemon Game\game`, the PerfPlus checkout `pokecrystal-PerfPlus`, and the code at master `6ad4fc76`. Nothing was written to any subject (D29).
 
@@ -102,7 +102,7 @@ interface TerrainBrush {
 
 ## Risk tier and process
 
-**High** overall (CLAUDE.md triggers: the neighbour-mask table is a hand-derived oracle; shared canvas-core behaviour; the repair runs inside the hubs' paint apply, undo and save paths). Tasks 14B-1, 14B-2, 14B-4 and 14B-6 are High: full Superpowers workflow, separate spec and quality reviews, Opus-tier (GPT Astra first, Claude Opus fallback per `delegate`), mutation checks. 14B-3 and 14B-5a/5b are Medium. The two-derivation rule for the oracle is in Verification 1.
+**High** overall (CLAUDE.md triggers: the neighbour-mask table is a hand-derived oracle; shared canvas-core behaviour; the repair runs inside the hubs' paint apply, undo and save paths). Tasks 14B-1, 14B-2, 14B-4 and 14B-6 are High: full Superpowers workflow, separate spec and quality reviews, Opus-tier per `delegate`, mutation checks. 14B-3 and 14B-5a/5b are Medium. The two-derivation rule for the oracle is in Verification 1.
 
 ## Verification
 
@@ -115,7 +115,7 @@ interface TerrainBrush {
 7. **Hub integration.** For both hubs: one terrain stroke (begin, several applies, end) is one undo step and one redo step; undo restores bytes exactly; a brush referencing an unsaved block is refused with the guard error and writes nothing; an erase that repairs a neighbour is in the same undo step; events are byte-identical before and after.
 8. **Mutation checks (High; recorded in the ledger).** Repair only the targets and not their neighbours (pond-edge oracle fails); treat out-of-map as non-terrain (edge test fails); make erase paint over non-terrain cells (erase test fails); drop the diagonal-canonicalisation (inner-corner and count tests fail); swap two orthogonal weights in the fallback distance (fallback oracle fails); skip the guard over repaired cells (hub test fails); write the repair before `begin` snapshots (undo test fails); write collision on GBC (GBC test fails).
 9. **Live acceptance (14B-7).** Scratch clones of both subjects (never the subjects). GBC: a water brush from the `johto` water run with `255 = $35`, the four shores and four corners; a pond, an erase in its middle, an undo, a redo; inner corners fall back (the `$30-$3a` run has no inner-corner blocks, T3) and the report says so. GBA: a water brush on `gTileset_General` ocean blocks with collision and elevation set per role, plus a path brush on a tileset that has path-like narrow blocks. Check by screenshot and by the on-disk byte diff (`cmp -l`, LESSONS), then the `build-check` skill on each clone (D29): `make modern` for GBA, `make` for GBC. A build that already fails on the clean baseline is recorded as pre-existing.
-10. **Gate.** The full gate (vitest serial through the lock, typecheck, UI build) before any "done" claim; a live check of the new UI in the real app (headless Playwright).
+10. **Gate.** The `gate` skill passes and CI is green before any "done" claim; a live check of the new UI in the real app (headless Playwright).
 
 ## Task breakdown
 
@@ -131,7 +131,7 @@ Tasks 14B-1 to 14B-8; tiers, files, steps and mutation checks are in the plan fi
 
 ## Questions for the user
 
-None blocks starting. Q1-Q3, Q5 and Q6 were decided by recommendation and are **awaiting user confirmation**; Q4 is answered. Reversing one changes only the task it names.
+**All answered.** The user answered Q4 on 2026-12-08 and confirmed the recommended default of Q1, Q2, Q3, Q5 and Q6 on 2026-12-22. They are binding rulings; the options are kept for the record.
 
 1. **Q1 (plan question 1): who authors the role table.** (a) **The user, in the table editor, plus the 3x3 capture helper (recommended; T17).** (b) Shipped default brushes for the stock tilesets as well: faster first use, but two subjects, two tilesets and a maintenance burden for every tileset edit. (c) Auto-detect roles from block collision/behaviour: unreliable (GBC `johto` shores are `BUOY`/`WATER` mixes; GBA edges share behaviours). Affects 14B-5b only.
 2. **Q2 (plan question 2): role set.** (a) **All 47 canonical shapes available, only the centre required, the 13 core shapes listed first, nearest-role fallback (recommended; T1, T3).** Narrow sections and junctions are just more of the 47. (b) Strictly the 13 core roles plus a hand-picked few for paths: smaller table, but a path of width one has no honest roles. (c) Require all 47: tilesets such as `johto` have no inner corners, so such a brush could never be saved. Affects 14B-1 and 14B-5b.

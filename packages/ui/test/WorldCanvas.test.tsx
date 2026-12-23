@@ -300,6 +300,14 @@ afterEach(() => {
 });
 
 /**
+ * Lets the world load inside act, so the effects it triggers (first fit included) have landed. The unfitted paint
+ * calls clearRect too, so waiting for that alone can return at zoom 1, before the first fit moves the view.
+ */
+async function settle() {
+  await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 0); }));
+}
+
+/**
  * Mounts and waits for the initial /api/world fetch to actually land.
  *
  * Waiting on "clearRect has been called" alone is NOT sufficient: the draw
@@ -312,6 +320,7 @@ afterEach(() => {
 async function mountReady(fetchMock: ReturnType<typeof vi.fn>, onOpenWarpDestination?: (map: string) => void) {
   vi.stubGlobal("fetch", fetchMock);
   const utils = render(<WorldCanvas onOpenWarpDestination={onOpenWarpDestination} />);
+  await settle();
   await waitFor(() => expect(screen.queryByText(/Loading world/)).toBeNull());
   const canvas = utils.container.querySelector("canvas.world-canvas__stage") as HTMLCanvasElement;
   canvas.getBoundingClientRect = () => ({
@@ -2469,6 +2478,7 @@ describe("WorldCanvas: onSelectMap (Plan 6c C2)", () => {
   async function mountSelect(onSelectMap: (n: string) => void) {
     vi.stubGlobal("fetch", makeFetchMock(TWO).impl);
     const utils = render(<WorldCanvas onSelectMap={onSelectMap} />);
+    await settle();
     await waitFor(() => expect(screen.queryByText(/Loading world/)).toBeNull());
     const canvas = utils.container.querySelector("canvas.world-canvas__stage") as HTMLCanvasElement;
     canvas.getBoundingClientRect = () => ({
@@ -2534,6 +2544,7 @@ describe("WorldCanvas: context menu (Plan 6c E3)", () => {
   async function mountMenu(props: Parameters<typeof WorldCanvas>[0] = {}, impl: ReturnType<typeof vi.fn> = makeFetchMock(MENU_WORLD).impl) {
     vi.stubGlobal("fetch", impl);
     const utils = render(<WorldCanvas {...props} />);
+    await settle();
     await waitFor(() => expect(screen.queryByText(/Loading world/)).toBeNull());
     const canvas = utils.container.querySelector("canvas.world-canvas__stage") as HTMLCanvasElement;
     canvas.getBoundingClientRect = () => ({

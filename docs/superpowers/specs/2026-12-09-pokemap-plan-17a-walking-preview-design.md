@@ -146,16 +146,16 @@ Settled by the plan: the preview is a mode that owns the arrow keys (trap 5), dr
 
 ## Risk tier and process
 
-**High overall.** CLAUDE.md triggers: independently derived numeric fixtures, parsing of decomp source (behaviour and collision names, the category table), canvas-core change (17A-5), and a wrong answer that no automatic check would catch (a plausible stepper). The panel and toolbar row (17A-5c) is Medium. Full workflow per High row, Opus-tier reviews per `delegate` (Astra first when Codex is back, Claude Opus as fallback), mutation checks recorded in `docs/superpowers/task-reports/pokemap-plan-17a/`.
+**High overall.** CLAUDE.md triggers: independently derived numeric fixtures, parsing of decomp source (behaviour and collision names, the category table), canvas-core change (17A-5), and a wrong answer that no automatic check would catch (a plausible stepper). The panel and toolbar row (17A-5c) is Medium. Full workflow per High row, Opus-tier reviews per `delegate`, mutation checks recorded in `docs/superpowers/task-reports/pokemap-plan-17a/`.
 
 | Row | Tier | What | Files | Verify |
 |---|---|---|---|---|
-| 17A-1 | High | rule table with citations, the gaps measured, hand-derived fixtures per family, acceptance maps chosen by a loader scan | `core/src/walk/{types,rules}.ts`, `core/test/walk/`, ledger | `npx vitest run --no-file-parallelism packages/core/test/walk` |
+| 17A-1 | High | rule table with citations, the gaps measured, hand-derived fixtures per family, acceptance maps chosen by a loader scan | `core/src/walk/{types,rules}.ts`, `core/test/walk/`, ledger | `packages/core/test/walk` |
 | 17A-2 | High | GBA stepper and world builder (R-G1 to R-G8) | `core/src/walk/gbaStep.ts`, `gbaWorld.ts`, tests | same |
 | 17A-3 | High | GBC stepper and world builder (R-C1 to R-C9) | `core/src/gbc/walk/*`, tests | `.../packages/core/test/walk packages/core/test/gbc` |
 | 17A-4 | High | crossing, both families (W8, R-G8, R-C7) | `core/src/walk/cross.ts`, tests | core tests |
-| 17A-5a | High | `GET /api/walk/<map>` | `server/src/walkRoutes.ts`, tests | `npx vitest run --no-file-parallelism packages/server/test` |
-| 17A-5b | High | Walk mode on the map surface: key ownership, overlay from a ref, click to place, crossing hand-off (W9, W11, W12) | `canvas/{MapSurface.tsx,walkStore.ts}`, `shared/{WalkOverlay,useWalk}.tsx`, tests | `npx vitest run --no-file-parallelism packages/ui/test/canvas packages/ui/test/shared` |
+| 17A-5a | High | `GET /api/walk/<map>` | `server/src/walkRoutes.ts`, tests | `packages/server/test` |
+| 17A-5b | High | Walk mode on the map surface: key ownership, overlay from a ref, click to place, crossing hand-off (W9, W11, W12) | `canvas/{MapSurface.tsx,walkStore.ts}`, `shared/{WalkOverlay,useWalk}.tsx`, tests | `packages/ui/test/canvas packages/ui/test/shared` |
 | 17A-5c | Medium | toolbar button, panel, status line, adapter capability, both families | `shared/WalkPanel.tsx`, `shell/adapter.ts`, `gba/walkWorld.ts`, `gbc/walkWorld.ts`, css | `.../packages/ui/test` |
 | 17A-6 | Low | live acceptance, both families | ledger | live report |
 | 17A-7 | - | final review | - | reviewer per `delegate` (the user chooses) |
@@ -175,7 +175,7 @@ Order: 17A-1 starts once Plan 14C has merged (D24e); 17A-2 and 17A-3 beside each
 7. **Mutation checks (High), recorded in the ledger.** At least: elevation 0 or 15 treated as a mismatch; previous elevation overwritten by 15; the opposite-direction block read on the target; ledge fires from any side; landing cell not checked; surf exit allowed at elevation not 3; object check dropped; connection offset sign flipped or span dimension swapped; GBC step grid treated as one per block; the category table masked without `& 0xf`; border block collision ignored; a stepper that reads the subject's numbers instead of the project's names; a not-modeled cell refused instead of accepted; a not-modeled step with no warning, or the wrong row id; a slide or turn simulated on a not-modeled cell; a not-modeled class that also hides a modeled block (a wall on an ice cell stepped through); the warning raised as a modal or taking focus; the surface re-rendered per step; arrow keys going to both the cursor and the stepper.
 8. **Live acceptance (17A-6).** Headless Playwright, both families on the subjects (read-only: the mode writes nothing, so the subjects are opened as they are; their `git status`, developer tooling, is recorded identical before and after). For each supported rule, the map named by 17A-1's scan: walk it, hit the wall, the ledge, the water, a bridge or elevation step (GBA), the shore, a warp, and a connection crossing both ways; step onto a not-modeled cell (ice or a current where the subject has one) and read the warning. Screenshots go in the ledger.
 9. **No build check.** Nothing is written, so D29's build check is not needed; the recorded identical `git status` stands in.
-10. **Gate.** The full gate (vitest serial through the lock, typecheck, UI build) before any "done" claim.
+10. **Gate.** The `gate` skill passes and CI is green before any "done" claim.
 
 ## Acceptance
 

@@ -40,11 +40,13 @@ Purpose: This document collects every reusable trap, rule, and convention discov
 **Run `vitest` from the repo root.** From `packages/ui` the jsdom glob misses; tell: `document is not defined` or `HTMLElement is not defined`. (Plan 8)
 
 **New load-only flake class (baseline gate at `3f9f8ce`):**
-- `WorldCanvasContext.test.tsx` "Escape that closes an open context menu…" — tell: `TestingLibraryElementError … role "menu"`
+- `WorldCanvasContext.test.tsx` "Escape that closes an open context menu…" — tell: `TestingLibraryElementError … role "menu"`. **Fixed in PR #155** (also "the ContextMenu key's open point…", role "menuitem"): `mount()` returned on the unfitted paint, before the first-fit effect ran.
 - `gbc/GbcAppEditing.test.tsx` "dirty guard…" — tell: `EPERM … pokemap-gbc-*\maps\ElmsHouse.asm`  
 Rerun in isolation before calling either a regression. (Plan 8)
 
-**Plan 10a load flakes (each passed alone):** `App.test` "P selects Pencil" (once in Task 7, 3/3 alone) and `gbc/GbcAppEditing` "beforeunload is registered only while dirty" (tell: `expected +0 to be 1`; 11/11 in 3 isolated reruns). Rerun alone before calling a regression. (Plan 10a)
+**Plan 10a load flakes (each passed alone):** `App.test` "P selects Pencil" (once in Task 7, 3/3 alone) and `gbc/GbcAppEditing` "beforeunload is registered only while dirty" (tell: `expected +0 to be 1`; 11/11 in 3 isolated reruns). Rerun alone before calling a regression. The `beforeunload` one is **fixed in PR #155**: the listener attaches in an effect that can run after the dirty badge appears. (Plan 10a)
+
+**Reproduce an effect-timing flake by delaying React's scheduler.** Preload a file that wraps `globalThis.setImmediate` in a 15 ms `setTimeout` (`NODE_OPTIONS="--require <file>"`) and run the real test file. A test that asserts on an effect too early then fails every time: 11 of 38 in `WorldCanvasContext.test.tsx` and 16 of 103 in `WorldCanvas.test.tsx` before their fixes, 0 after. Looping the same steps 800 times without the delay failed once. The cause can be product code: `CommitInput` copied its value into the draft in an effect, which wiped a value typed before that effect ran; it now resets while rendering. (PR #155)
 
 **For StrictMode witnesses use `renderHook(..., { reactStrictMode: true })`.** A `<StrictMode>` wrapper runs effects only ONCE here (React 19.2, RTL 16.3); the option runs them twice. (Plan 8)
 

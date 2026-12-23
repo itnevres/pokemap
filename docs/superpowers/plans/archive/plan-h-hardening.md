@@ -17,7 +17,7 @@ Done. Merged (PRs #37-#81): batches H0-H4 and the H5 rows L1, L2, M1, M2, M3, K4
 
 ## Binding decisions
 
-- D21, D23, D25, D30, D35 (text in [decisions.md](decisions.md)).
+- D21, D23, D25, D30, D35 (text in [decisions.md](../decisions.md)).
 
 ## Traps and pitfalls
 

@@ -13,7 +13,7 @@ Complete. All 21 features are rated, and the five drafts below are posted as iss
 
 ## Binding decisions
 
-- D16, D18, D24d, D28, D33 (text in [decisions.md](decisions.md)).
+- D16, D18, D24d, D28, D33 (text in [decisions.md](../decisions.md)).
 
 ## Traps and pitfalls
 

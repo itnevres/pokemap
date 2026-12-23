@@ -4,12 +4,11 @@ A parking lot of researched items, each with enough detail to pick it up later w
 
 ## Status
 
-Open (backlog). Nothing is scheduled. Section 1 is ruled and has its two subtasks; sections 3 and 4 need an interview after a measurement step; section 5 needs one small check.
+Open (backlog). Rows 1a and 5a are merged: [archive/plan-05-rows-1a-and-5a.md](archive/plan-05-rows-1a-and-5a.md). Section 1 has one subtask left (1b); sections 3 and 4 need an interview after a measurement step.
 
 ## Depends on
 
-- Plan 18's table comes before section 1 is specced (D24d).
-- Section 3 on GBA: the encounter tables per map, told apart by `base_label` (Plan 3 Task 3).
+- Nothing unbuilt. Section 3 on GBA reads the encounter tables per map, told apart by `base_label`.
 - Invariant I1 ([Plan 0](archive/plan-00-gba-roadmap.md)) for every GBA palette resolution.
 
 ## Binding decisions
@@ -19,12 +18,12 @@ Open (backlog). Nothing is scheduled. Section 1 is ruled and has its two subtask
 ## Traps and pitfalls
 
 **Section 1, Poryscript**
-1. **The "link out" option is mostly built.** The project symbol index maps a script label to its file (`packages/server/src/projectSymbols.ts`), and Add Event already creates and copies scripts (`packages/core/src/addEvent/gbaBuild.ts`, `gbcBuild.ts`). What is missing is the line number and the link.
+1. **Only the link is missing.** The project symbol index gives a script label's file and line (`locate` in `packages/server/src/projectSymbols.ts`), and Add Event already creates and copies scripts (`packages/core/src/addEvent/gbaBuild.ts`, `gbcBuild.ts`). No route serves the location yet.
 2. **The hub must not start an editor from a request.** Opening a file from an HTTP route is running a program on the user's machine with a path from the network. A `vscode://file/<path>:<line>` link rendered by the UI needs no hub code; use that, or rule the hub route as High tier with a fixed command and a path taken from the index only.
 3. **Poryscript itself is GBA only and unused here.** The subject has `use_poryscript=0` (`porymap.project.cfg:39`) and Crystal has no such language. Full support would be a one-family feature behind a capability flag.
 **Section 3, day/night**
 4. **The control and the GBC half exist.** Morn/Day/Nite sits in the header behind `capabilities.timeOfDay` (`packages/ui/src/shell/adapter.ts:20`, GBC true and GBA false; `gbc/adapter.tsx:152-160`), and `time` runs through the GBC renderer and its cache (`packages/core/src/gbc/render/map.ts:310`; `packages/server/src/gbcRoutes.ts:473`). "A time-of-day control in the renderer" is GBA work only: the selected time is state inside the GBC adapter (`gbc/adapter.tsx:24`) and must move to the shell or be mirrored.
-5. **Every GBA cache key lacks the mode.** `pngCache` is keyed `name:border` (`packages/server/src/index.ts:137`), the pre-warm tests `name:0` (`index.ts:1466`), and the metatile and world-tile URLs carry no time; the tileset version (`tv`) is already in the metatile and map-render URLs. A mode added to the renderer and not to each of these shows the wrong palette from cache, and unit tests with a mocked image will not see it (LESSONS, Server / Routes: "The server's `pngCache` was never invalidated on commit").
+5. **Every GBA cache key lacks the mode.** `pngCache` is keyed `name:border` (`packages/server/src/index.ts`, `gbaReadRoutes.ts`), the pre-warm uses the same key (`warmUp` in `index.ts`), and the metatile and world-tile URLs carry no time; the tileset version (`tv`) is already in the metatile and map-render URLs. A mode added to the renderer and not to each of these shows the wrong palette from cache, and unit tests with a mocked image will not see it (LESSONS, Server / Routes: "The server's `pngCache` was never invalidated on commit").
 6. **`.swapPalettes` is used by only some tilesets.** Four tilesets in the subject now have `.swapPalettes` active and seven have it commented out (`src/data/tilesets/headers.h:55,123,176,182`). The type `"morn" | "day" | "nite"` is Crystal's; how many periods the subject's GBA engine has is unmeasured.
 **Section 4, `.pla` lights**
 7. **The files exist to be measured.** The subject holds 136 `.pla` files, per tileset palette (`data/tilesets/primary/general/palettes/04.pla`) and per species (`graphics/pokemon/charizard/normal.pla`). The format work starts from them and from the tool in the subject that writes them, not from guesses.
@@ -36,7 +35,7 @@ Open (backlog). Nothing is scheduled. Section 1 is ruled and has its two subtask
 ## Questions
 
 **Rulings (D28; user, 2026-11-16).**
-- Section 1: link out, in both families; subtasks 1a and 1b are the whole of it. Poryscript support is closed until a project uses it.
+- Section 1: link out, in both families; row 1b finishes it. Poryscript support is closed until a project uses it.
 - Section 3: a palette swap is enough for the first version, and the time-of-day control must also show what else changes with the time: "day/night event triggers/wild pokemon change". Crystal has both in its data already (object events carry a time-of-day field; grass tables are per morn, day and nite, `packages/core/src/gbc/model/types.ts:284-285`); on GBA the subject keeps several encounter tables per map told apart by `base_label`, and how its events depend on the time is unmeasured.
 
 **Open, for the interview:**
@@ -45,9 +44,8 @@ Open (backlog). Nothing is scheduled. Section 1 is ruled and has its two subtask
 
 ## Subtasks
 
-**Section 1** (Medium and Low):
-- (1a) the symbol index returns file and line for a label, both families: `packages/server/src/projectSymbols.ts` and its test, Medium, `npx vitest run --no-file-parallelism packages/server/test/projectSymbols.test.ts`.
-- (1b) a link beside each script label in the event inspectors: `packages/ui/src/components/EventInspector.tsx`, `packages/ui/src/gbc/GbcEventInspector.tsx`, Low, `npx vitest run --no-file-parallelism packages/ui`, live check.
+**Section 1:**
+- (1b) a link beside each script label in the event inspectors: `packages/ui/src/components/EventInspector.tsx`, `packages/ui/src/gbc/GbcEventInspector.tsx`, Low; test path `packages/ui`, then a live check. Run tests through the `gate` skill.
 - Full Poryscript support stays a plan of its own and is not broken down.
 
 **Sections 3 and 4.** Step 0 is a measurement written into the spec: how the subject's engine applies the swap, whether it blends, how many periods it has, what a `.pla` file holds. Provisional subtasks after the spec:
@@ -59,8 +57,7 @@ Open (backlog). Nothing is scheduled. Section 1 is ruled and has its two subtask
 - (3f) events filtered or dimmed by the selected time, in both families. Waits on step 0.
 
 **Section 5:**
-- (5a) A pin test that a map with weather-trigger coord events and a secret-base bg event saves byte-identically after an unrelated edit, on a scratch copy: `packages/core/test/write/corpus.test.ts` or a sibling; Low.
-- The heal-locations measurement (trap 9) is Plan 15a's step 15-0. The other rows need no work.
+- Nothing scheduled. `packages/core/test/write/eventPreserve.test.ts` pins that weather-trigger and secret-base events survive an unrelated save.
 
 ### Section 1: Poryscript
 
@@ -147,6 +144,5 @@ Recorded because "why doesn't PokeMap do X" deserves an answer better than silen
 
 ## Acceptance
 
-- 1a: the symbol index test returns file and line for a label in both families; 1b: the link opens the right file and line, checked live.
+- 1b: the link opens the right file and line, checked live.
 - 3d: live acceptance in both families, with one GBA tileset that swaps and one that does not; 3e and 3f follow the selected time in both families.
-- 5a: the pin test passes on a scratch copy.

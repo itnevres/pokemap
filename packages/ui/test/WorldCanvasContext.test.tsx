@@ -86,6 +86,9 @@ const RECT = { left: 0, top: 0, right: VIEWPORT_SIZE, bottom: VIEWPORT_SIZE, wid
 async function mount(props: WorldCanvasProps = {}, impl = makeFetch()) {
   vi.stubGlobal("fetch", impl);
   const utils = render(<WorldCanvas {...props} />);
+  // Settle the load inside act, so the first fit and the in-context snap (both effects) have landed. The unfitted
+  // paint calls clearRect too, so the wait below can return at zoom 1, where a press at a fitted point misses its map.
+  await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 0); }));
   await waitFor(() => expect(screen.queryByText(/Loading world/)).toBeNull());
   const canvas = utils.container.querySelector("canvas.world-canvas__stage") as HTMLCanvasElement;
   canvas.getBoundingClientRect = () => RECT;

@@ -125,11 +125,11 @@ Settled by the plan and the decisions: D15 everything travels, same family only;
 
 ## Risk tier and process
 
-**High overall.** CLAUDE.md triggers: writes to a subject (many files in a second corpus), parsing and error boundaries on decomp source (C structs, asm, JSON text), hub I/O (a second project), independently derived numeric oracles (metatile ranges, the split), and a wrong answer that no automatic check would catch except the build. The dialog (17-6) is Medium. Full workflow per High row, Opus-tier reviews per `delegate` (Astra first when Codex is back, Claude Opus as fallback), mutation checks recorded in `docs/superpowers/task-reports/pokemap-plan-17/`.
+**High overall.** CLAUDE.md triggers: writes to a subject (many files in a second corpus), parsing and error boundaries on decomp source (C structs, asm, JSON text), hub I/O (a second project), independently derived numeric oracles (metatile ranges, the split), and a wrong answer that no automatic check would catch except the build. The dialog (17-6) is Medium. Full workflow per High row, Opus-tier reviews per `delegate`, mutation checks recorded in `docs/superpowers/task-reports/pokemap-plan-17/`.
 
 | Row | Tier | What | Files | Verify |
 |---|---|---|---|---|
-| 17-1 | High | the `source` slot, read-only facade, source routes, containment | `server/src/{sourceProject,hub,index,gbcRoutes}.ts`, tests | `npx vitest run --no-file-parallelism packages/server/test` |
+| 17-1 | High | the `source` slot, read-only facade, source routes, containment | `server/src/{sourceProject,hub,index,gbcRoutes}.ts`, tests | `packages/server/test` |
 | 17-2 | High | bundle reader per family (K4, K5, K7 rename), `profile.ts` (K3) | `core/src/copyMap/*`, `core/src/gbc/copyMap/bundle.ts`, tests | `.../packages/core/test/copyMap packages/core/test/gbc` |
 | 17-3 | High | the report (K12, K13), warp resolution, range check (K11) | `core/src/copyMap/report.ts` and tests | same |
 | 17-4a | High | GBA content into 14C's planner: map.json, scripts.inc, layout, group (K6, K9, K10) | `core/src/edit/newMap.ts`, tests | core tests |
@@ -139,7 +139,7 @@ Settled by the plan and the decisions: D15 everything travels, same family only;
 | 17-4e | High | plan and commit routes, fingerprint with source digest, gate (K17, K18) | `server/src/mapCopyRoutes.ts`, tests | server tests |
 | 17-5a | High | GBA tileset copy and refusals (K15) | `core/src/copyMap/gbaTileset.ts`, tests | core tests |
 | 17-5b | High | GBC tileset copy, animation detect, link, strip or cancel (K16) | `core/src/gbc/copyMap/tileset.ts`, tests | core tests |
-| 17-6 | Medium | the dialog (K19, K20) | `ui/src/shared/CopyMapDialog.tsx`, field specs, adapter | `npx vitest run --no-file-parallelism packages/ui/test` |
+| 17-6 | Medium | the dialog (K19, K20) | `ui/src/shared/CopyMapDialog.tsx`, field specs, adapter | `packages/ui/test` |
 | 17-7 | evidence | build check and live acceptance, two scratch pairs per family | ledger | report |
 | 17-8 | - | final review | - | reviewer per `delegate` (the user chooses) |
 | 17-9 | High | phase two, several maps (K22) | planner, route, dialog | after phase one |
@@ -158,7 +158,7 @@ Order: 17-1 to 17-3 start once Plan 16 has merged and Plan 14C's rows 14C-1, 14C
 8. **Mutation checks (High), recorded in the ledger.** At least: a rename that touches string literals or comments; a prefix match instead of an identifier match; missing and present swapped; the profile compare ignoring one mask; a GBA or GBC animation stripped or linked without the choice or detection; the detect step reading the source index instead of the destination's; build output copied; the secondary-primary check skipped; the range check off by one; a source path written; the source digest left out of the fingerprint; the acknowledge gate dropped; `base_label` not renamed; an encounter inserted after the terminator; a warp renumbered.
 9. **Build check in WSL (D29).** On scratch pairs only (the subjects are never written): GBA `make modern`, GBC `make`, through the `build-check` skill. Assert the map reached the build (GBA: `<Name>_MapScripts` in the linked map and the layout in the built table; GBC: `<Name>_MapScripts` and `<Name>_Blocks` in `.sym`) and, for a copied tileset, that its symbol is linked. Plus the negative case: a copy acknowledged with a missing flag fails the build with exactly the flagged name. A build that already fails on the clean baseline is recorded as pre-existing.
 10. **Live check.** Headless Playwright on both families (scratch pairs): open the source, browse, preview, set a name, read the report, copy, reload, open the new map and paint, check its warps, attempt each gate (dirty map, name taken, a refused tileset), confirm the source folder is untouched.
-11. **Gate.** The full gate (vitest serial through the lock, typecheck, UI build) before any "done" claim.
+11. **Gate.** The `gate` skill passes and CI is green before any "done" claim.
 
 ## Acceptance
 
