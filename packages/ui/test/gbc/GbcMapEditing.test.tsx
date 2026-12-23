@@ -591,10 +591,11 @@ describe("GbcMapEditing Terrain panel (Plan 14B-5a)", () => {
     expect([...view.container.querySelectorAll('[data-owner="role"] .terrain-editor__badge')].map((el) => el.textContent)).toEqual(["tl COLL_FLOOR", "tr 7", "bl COLL_FLOOR", "br COLL_FLOOR"]);
   });
 
-  it("the Patterns and Terrain panels sit side by side without a duplicate React key", async () => {
+  it("the header, Patterns and Terrain panels sit side by side without a duplicate React key", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const patterns = { list: vi.fn(() => Promise.resolve([])), create: vi.fn(), rename: vi.fn(), remove: vi.fn() };
-    render(<GbcMapEditing mapName="M" data={{ ...DATA, tilesetFiles: brush.tilesetFiles }} time="day" session={stub()} hoveredMetatileId={null} onHoverMetatile={() => {}} onOpenSave={() => {}} patterns={patterns} terrain={terrainLibrary()} />);
+    // Both adapters key their header panel by the bare map name.
+    render(<GbcMapEditing mapName="M" data={{ ...DATA, tilesetFiles: brush.tilesetFiles }} time="day" session={stub()} hoveredMetatileId={null} onHoverMetatile={() => {}} onOpenSave={() => {}} headerPanel={<section key="M" />} patterns={patterns} terrain={terrainLibrary()} />);
     await findRow(/Grass/);
     expect(error.mock.calls.some((call) => /same key/.test(String(call[0])))).toBe(false);
     error.mockRestore();

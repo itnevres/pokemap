@@ -37,4 +37,30 @@ describe("CommitInput", () => {
     rerender(at(75));
     expect(input.value).toBe("75");
   });
+
+  it("Enter sends once: the blur a browser fires when the request disables the field does not send again", () => {
+    const onCommit = vi.fn();
+    const at = (value: number, disabled: boolean) => <CommitInput label="percent" type="number" value={value} disabled={disabled} onCommit={onCommit} />;
+    const { rerender } = render(at(70, false));
+    const input = screen.getByLabelText("percent") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "80" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    rerender(at(70, true));
+    fireEvent.blur(input); // jsdom does not blur a focused input that becomes disabled; Chrome does
+    expect(onCommit.mock.calls).toEqual([["80"]]);
+  });
+
+  it("leaving the field still sends a value typed after Enter, the same one again included", () => {
+    const onCommit = vi.fn();
+    const at = (value: number) => <CommitInput label="percent" type="number" value={value} disabled={false} onCommit={onCommit} />;
+    const { rerender } = render(at(70));
+    const input = screen.getByLabelText("percent") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "80" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    rerender(at(80));
+    rerender(at(70)); // Undo put the old value back
+    fireEvent.change(input, { target: { value: "80" } });
+    fireEvent.blur(input);
+    expect(onCommit.mock.calls).toEqual([["80"], ["80"]]);
+  });
 });

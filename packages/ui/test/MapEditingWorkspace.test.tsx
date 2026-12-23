@@ -626,10 +626,11 @@ describe("MapEditingWorkspace Terrain panel (Plan 14B-5a)", () => {
     expect(document.querySelector('[data-mask="124"]')!.textContent).toContain("0x07");
   });
 
-  it("the Patterns and Terrain panels sit side by side without a duplicate React key", async () => {
+  it("the header, Patterns and Terrain panels sit side by side without a duplicate React key", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const patterns = { list: vi.fn(() => Promise.resolve([])), create: vi.fn(), rename: vi.fn(), remove: vi.fn() };
-    render(<MapEditingWorkspace mapName="Foo" data={{ ...DATA, tilesetFiles: brush.tilesetFiles }} editSession={editSession} editing={makeEditing()} patterns={patterns} terrain={library()} />);
+    // Both adapters key their header panel by the bare map name.
+    render(<MapEditingWorkspace mapName="Foo" data={{ ...DATA, tilesetFiles: brush.tilesetFiles }} editSession={editSession} editing={makeEditing()} headerPanel={<section key="Foo" />} patterns={patterns} terrain={library()} />);
     await findRow(/Grass/);
     expect(error.mock.calls.some((call) => /same key/.test(String(call[0])))).toBe(false);
     error.mockRestore();

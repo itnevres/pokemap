@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { EncounterRow, EncounterTable, SlotField } from "./encounterModel.js";
 
 /** A native input that sends its value on blur or Enter (one change = one undo step), not on every keystroke. */
@@ -12,10 +12,13 @@ export function CommitInput({ label, value, type = "text", list, disabled, min, 
   // The server's staged value wins: a refused or reloaded edit puts the shown value back.
   // Done while rendering, not in an effect: an effect also runs after the mount and could wipe a value typed before it.
   if (staged !== shown) { setStaged(shown); setDraft(shown); }
+  // The request that Enter starts disables this input, and Chrome then blurs it while `shown` is still the old value.
+  // That blur must not send the same draft a second time; typing again clears the mark.
+  const entered = useRef<string | null>(null);
   const commit = () => { if (draft !== shown) onCommit(draft); };
   return <input aria-label={label} type={type} list={list} min={min} max={max} value={draft} disabled={disabled}
-    onChange={e => setDraft(e.target.value)} onBlur={commit}
-    onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />;
+    onChange={e => { entered.current = null; setDraft(e.target.value); }} onBlur={() => { if (entered.current !== draft) commit(); }}
+    onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); entered.current = draft; commit(); } }} />;
 }
 
 /** The percent cell exactly as the server's staged payload reports it (E8); blank without weights. */
