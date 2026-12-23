@@ -116,6 +116,19 @@ describe("planNewGbcMap on the GBC subject", () => {
     }, 60_000);
   }
 
+  itWithGbcCorpus("takes the subject's own header values as overrides, the music expression included", () => {
+    const proj = openGbcProject(root);
+    const m = proj.maps.find((x) => x.music.includes("|"))!;
+    const { environment, landmark, music, phoneFlag, palette, fishGroup } = m;
+    const plan = planNewGbcMap(proj, {
+      name: "PmHeader",
+      group: groupOf(proj, m.name),
+      source: { kind: "copy", fromMap: m.name },
+      header: { environment, landmark, music, phoneFlag, palette, fishGroup },
+    });
+    expect(plan.refusals).toEqual([]);
+  }, 60_000);
+
   itWithGbcCorpus("generates the .asm of FuchsiaPokecenter2FBeta without its warp, under the new name", () => {
     const proj = openGbcProject(root);
     const plan = planNewGbcMap(proj, {

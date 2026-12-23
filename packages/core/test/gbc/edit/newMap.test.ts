@@ -52,9 +52,11 @@ const SCRIPTS = lines('\tINCLUDE "maps/Alpha.asm"', '\tINCLUDE "maps/Beta.asm"',
 const FIXTURE: Record<string, string | Buffer> = {
   "constants/map_constants.asm": CONSTANTS,
   "constants/tileset_constants.asm": lines("\tconst TILESET_JOHTO", "\tconst TILESET_HOUSE"),
+  "constants/music_constants.asm": lines("\tconst MUSIC_Z", "\tshift_const RADIO_TOWER_MUSIC"),
+  "constants/map_data_constants.asm": lines("\tconst PALETTE_DAY", "DEF FISHGROUP_DATA_LENGTH EQU 3"),
   "constants/gfx_constants.asm": lines("DEF MAP_CONNECTION_PADDING_WIDTH EQU 3"),
   "constants/other.asm": lines(
-    "DEF TAKEN_WIDTH EQU 1", "DEF TAKEN_CONST EQU 1", "DEF Held_Blocks EQU 1", "DEF MUSIC_Z EQU 1", "DEF RADIO_MUSIC EQU 128", "DEF PALETTE_DAY EQU 1", "DEF TILESET_LENGTH EQU 15",
+    "DEF TAKEN_WIDTH EQU 1", "DEF TAKEN_CONST EQU 1", "DEF Held_Blocks EQU 1", "DEF MUSIC_MAIL EQU 1", "DEF TILESET_LENGTH EQU 15",
   ),
   "ram/wram.asm": lines("wOverworldMapBlocks:: ds 100"),
   "data/maps/maps.asm": MAPS,
@@ -180,9 +182,9 @@ describe("planNewGbcMap", () => {
   });
 
   it("takes a music expression", () => {
-    const p = plan(form({ header: { music: "RADIO_MUSIC | MUSIC_Z", environment: "CAVE", palette: "PALETTE_DAY" } }));
+    const p = plan(form({ header: { music: "RADIO_TOWER_MUSIC | MUSIC_Z", environment: "CAVE", palette: "PALETTE_DAY" } }));
     expect(p.refusals).toEqual([]);
-    expect(text(p, "maps.asm")).toContain("map Delta, TILESET_JOHTO, CAVE, LANDMARK_A, RADIO_MUSIC | MUSIC_Z, FALSE, PALETTE_DAY,");
+    expect(text(p, "maps.asm")).toContain("map Delta, TILESET_JOHTO, CAVE, LANDMARK_A, RADIO_TOWER_MUSIC | MUSIC_Z, FALSE, PALETTE_DAY,");
   });
 
   const refused: [string, string, Partial<NewGbcMapForm>, Record<string, string>?][] = [
@@ -204,6 +206,10 @@ describe("planNewGbcMap", () => {
     ["INVALID_FORM", "a numeric header value", { header: { palette: "$10" } }],
     ["INVALID_FORM", "a phone flag that is no boolean", { header: { phoneFlag: "MUSIC_Z" } }],
     ["INVALID_FORM", "a constant of another field", { header: { palette: "MUSIC_Z" } }],
+    ["INVALID_FORM", "a song with another field's constant", { header: { music: "MUSIC_Z | PALETTE_DAY" } }],
+    ["INVALID_FORM", "another file's MUSIC_ constant", { header: { music: "MUSIC_MAIL" } }],
+    ["INVALID_FORM", "a size define as fish group", { header: { fishGroup: "FISHGROUP_DATA_LENGTH" } }],
+    ["INVALID_FORM", "a header file that is missing", { header: { landmark: "LANDMARK_Z" } }],
     ["INVALID_FORM", "an environment no map uses", { header: { environment: "MUSIC_Z" } }],
     ["NEIGHBOUR_UNSUPPORTED", "a dangling connection elsewhere", {}, {
       "data/maps/attributes.asm": ATTRIBUTES.replace("$09, 0\n", "$09, EAST\n\tconnection east, Lost, LOST, 0\n"),

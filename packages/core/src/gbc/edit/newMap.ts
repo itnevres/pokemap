@@ -105,21 +105,32 @@ function overworldLimit(root: string): number | null {
 /** Every symbol a `map_const NAME` line defines, plus the bare name. */
 const constSymbols = (c: string): string[] => [c, `${c}_WIDTH`, `${c}_HEIGHT`, `MAP_${c}`, `GROUP_${c}`];
 
-const PREFIX = { landmark: "LANDMARK_", music: "MUSIC_", palette: "PALETTE_", fishGroup: "FISHGROUP_" } as const;
+/** Where each header field's values are defined, and how they are named. */
+const FIELD_CONSTANTS = {
+  tileset: ["tileset_constants.asm", "TILESET_"],
+  landmark: ["landmark_constants.asm", "LANDMARK_"],
+  music: ["music_constants.asm", "MUSIC_"],
+  palette: ["map_data_constants.asm", "PALETTE_"],
+  fishGroup: ["map_data_constants.asm", "FISHGROUP_"],
+} as const;
 
-function headerValueFits(key: (typeof HEADER_FIELDS)[number], value: string, constants: Set<string>, maps: readonly GbcMap[]): boolean {
+/** The `const` names of one field. `DEF`s such as `TILESET_LENGTH` are sizes, not values. */
+function constNames(root: string, field: keyof typeof FIELD_CONSTANTS): Set<string> {
+  const [file, prefix] = FIELD_CONSTANTS[field];
+  const lines = codeLines(readFileSync(`${root}/constants/${file}`, "utf8"));
+  const names = lines.flatMap((l) => /^\s*const\s+(\w+)/.exec(stripComment(l.text))?.[1] ?? []);
+  return new Set(names.filter((n) => n.startsWith(prefix)));
+}
+
+function headerValueFits(root: string, key: (typeof HEADER_FIELDS)[number], value: string, maps: readonly GbcMap[]): boolean {
   if (key === "phoneFlag") return value === "TRUE" || value === "FALSE";
   // Environments have no common prefix, so only one that a map already uses is taken.
   if (key === "environment") return maps.some((m) => m.environment === value);
-  // Music may be a flag or'd onto a song: `RADIO_TOWER_MUSIC | MUSIC_GOLDENROD_CITY`.
-  const terms = key === "music" ? value.split("|").map((t) => t.trim()) : [value];
-  return terms.every((t) => constants.has(t)) && terms.some((t) => t.startsWith(PREFIX[key]));
-}
-
-/** The `const TILESET_*` names; `TILESET_LENGTH` and other `DEF`s are not tilesets. */
-function tilesetNames(root: string): Set<string> {
-  const lines = codeLines(readFileSync(`${root}/constants/tileset_constants.asm`, "utf8"));
-  return new Set(lines.flatMap((l) => /^\s*const\s+(TILESET_\w+)/.exec(stripComment(l.text))?.[1] ?? []));
+  const names = constNames(root, key);
+  if (key !== "music") return names.has(value);
+  // One song, optionally with the radio tower flag or'd on (the only flag the engine reads).
+  const terms = value.split("|").map((t) => t.trim());
+  return terms.filter((t) => names.has(t)).length === 1 && terms.every((t) => names.has(t) || t === "RADIO_TOWER_MUSIC");
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -241,8 +252,14 @@ export function planNewGbcMap(
     if (value === undefined) return refuse("INVALID_FORM", `header field ${key} has no value: there is no neighbour to copy it from, so give it.`);
     // A number or a stray constant still assembles, into the wrong nibble or table entry.
     const override = form.header?.[key];
-    if (override !== undefined && !headerValueFits(key, override, symbols.constants, proj.maps)) {
-      return refuse("INVALID_FORM", `header field ${key}: "${override}" is not a ${key} value of this project.`);
+    if (override !== undefined) {
+      try {
+        if (!headerValueFits(root, key, override, proj.maps)) {
+          return refuse("INVALID_FORM", `header field ${key}: "${override}" is not a ${key} value of this project.`);
+        }
+      } catch (error) {
+        return refuse("INVALID_FORM", `cannot check header field ${key}: ${errorMessage(error)}`);
+      }
     }
     header[key] = value;
   }
@@ -250,7 +267,7 @@ export function planNewGbcMap(
   if (tileset === undefined) return refuse("INVALID_FORM", "there is no neighbour to copy the tileset from, so give one.");
   let tilesets: Set<string>;
   try {
-    tilesets = tilesetNames(root);
+    tilesets = constNames(root, "tileset");
   } catch (error) {
     return refuse("INVALID_FORM", `cannot check the tileset: ${errorMessage(error)}`);
   }
