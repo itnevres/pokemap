@@ -236,6 +236,7 @@ describe("refusals", () => {
     ["present (constants)", () => addMapConstant(CONSTANTS, 2, { ...CONST, constName: "ONE_TOWN" }), "MAP_EXISTS", "constants/map_constants.asm"],
     ["present (maps)", () => addMapHeader(MAPS, 2, { ...HEADER, name: "OneTown" }), "MAP_EXISTS", "data/maps/maps.asm"],
     ["present (blocks)", () => addMapBlocks(BLOCKS, null, "OneHouse"), "MAP_EXISTS", "data/maps/blocks.asm"],
+    ["present (blocks, one line)", () => addMapBlocks('A_Blocks:\n\tINCBIN "a"\n\nB_Blocks: INCBIN "maps/B.blk"\n\nC_Blocks:\n\tINCBIN "c"\n', null, "B"), "MAP_EXISTS", "data/maps/blocks.asm"],
     ["present (scripts)", () => addMapScript(SCRIPTS, null, "TwoCave"), "MAP_EXISTS", "data/maps/scripts.asm"],
     ["absent anchor (blocks)", () => addMapBlocks(BLOCKS, "Nope", "NewMap"), "MAP_NOT_FOUND", "data/maps/blocks.asm"],
     ["absent anchor (scripts)", () => addMapScript(SCRIPTS, "Nope", "NewMap"), "MAP_NOT_FOUND", "data/maps/scripts.asm"],

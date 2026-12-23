@@ -222,7 +222,8 @@ export function addMapBlocks(text: string, afterMapName: string | null, name: st
   assertIdent("map name", name);
   const file = FILES.blocks;
   const lines = codeLines(text);
-  if (lines.some((l) => blocksLabel(name).test(bare(l)))) refuse("MAP_EXISTS", file, name, `already has a ${name}_Blocks label`);
+  // The label may share its line with the data (`X_Blocks: INCBIN ...`).
+  if (lines.some((l) => new RegExp(`^${name}_Blocks:`).test(bare(l)))) refuse("MAP_EXISTS", file, name, `already has a ${name}_Blocks label`);
   const isIncbin = (l: CodeLine): boolean => /^INCBIN\s+"[^"]*"$/.test(bare(l));
 
   let anchor: CodeLine | undefined;
