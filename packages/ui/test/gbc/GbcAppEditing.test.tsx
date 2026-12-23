@@ -190,7 +190,8 @@ describe("GbcApp editing (Plan 7 Task 5)", () => {
     await openCity();
     expect(add.mock.calls.filter((c) => c[0] === "beforeunload").length).toBe(0);
     await paintOnce();
-    expect(add.mock.calls.filter((c) => c[0] === "beforeunload").length).toBe(1);
+    // The guard attaches in an effect, which can run after the dirty badge is already in the DOM.
+    await waitFor(() => expect(add.mock.calls.filter((c) => c[0] === "beforeunload").length).toBe(1));
   });
 
   it("World <-> Map preserves the session (dirty flag and painted blocks survive)", async () => {
