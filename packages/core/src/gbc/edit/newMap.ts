@@ -112,7 +112,7 @@ const constSymbols = (c: string): string[] => [c, `${c}_WIDTH`, `${c}_HEIGHT`, `
 
 /**
  * The constants `constants/` macros build from their argument (`trainerclass`,
- * `add_tm`, `endgroup`...) and the `DEF`s of its `.inc` files (`hardware.inc`),
+ * `add_tm`, `endgroup`...) and the `DEF`s and `const`s of its `.inc` files (`hardware.inc`),
  * neither of which the symbol index can see.
  */
 function macroConstants(root: string): Set<string> {
@@ -122,7 +122,7 @@ function macroConstants(root: string): Set<string> {
   const dir = `${root}/constants`;
   for (const file of readdirSync(dir).filter((f) => /\.(asm|inc)$/.test(f)).sort()) {
     for (const line of codeLines(readFileSync(`${dir}/${file}`, "utf8"))) {
-      const def = /^\s*def\s+([A-Za-z_]\w*)\b/i.exec(stripComment(line.text));
+      const def = /^\s*(?:def|const)\s+([A-Za-z_]\w*)\b/i.exec(stripComment(line.text));
       if (def) out.add(def[1]!);
       const m = /^\s*(trainerclass|shift_const|add_tmnum|add_tm|add_hm|add_mt|newgroup|endgroup)\b[ \t]*(\w*)/.exec(stripComment(line.text));
       if (!m) continue;
