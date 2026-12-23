@@ -41,3 +41,9 @@ CI fetches the public GBC subject, so the corpus test runs there. `EXPECTED_SKIP
 - A Codex `gpt-6.3-astra` confirmation review found it fixed and raised two more findings. Both are fixed: a group with 255 maps is refused, and an insertion point inside `IF ... ENDC` is refused. Each has a test. A second Codex pass asked for the same 255 cap in `addMapHeader`; added with a test.
 
 Gate before the last two fixes: `related` over the three shards passed (49 tests). After them: lint and typecheck passed, and both test files passed (52 tests after the last cap, corpus included).
+
+## One-line `_Blocks` duplicate (review nit)
+
+`addMapBlocks` now refuses `X_Blocks: INCBIN "..."` on one line with `MAP_EXISTS`. The new test failed before the fix.
+
+Gate at dc5a87a9: lint pass, typecheck pass, affected 53 pass / 0 fail / 2 files (includes the corpus test), CI on PR #159, subjects unchanged.
