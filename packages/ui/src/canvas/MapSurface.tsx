@@ -9,7 +9,7 @@ import { MapStatusStrip } from "../shared/MapStatusStrip.js";
 import { useMapContextMenu } from "../shared/MapContextMenu.js";
 import { MapCanvasViewport } from "../shared/MapCanvasViewport.js";
 import { useStrokeChain, type SettledChain, type StrokeSession } from "../shared/useStrokeChain.js";
-import { boundedCell, cellRect, clampedRect, clipFootprint, rawCell } from "./cells.js";
+import { boundedCell, cellRect, clampedRect, clipFootprint, rawCell, sparseCells } from "./cells.js";
 import { screenToSource, type Point } from "./view.js";
 import { useStage, useStageAutoFit } from "./useStage.js";
 import { useRasterComposite } from "./useRasterComposite.js";
@@ -168,16 +168,28 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   const cursorRing = focused && keyboardInput ? cursor : null;
   const brushSize = editSession && activeTool ? adapter.brushSize?.(activeTool) : null;
   const ghostCell = keyboardInput ? (focused ? cursor : null) : pointerAt ? boundedCell(pointerAt, { ...stage.view, originX: g.origin.x, originY: g.origin.y, cellPx: g.paintCellPx }, g.width, g.height) : null;
-  const ghost = !placing && !capture && ghostCell && brushSize ? clipFootprint(ghostCell, brushSize, g.width, g.height) : null;
+  const ghostAt = !placing && !capture && editSession && activeTool ? ghostCell : null;
+  // The adapter is rebuilt each render, so the slot is keyed by what its answer depends on: map, cell, tool, grid
+  // and whatever else the adapter lists in ghostDeps.
+  const sparse = useMemo(() => {
+    const found = ghostAt && activeTool ? adapter.ghostCells?.(activeTool, ghostAt) : null;
+    if (!found) return null;
+    const cells = sparseCells(found.cells, g.width, g.height);
+    const held = new Set(sparseCells(found.outlined, g.width, g.height).map((c) => `${c.x},${c.y}`));
+    const outlined = cells.filter((c) => held.has(`${c.x},${c.y}`));
+    return { cells, outlined, key: JSON.stringify([cells, outlined]) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapName, ghostAt?.x, ghostAt?.y, activeTool, adapter.blocks, g.width, g.height, ...(adapter.ghostDeps ?? [])]);
+  const ghost = !sparse && ghostAt && brushSize ? clipFootprint(ghostAt, brushSize, g.width, g.height) : null;
   const raster = useRasterComposite({ imageUrl, imgRef, stageRef: stage.canvasRef,
     width: g.pixelWidth, height: g.pixelHeight, view: stage.view, viewport: stage.viewport,
     layers: adapter.overlays.map((layer) => ({ ...layer, enabled: enabled[layer.key]! })),
     decorateDeps: [highlight?.x, highlight?.y, !!dragPreview, g.origin.x, g.origin.y, g.eventCellPx, g.paintCellPx,
-      cursorRing?.x, cursorRing?.y, marquee?.x0, marquee?.y0, marquee?.x1, marquee?.y1, ghost?.x, ghost?.y, ghost?.w, ghost?.h],
+      cursorRing?.x, cursorRing?.y, marquee?.x0, marquee?.y0, marquee?.x1, marquee?.y1, ghost?.x, ghost?.y, ghost?.w, ghost?.h, sparse?.key],
     decorate: (ctx) => {
       // Selection and the local drag candidate redraw only the stage, never the destructive overlay raster.
       // The candidate wins over the static ring; event geometry is in steps for GBC, not paint blocks.
-      if (!highlight && !marquee && !ghost && !cursorRing) return;
+      if (!highlight && !marquee && !ghost && !sparse && !cursorRing) return;
       // Canvas strokeStyle cannot resolve CSS var() itself. Read the live theme token at draw time;
       // dark-mode fallback also serves tests with no stylesheet.
       const color = getComputedStyle(document.documentElement).getPropertyValue("--overlay-selection").trim() || "#22d3ee";
@@ -194,18 +206,29 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
           g.paintCellPx * zoom, g.paintCellPx * zoom);
         ctx.restore();
       }
-      const footprint = marquee ? { x: marquee.x0, y: marquee.y0, w: marquee.x1 - marquee.x0 + 1, h: marquee.y1 - marquee.y0 + 1 } : ghost;
-      if (footprint) {
-        const x = pan.x + (g.origin.x + footprint.x * g.paintCellPx) * zoom;
-        const y = pan.y + (g.origin.y + footprint.y * g.paintCellPx) * zoom;
-        const w = footprint.w * g.paintCellPx * zoom;
-        const h = footprint.h * g.paintCellPx * zoom;
+      const drawGhost = (cells: { x: number; y: number; w: number; h: number }) => {
+        const x = pan.x + (g.origin.x + cells.x * g.paintCellPx) * zoom;
+        const y = pan.y + (g.origin.y + cells.y * g.paintCellPx) * zoom;
+        const w = cells.w * g.paintCellPx * zoom;
+        const h = cells.h * g.paintCellPx * zoom;
         ctx.save(); ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineWidth = 2;
         ctx.setLineDash?.([4, 3]);
         ctx.globalAlpha = 0.2;
         ctx.fillRect(x, y, w, h);
         ctx.globalAlpha = 1;
         ctx.strokeRect(x, y, w, h);
+        ctx.restore();
+      };
+      if (marquee) drawGhost({ x: marquee.x0, y: marquee.y0, w: marquee.x1 - marquee.x0 + 1, h: marquee.y1 - marquee.y0 + 1 });
+      else if (ghost) drawGhost(ghost);
+      else if (sparse) {
+        for (const cell of sparse.cells) drawGhost({ ...cell, w: 1, h: 1 });
+        // Event holders last, so a neighbour's dashed edge never covers their solid outline.
+        ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.setLineDash?.([]);
+        for (const cell of sparse.outlined) {
+          ctx.strokeRect(pan.x + (g.origin.x + cell.x * g.paintCellPx) * zoom, pan.y + (g.origin.y + cell.y * g.paintCellPx) * zoom,
+            g.paintCellPx * zoom, g.paintCellPx * zoom);
+        }
         ctx.restore();
       }
     },

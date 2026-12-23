@@ -46,6 +46,15 @@ export function footprintTargets(cell: Point, size: { width: number; height: num
   return targets;
 }
 
+/** The in-map integer cells, without duplicates, in row order so equal sets compare equal. */
+export function sparseCells(cells: readonly Point[], width: number, height: number): Point[] {
+  const indices = new Set<number>();
+  for (const { x, y } of cells) {
+    if (Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < width && y < height) indices.add(y * width + x);
+  }
+  return [...indices].sort((a, b) => a - b).map((i) => ({ x: i % width, y: Math.floor(i / width) }));
+}
+
 /** Unbounded: rect/shift end cells may overshoot the map; the server skips out-of-range targets. */
 export function rawCell(point: Point, geometry: CellGeometry): Point {
   const source = screenToSource(point, geometry);
