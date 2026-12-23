@@ -75,6 +75,7 @@ import { createGbcEditRoutes } from "./gbcEditRoutes.js";
 import { sidecarRoutes } from "./sidecarRoutes.js";
 import { patternRoutes } from "./patternRoutes.js";
 import { terrainRoutes } from "./terrainRoutes.js";
+import { scriptLocationRoute } from "./scriptLocationRoute.js";
 import { trainerPartyRoutes } from "./trainerPartyRoutes.js";
 
 /**
@@ -404,6 +405,7 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
   // Plan 14B task 14B-3: the terrain brush LIBRARY routes both families share
   // (`pokemap/terrain-brushes.json`), mounted once next to `patternRoute`.
   const terrainRoute = terrainRoutes({ root: proj.root, family: "gbc" });
+  const scriptLocation = scriptLocationRoute(proj.root, symbols);
   // Plan 19-5: the copy-source party route, one module for both families.
   const trainerPartyRoute = trainerPartyRoutes({ root: proj.root, family: "gbc" });
 
@@ -569,6 +571,7 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
       if (patternRoute(req, url, send)) return;
       // Plan 14B task 14B-3: the terrain brush LIBRARY routes (list/create/replace/rename/delete).
       if (terrainRoute(req, url, send)) return;
+      if (scriptLocation(req, url, send)) return;
       if (trainerPartyRoute(req, url, send)) return;
 
       // `(.+)`, not `[^/]+` -- same reasoning as `/api/map/:name` above: a

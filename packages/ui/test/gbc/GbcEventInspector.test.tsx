@@ -123,3 +123,37 @@ describe("GbcEventInspector", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 });
+
+describe("GbcEventInspector script link", () => {
+  const stub = () => {
+    const fetchMock = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ path: "C:/p/maps/NewBarkTown.asm", line: 4 }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+  const lookups = (m: ReturnType<typeof stub>) => m.mock.calls.map((c) => c[0]).filter((u) => u.startsWith("/api/script-location/"));
+
+  it("links the selected object's script", async () => {
+    stub();
+    setup();
+    const a = await screen.findByRole("link", { name: "Open in editor" });
+    expect(a.getAttribute("href")).toBe("vscode://file/C:/p/maps/NewBarkTown.asm:4");
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for a local label under the map's events block", async () => {
+    const m = stub();
+    setup({ mapName: "NewBarkTown", selected: { kind: "bg", index: 0 }, events: { ...EVENTS, bgs: [{ ...EVENTS.bgs[0]!, script: ".Sign" }] } });
+    await screen.findByRole("link", { name: "Open in editor" });
+    expect(lookups(m)).toEqual(["/api/script-location/NewBarkTown_MapEvents.Sign"]);
+    vi.unstubAllGlobals();
+  });
+
+  it("sends no request for a warp or a hidden item", () => {
+    const m = stub();
+    setup({ selected: { kind: "warp", index: 0 } });
+    setup({ selected: { kind: "bg", index: 0 }, events: { ...EVENTS, bgs: [{ ...EVENTS.bgs[0]!, bgEventType: "BGEVENT_ITEM" }] } });
+    expect(lookups(m)).toEqual([]);
+    expect(screen.queryByText("Script:", { exact: false })).toBeNull();
+    vi.unstubAllGlobals();
+  });
+});

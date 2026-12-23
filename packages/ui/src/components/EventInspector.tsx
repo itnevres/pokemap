@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { EventKind } from "@pokemap/core/edit/events";
 import { useIndicatorBlock } from "./PokemonIndicatorDialog.js";
 import type { IndicatorBlock } from "@pokemap/core/indicator/gba";
+import { ScriptLink } from "../shared/ScriptLink.js";
 import "../styles/index.js";
 
 /**
@@ -27,7 +28,7 @@ import "../styles/index.js";
  *    `HIDDEN_ITEM`/... for bg) -- never enumerating the rest.
  */
 export type SelectedEvent =
-  | { kind: "object"; index: number; x: number; y: number; elevation: number; graphicsId: string; movementType: string }
+  | { kind: "object"; index: number; x: number; y: number; elevation: number; graphicsId: string; movementType: string; script?: string }
   | { kind: "warp"; index: number; x: number; y: number; elevation: number; destMap: string; destWarpId: string }
   | ({ kind: "coord"; index: number; x: number; y: number; elevation: number } & { [k: string]: unknown })
   | ({ kind: "bg"; index: number; x: number; y: number; elevation: number } & { [k: string]: unknown });
@@ -134,6 +135,7 @@ export function EventInspector({ indicatorSource, mapName, onEditIndicator, sele
         {KIND_LABEL[draft.kind]} event #{draft.index}
       </h3>
       <p className="event-inspector__subtitle">{subtitleFor(draft)}</p>
+      {draft.kind !== "warp" && <ScriptLink label={draft.script} />}
 
       <label className="event-inspector__field">
         <span className="event-inspector__field-label">X</span>
