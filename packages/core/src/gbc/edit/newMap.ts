@@ -73,6 +73,8 @@ const HEADER_FIELDS = ["environment", "landmark", "music", "phoneFlag", "palette
 const MAX_GROUP_MAPS = 255;
 /** `map_const` sizes are one byte each. */
 const MAX_SIDE = 255;
+/** The connection strip is this deep (`MAP_CONNECTION_PADDING_WIDTH`). */
+const MIN_CONNECTED_SIDE = 3;
 
 /** `FuchsiaPokecenter2FBeta` -> `FUCHSIA_POKECENTER_2F_BETA`, `Route48` -> `ROUTE_48`. */
 function upperSnake(name: string): string {
@@ -110,15 +112,18 @@ const constSymbols = (c: string): string[] => [c, `${c}_WIDTH`, `${c}_HEIGHT`, `
 
 /**
  * The constants `constants/` macros build from their argument (`trainerclass`,
- * `add_tm`, `endgroup`...), which the symbol index cannot see.
+ * `add_tm`, `endgroup`...) and the `DEF`s of its `.inc` files (`hardware.inc`),
+ * neither of which the symbol index can see.
  */
 function macroConstants(root: string): Set<string> {
   const out = new Set<string>();
   const slots = { add_tm: 0, add_hm: 0, add_mt: 0 };
   let group = "";
   const dir = `${root}/constants`;
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".asm")).sort()) {
+  for (const file of readdirSync(dir).filter((f) => /\.(asm|inc)$/.test(f)).sort()) {
     for (const line of codeLines(readFileSync(`${dir}/${file}`, "utf8"))) {
+      const def = /^\s*def\s+([A-Za-z_]\w*)\b/i.exec(stripComment(line.text));
+      if (def) out.add(def[1]!);
       const m = /^\s*(trainerclass|shift_const|add_tmnum|add_tm|add_hm|add_mt|newgroup|endgroup)\b[ \t]*(\w*)/.exec(stripComment(line.text));
       if (!m) continue;
       const [, macro, arg] = m as unknown as [string, string, string];
@@ -340,7 +345,7 @@ export function planNewGbcMap(
         `offset ${connection.offset} leaves the new ${width}x${height} map off ${neighbour!.name}'s ${connection.direction} edge ` +
         `(${neighbour!.width}x${neighbour!.height}); the two maps must share at least one block.`);
     }
-    if (Math.min(width, height, neighbour!.width, neighbour!.height) < (pad ?? 3)) warnings = [...warnings, "SIDE_UNDER_PADDING"];
+    if (Math.min(width, height, neighbour!.width, neighbour!.height) < MIN_CONNECTED_SIDE) warnings = [...warnings, "SIDE_UNDER_PADDING"];
     const back = gbcReciprocal(connection.direction, connection.offset);
     link = {
       forward: { direction: connection.direction, targetName: form.name, targetConst: constName, offset: connection.offset },

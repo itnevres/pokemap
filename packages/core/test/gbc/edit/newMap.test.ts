@@ -61,6 +61,7 @@ const FIXTURE: Record<string, string | Buffer> = {
   "constants/macro_made.asm": lines(
     "\ttrainerclass FALKNER", "\tshift_const EAST", "\tadd_tm CURSE", "\tadd_hm CUT ; 2", "add_mt ICE_BEAM",
   ),
+  "constants/hardware.inc": lines("def B_JOYP_START equ 3"),
   "ram/wram.asm": lines("wOverworldMapBlocks:: ds 100"),
   "data/maps/maps.asm": MAPS,
   "data/maps/attributes.asm": ATTRIBUTES,
@@ -210,6 +211,7 @@ describe("planNewGbcMap", () => {
     ["NAME_TAKEN", "a constant that is our label", { name: "Held" }],
     ["NAME_TAKEN", "a label that is our constant", { mapConst: "LABELLED" }],
     ["NAME_TAKEN", "a name map_const derives from another map", { mapConst: "ALPHA_WIDTH" }],
+    ["NAME_TAKEN", "a constant in a .inc file", { mapConst: "B_JOYP_START" }],
     ["NAME_TAKEN", "a trainerclass constant", { mapConst: "FALKNER" }],
     ["NAME_TAKEN", "a shift_const constant", { mapConst: "EAST" }],
     ["NAME_TAKEN", "an add_tm item", { mapConst: "TM_CURSE" }],
