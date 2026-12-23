@@ -121,9 +121,13 @@ function macroConstants(root: string): Set<string> {
   let group = "";
   const dir = `${root}/constants`;
   for (const file of readdirSync(dir).filter((f) => /\.(asm|inc)$/.test(f)).sort()) {
-    for (const line of codeLines(readFileSync(`${dir}/${file}`, "utf8"))) {
-      const def = /^\s*(?:def|const)\s+([A-Za-z_]\w*)\b/i.exec(stripComment(line.text));
+    const text = readFileSync(`${dir}/${file}`, "utf8");
+    // Every line, macro bodies too (`add_hm` defines `HM_VALUE`). A name built from `\1` or `{...}` is not one.
+    for (const line of text.split(/\r?\n/)) {
+      const def = /^\s*(?:def|const)\s+([A-Za-z_]\w*)(?![\w\\{])/i.exec(stripComment(line));
       if (def) out.add(def[1]!);
+    }
+    for (const line of codeLines(text)) {
       const m = /^\s*(trainerclass|shift_const|add_tmnum|add_tm|add_hm|add_mt|newgroup|endgroup)\b[ \t]*(\w*)/.exec(stripComment(line.text));
       if (!m) continue;
       const [, macro, arg] = m as unknown as [string, string, string];
@@ -258,7 +262,7 @@ export function planNewGbcMap(
     if (m.name === form.name) return refuse("NAME_TAKEN", `a map named ${form.name} already exists.`);
     // The `map_const` macro derives more names, which the label scan cannot see either.
     const taken = new Set(constSymbols(m.constName));
-    const hit = constSymbols(constName).find((s) => taken.has(s));
+    const hit = [...constSymbols(constName), form.name].find((s) => taken.has(s));
     if (hit !== undefined) return refuse("NAME_TAKEN", `the constant ${hit} is already made by the map ${m.name} (${m.constName}).`);
   }
   const wanted = [`${form.name}.asm`, `${form.name}.blk`].map((f) => f.toLowerCase());

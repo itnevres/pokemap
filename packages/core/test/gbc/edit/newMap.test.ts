@@ -59,7 +59,7 @@ const FIXTURE: Record<string, string | Buffer> = {
     "DEF TAKEN_WIDTH EQU 1", "DEF TAKEN_CONST EQU 1", "DEF Held_Blocks EQU 1", "DEF MUSIC_MAIL EQU 1", "DEF TILESET_LENGTH EQU 15",
   ),
   "constants/macro_made.asm": lines(
-    "\ttrainerclass FALKNER", "\tshift_const EAST", "\tadd_tm CURSE", "\tadd_hm CUT ; 2", "add_mt ICE_BEAM",
+    "MACRO spare", "\tDEF HM_VALUE = 1", "ENDM", "\ttrainerclass FALKNER", "\tshift_const EAST", "\tadd_tm CURSE", "\tadd_hm CUT ; 2", "add_mt ICE_BEAM",
   ),
   "constants/hardware.inc": lines("def B_JOYP_START equ 3"),
   "ram/wram.asm": lines("wOverworldMapBlocks:: ds 100"),
@@ -212,6 +212,8 @@ describe("planNewGbcMap", () => {
     ["NAME_TAKEN", "a label that is our constant", { mapConst: "LABELLED" }],
     ["NAME_TAKEN", "a name map_const derives from another map", { mapConst: "ALPHA_WIDTH" }],
     ["NAME_TAKEN", "a constant in a .inc file", { mapConst: "B_JOYP_START" }],
+    ["NAME_TAKEN", "a define in a macro body", { mapConst: "HM_VALUE" }],
+    ["NAME_TAKEN", "a map name that map_const derives", { name: "GROUP_GAMMA", mapConst: "DELTA" }],
     ["NAME_TAKEN", "a trainerclass constant", { mapConst: "FALKNER" }],
     ["NAME_TAKEN", "a shift_const constant", { mapConst: "EAST" }],
     ["NAME_TAKEN", "an add_tm item", { mapConst: "TM_CURSE" }],
