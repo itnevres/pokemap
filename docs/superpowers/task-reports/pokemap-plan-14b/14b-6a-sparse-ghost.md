@@ -36,3 +36,12 @@ All in `packages/ui/test/canvas/sparseGhost.test.tsx`. Run in two lock holds, be
 ## Live check
 
 GBC app (`serve.ts --gbc` with Vite), NewBarkTown: a block picked with the Dropper, then hovered with the Pencil, draws the dashed one-block footprint as before. No family implements the slot, so no sparse ghost is visible. The GBA app was not opened; it uses the same surface code.
+
+## Reviews
+
+`agy` was not installed, so both passes ran on Codex `gpt-6-astra` (read-only).
+
+- Spec compliance: approve, no findings.
+- Code quality: changes. Neither finding was applied.
+  - P2, the memo ignores `ghostCells` inputs other than `blocks`, so event outlines can go stale under a still cursor. The card sets the key to cell, tool and staged grid. The Terrain card has to handle this if events can change while its tool is active.
+  - P3, the test canvas mock treats `save` and `restore` as no-ops, so leaked style state would not be caught. Every `save` in the diff is paired with a `restore`.
