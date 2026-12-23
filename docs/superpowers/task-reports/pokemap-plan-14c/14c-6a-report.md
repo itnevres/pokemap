@@ -34,3 +34,10 @@ Run against `mapListPatch.test.ts`, all in one lock hold. Each mutant failed nam
 ## Skips in CI
 
 CI fetches the public GBC subject, so the corpus test runs there. `EXPECTED_SKIPPED` is unchanged.
+
+## Final round
+
+- The `_Blocks` boundary guard answers the finding in `14c-6a-rereview3.md`. Loosening it to any label fails "another label inside an entry".
+- A Codex `gpt-6.3-astra` confirmation review found it fixed and raised two more findings. Both are fixed: a group with 255 maps is refused, and an insertion point inside `IF ... ENDC` is refused. Each has a test. No reviewer saw these two fixes.
+
+Gate before the last two fixes: `related` over the three shards passed (49 tests). After them: lint and typecheck passed, and both test files passed (51 tests, corpus included).

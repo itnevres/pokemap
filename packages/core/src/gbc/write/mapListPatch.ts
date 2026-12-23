@@ -59,7 +59,15 @@ function refuse(code: MapListPatchCode, file: string, map: string, why: string):
 const bare = (l: CodeLine): string => stripComment(l.text).trim();
 
 /** Inserts `newLines` after `anchor`; last first, so each lands directly under the anchor. */
-function insertLines(text: string, anchor: CodeLine, newLines: string[]): string {
+function insertLines(text: string, anchor: CodeLine, newLines: string[], file: string, map: string): string {
+  // An entry added inside `IF ... ENDC` would vanish when the condition is false.
+  let depth = 0;
+  for (const line of codeLines(text)) {
+    if (line.end > anchor.end) break;
+    if (/^IF\b/i.test(bare(line))) depth++;
+    else if (/^ENDC\b/i.test(bare(line))) depth--;
+  }
+  if (depth !== 0) refuse("UNRECOGNISED_SHAPE", file, map, "the insertion point is inside an IF block");
   return newLines.reduceRight((out, line) => insertLineAfter(out, anchor.end, line), text);
 }
 
@@ -109,6 +117,9 @@ export function addMapConstant(text: string, group: number, entry: NewMapConstan
   const sibling = siblings[siblings.length - 1];
   if (!closed || !sibling) refuse("UNRECOGNISED_SHAPE", file, constName, `group ${group} has no map_const lines closed by endgroup`);
 
+  // `map_id` emits the map number as one byte.
+  if (siblings.length >= 0xff) refuse("UNRECOGNISED_SHAPE", file, constName, `group ${group} is full (255 maps)`);
+
   const parsed = siblings.map((l, i) => {
     const m = MAP_CONST_LINE.exec(l.text);
     if (!m) refuse("UNRECOGNISED_SHAPE", file, constName, `unexpected map_const line "${l.text.trim()}"`);
@@ -122,7 +133,7 @@ export function addMapConstant(text: string, group: number, entry: NewMapConstan
   const line =
     `${head}${constName},${align(gapW!, w!, String(width), constName.length - name!.length)},` +
     `${align(gapH!, h!, String(height))}${comment}${tail}`;
-  return insertLines(text, sibling, [line]);
+  return insertLines(text, sibling, [line], file, constName);
 }
 
 /** Appends a `map` line after the last `map` line of the 1-based `group` (the order of `MapGroupPointers`). */
@@ -174,7 +185,7 @@ export function addMapHeader(text: string, group: number, header: NewMapHeader):
     }
   }
   if (!sibling) refuse("UNRECOGNISED_SHAPE", file, name, `${label} has no map lines`);
-  return insertLines(text, sibling, [`${indentOf(sibling.text)}map ${args.join(", ")}`]);
+  return insertLines(text, sibling, [`${indentOf(sibling.text)}map ${args.join(", ")}`], file, name);
 }
 
 const blocksLabel = (name: string): RegExp => new RegExp(`^${name}_Blocks::?$`);
@@ -228,7 +239,7 @@ export function addMapBlocks(text: string, afterMapName: string | null, name: st
   if (next && !/^(\w+_Blocks::?$|SECTION\b|ENDSECTION\b)/.test(bare(next))) {
     refuse("UNRECOGNISED_SHAPE", file, afterMapName ?? name, `the entry continues with "${bare(next)}"`);
   }
-  return insertLines(text, anchor, ["", `${name}_Blocks:`, `${indentOf(anchor.text)}INCBIN "maps/${name}.blk"`]);
+  return insertLines(text, anchor, ["", `${name}_Blocks:`, `${indentOf(anchor.text)}INCBIN "maps/${name}.blk"`], file, name);
 }
 
 /** Adds the map's script `INCLUDE` after `afterMapName`'s, or after the last map INCLUDE for null. */
@@ -247,5 +258,5 @@ export function addMapScript(text: string, afterMapName: string | null, name: st
     anchor = lines.find((l) => isScriptInclude(bare(l), afterMapName));
     if (!anchor) refuse("MAP_NOT_FOUND", file, afterMapName, "no INCLUDE line");
   }
-  return insertLines(text, anchor, [`${indentOf(anchor.text)}${scriptInclude(name)}`]);
+  return insertLines(text, anchor, [`${indentOf(anchor.text)}${scriptInclude(name)}`], file, name);
 }

@@ -258,6 +258,8 @@ describe("refusals", () => {
     ["end of file inside an entry", () => addMapBlocks('A_Blocks:\n\tINCBIN "a"\n\tINCBIN "b", 0, 4\n\tdb 1\n', null, "NewMap"), "UNRECOGNISED_SHAPE", "data/maps/blocks.asm"],
     ["inline bytes after the INCBIN", () => addMapBlocks('A_Blocks:\n\tINCBIN "a"\n\tdb $01\n', "A", "NewMap"), "UNRECOGNISED_SHAPE", "data/maps/blocks.asm"],
     ["another label inside an entry", () => addMapBlocks('A_Blocks:\n\tINCBIN "a"\nAExtension:\n\tdb $01\n', "A", "NewMap"), "UNRECOGNISED_SHAPE", "data/maps/blocks.asm"],
+    ["256th map in a group", () => addMapConstant(`newgroup ONE\n${Array.from({ length: 255 }, (_, i) => `map_const M${i}, 1, 1\n`).join("")}endgroup\n`, 1, CONST), "UNRECOGNISED_SHAPE", "constants/map_constants.asm"],
+    ["INCLUDE inside IF", () => addMapScript('IF DEF(_DEBUG)\nINCLUDE "maps/A.asm"\nENDC\n', "A", "NewMap"), "UNRECOGNISED_SHAPE", "data/maps/scripts.asm"],
   ];
   it.each(cases)("%s", (_label, run, code, file) => {
     let caught: unknown;
