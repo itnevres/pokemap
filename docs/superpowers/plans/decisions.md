@@ -46,7 +46,7 @@ Made 2026-11-02 (Plan 14 interview; user):
 Made 2026-11-13 (after the 2026-11-12 code review; the user asked for its gaps to be added to the existing plans and
 allowed plan adjustments for build flow; D21-D23 are Claude's calls under that instruction, except D21's order of H1-H3
 before Plan 14A, which the user confirmed; see "Open items for the user"):
-- D21. **The review backlog is Plan H** and lives in `plans/plan-h-hardening.md` (Tasks A-Q, with
+- D21. **The review backlog is Plan H** and lives in `plans/archive/plan-h-hardening.md` (Tasks A-Q, with
   tiers, batches and acceptance). Batches H1-H3 (request boundary, path containment, save and session correctness,
   route modules) finish before Plan 14A. The remaining tasks run between later plans, one at a time; Task N's two slots
   are D24a.

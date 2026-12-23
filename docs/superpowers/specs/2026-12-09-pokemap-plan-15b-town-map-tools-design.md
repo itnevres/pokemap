@@ -82,7 +82,7 @@ Settled by the plan and 15a: one lossless writer per file kind (D14), the key pe
 
 ## Risk tier and process
 
-**High overall** (CLAUDE.md triggers: writes to subject source repos, parsing and error boundaries on decomp source, hand-derived numeric oracles in the writers, save and discard ownership, a wrong write that no automatic check catches). Opus-tier reviews per `delegate` (Codex Astra first, Claude Opus as fallback) for the High rows, with separate spec and quality reviews; mutation checks recorded in `docs/superpowers/task-reports/pokemap-plan-15b/`.
+**High overall** (CLAUDE.md triggers: writes to subject source repos, parsing and error boundaries on decomp source, hand-derived numeric oracles in the writers, save and discard ownership, a wrong write that no automatic check catches). Opus-tier reviews per `delegate` for the High rows, with separate spec and quality reviews; mutation checks recorded in `docs/superpowers/task-reports/pokemap-plan-15b/`.
 
 | Task | Tier | Reason | Files | Verify |
 |---|---|---|---|---|
@@ -123,7 +123,7 @@ Order: 15-0 first; 15-5a, 15-5b and 15-5d beside each other (no common files); 1
 8. **Mutation checks (High), recorded in the ledger.** At least: id key normalised to `map_section` on write; a list's key order not copied; a removed first entry leaves a comma; an unchanged file planned; the define id allocated below the highest; a generated header or an unreferenced file written; grid row/column swapped; flip bits dropped; PLTE rewritten when it differed from the `.pal`; an unquantised colour accepted; the PNG depth changed; a landmark row inserted without its constant; the Johto/Kanto split inverted on a fly reassign; `linked.ts` still reading the generated header; a cache left uncleared; the fingerprint ignored at commit; the leave prompt skipped on one exit path.
 9. **Build check in WSL (plan acceptance, D29).** On a scratch clone of each subject: edit one entry's `x` through the app and `git diff` (developer tooling) shows one changed value and no renamed key; build (`make modern` for the GBA subject, `make` for PerfPlus) succeeds; then a larger scenario (new section or landmark, a tile arrangement change, one pixel edit, a palette colour, a reassigned fly point) builds and the built map or `.sym` contains the new constant. A build that already fails on the clean baseline is recorded as pre-existing.
 10. **Live checks (headless Playwright from this worktree, RULES section 3b).** Both families on scratch clones: drag an item, edit a name, create and remove an item, paint grid cells, paint a tilemap cell, edit a pixel and a palette colour, reassign a fly point, see the staged preview, save, reload, see the change; leave with dirty edits (prompt); a refusal (removal of a referenced section). Screenshots go in the ledger.
-11. **Gate.** Full gate (vitest serial through the lock, typecheck, UI build) before any "done" claim.
+11. **Gate.** The `gate` skill passes and CI is green before any "done" claim.
 
 ## Acceptance
 

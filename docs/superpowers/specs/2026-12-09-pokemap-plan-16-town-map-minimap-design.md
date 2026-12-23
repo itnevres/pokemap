@@ -77,13 +77,13 @@ Settled by the plan: the highlight follows pan and zoom, the minimap is mounted 
 
 ## Risk tier and process
 
-**High overall** (CLAUDE.md triggers: canvas-core change in `WorldSurface.tsx`, independently derived numeric oracles in 16-2, a wrong highlight that no automatic check would catch). Per task below. Opus-tier reviews per `delegate` for the High rows (Codex Astra first, Claude Opus as fallback), spec and quality reviews separate; mutation checks recorded in the ledger `docs/superpowers/task-reports/pokemap-plan-16/`.
+**High overall** (CLAUDE.md triggers: canvas-core change in `WorldSurface.tsx`, independently derived numeric oracles in 16-2, a wrong highlight that no automatic check would catch). Per task below. Opus-tier reviews per `delegate` for the High rows, spec and quality reviews separate; mutation checks recorded in the ledger `docs/superpowers/task-reports/pokemap-plan-16/`.
 
 | Task | Tier | Reason | Files | Verify |
 |---|---|---|---|---|
-| 16-1 assignments: `mapAssignments` per family, the route | Medium | reads fields the loaders already hold; a wrong answer fails the corpus counts | `core/src/{load,gbc/load}/regionMap.ts`, `server/src/regionMapRoutes.ts`, tests | `npx vitest run --no-file-parallelism packages/core/test/regionMap packages/server/test` |
-| 16-2 selection core and the two mapping functions | High | numeric oracle derived by hand; page choice and tie rules | `core/src/regionMap/highlight.ts`, `core/src/world/regionView.ts`, `core/src/gbc/world/regionView.ts`, tests | `npx vitest run --no-file-parallelism packages/core/test/world packages/core/test/gbc packages/core/test/regionMap` |
-| 16-3a view store, adapter members, the always-mounted slot (no drawing) | High | canvas core; the remount trap | `canvas/{viewStore.ts,WorldSurface.tsx,worldSurfaceAdapter.ts}`, `gba/worldSurface.tsx`, `gbc/worldSurface.tsx`, tests | `npx vitest run --no-file-parallelism packages/ui/test/canvas` |
+| 16-1 assignments: `mapAssignments` per family, the route | Medium | reads fields the loaders already hold; a wrong answer fails the corpus counts | `core/src/{load,gbc/load}/regionMap.ts`, `server/src/regionMapRoutes.ts`, tests | `packages/core/test/regionMap packages/server/test` |
+| 16-2 selection core and the two mapping functions | High | numeric oracle derived by hand; page choice and tie rules | `core/src/regionMap/highlight.ts`, `core/src/world/regionView.ts`, `core/src/gbc/world/regionView.ts`, tests | `packages/core/test/world packages/core/test/gbc packages/core/test/regionMap` |
+| 16-3a view store, adapter members, the always-mounted slot (no drawing) | High | canvas core; the remount trap | `canvas/{viewStore.ts,WorldSurface.tsx,worldSurfaceAdapter.ts}`, `gba/worldSurface.tsx`, `gbc/worldSurface.tsx`, tests | `packages/ui/test/canvas` |
 | 16-3b the Minimap: drawing, page override, click pan, toggle | High | a wrong highlight is visible only on screen; click pans the shared camera | `canvas/Minimap.tsx`, `shared/useRegionAssignments.ts`, `styles/world.css`, tests | same, plus live |
 | 16-4 live acceptance, both families | Low | evidence only | ledger | live report |
 | 16-5 final review | - | - | - | reviewer per `delegate` (the user chooses at the end) |
@@ -101,7 +101,7 @@ Order: 16-1 and 16-2 start after Plan 15a merges (16-2 only needs the 15a model 
 7. **Mutation checks (High), recorded in the ledger.** At least: weights from the whole map instead of the clipped area; the focus choice inverted; tie-break ignoring the previous page; hidden maps counted (`visible` replaced by all placements); a section with no footprint treated as drawn; the Minimap mounted conditionally (remount returns); the store notified without the key check (draws every frame); the page override ignored; the click pans by the wrong sign or changes zoom; Crystal's `LANDMARK_SPECIAL` drawn at its sentinel point; the Minimap shown with `mapFilter` set.
 8. **Live checks (headless Playwright, started from this worktree; RULES section 3b).** Both families: pan and zoom the world and watch the highlight change page and item; a view over the border of two sections; the GBA subject's unmapped maps (a Navel Rock or Secret Base map in view: caption, dimmed page); PerfPlus across the Johto and Kanto components with the `elsewhere` button; click a section and land on a placed map; toggle off and on; Dungeon mode and an in-context edit show no minimap; the world canvas element is the same node before and after load. Screenshots go in the ledger.
 9. **Build check (D29).** Nothing writes, so the game cannot change; the subject folders' `git status` (developer tooling, not product) is recorded identical before and after.
-10. **Gate.** Full gate (vitest serial through the lock, typecheck, UI build) before any "done" claim.
+10. **Gate.** The `gate` skill passes and CI is green before any "done" claim.
 
 ## Acceptance
 

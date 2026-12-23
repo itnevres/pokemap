@@ -1,6 +1,6 @@
 # Plan H: review findings and where each one went
 
-The 2026-11-12 code review on `plan-14-2-block-editor` at `b0b697e`, mapped to Plan H tasks (2026-11-13), and the items folded into other plans or not planned. History; the live plan is [plan-h-hardening.md](../plan-h-hardening.md).
+The 2026-11-12 code review on `plan-14-2-block-editor` at `b0b697e`, mapped to Plan H tasks (2026-11-13), and the items folded into other plans or not planned. History; the live plan is [plan-h-hardening.md](../archive/plan-h-hardening.md).
 
 Ids match the 2026-11-12 review report (S security, R refactor, U UI, P plans). The number is the report's checklist item.
 

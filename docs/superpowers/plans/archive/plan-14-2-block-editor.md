@@ -59,7 +59,7 @@ folder (global rule 7).
 
 ## Review addendum (2026-11-13)
 
-From the 2026-11-12 code review (roadmap D21-D23; backlog `plans/plan-h-hardening.md`, "Plan H").
+From the 2026-11-12 code review (roadmap D21-D23; backlog `plans/archive/plan-h-hardening.md`, "Plan H").
 Tiers, task order, gate cadence and reviewers are unchanged. Tasks 0-5 are not affected.
 
 1. **Task 11, new routes are born guarded.** The older GBA routes answer 500 on a malformed `%` escape and on a `null`

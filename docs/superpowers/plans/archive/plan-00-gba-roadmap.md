@@ -13,7 +13,7 @@
 | Plan | File | Scope | Depends on | Status (2026-09-25) |
 |---|---|---|---|---|
 | 1 | `...-plan-1-foundation-world.md` | `core` loaders, per-layout renderer, `cli`, map list, single-map view, stitched world, encounter atlas | — | Done (plus the world-view-usability and dungeon-mode plans) |
-| 2 | `...-plan-2-editing.md` | Painting, collision/elevation, event editing, wild sign authoring | 1 | Done, plus 6 follow-ups; 3 further follow-ups planned but not started (`../plan-h-hardening.md`) |
+| 2 | `...-plan-2-editing.md` | Painting, collision/elevation, event editing, wild sign authoring | 1 | Done, plus 6 follow-ups; 3 further follow-ups planned but not started (`plan-h-hardening.md`) |
 | 3 | `...-plan-3-data-editors.md` | Connections/headers/encounters editors, tileset editor, region map editor | 2 | Not started, lower priority (user preference: Crystal first) |
 | 4 | `...-plan-4-packaging.md` | Electron, MCP server, opt-in git integration | 3 | Not started |
 | 5 | `...-plan-5-future-work.md` | Backlog only — no code | — | Backlog |

@@ -105,7 +105,7 @@ Settled by the plan: layout rules first (D35), minimum width 1,024 px with the t
 
 ## Risk tier and process
 
-**High overall** (CLAUDE.md triggers: parsing boundaries on decomp source, two unfamiliar formats, independently derived oracles, shell behaviour with a new mode, layout that no automatic check catches). Per task below; Opus-tier reviews per `delegate` (Codex Astra first, Claude Opus as fallback) for the High rows, with spec and quality reviews separate; mutation checks recorded in the ledger `docs/superpowers/task-reports/pokemap-plan-15a/`.
+**High overall** (CLAUDE.md triggers: parsing boundaries on decomp source, two unfamiliar formats, independently derived oracles, shell behaviour with a new mode, layout that no automatic check catches). Per task below; Opus-tier reviews per `delegate` for the High rows, with spec and quality reviews separate; mutation checks recorded in the ledger `docs/superpowers/task-reports/pokemap-plan-15a/`.
 
 | Task | Tier | Reason | Files | Verify |
 |---|---|---|---|---|
@@ -142,7 +142,7 @@ Order: 15-L1 to L4 and 15-0 first (the layout work and the loaders touch no comm
 8. **Mutation checks (High), recorded in the ledger.** At least: id key normalised to `map_section` on read; template key ignored; grid `ROWS`/`COLS` swapped; bounding box off by one; landmark `x+8` applied twice or not at all; PNG palette used instead of `.pal`; tilemap `0xFF` dropped; flip bits ignored; Johto/Kanto fly split inverted; an unreferenced file flagged live; a fifth mode falling into the dungeon branch; breakpoint literal changed without the widths.
 9. **Live checks (headless Playwright, started from this worktree).** Layout: both families at 1,024 px and 1,023 px (tree toggle, no horizontal page scroll, toolbar fits, canvas at least 480 px), with the Add Event, palette rail and encounter lens open once each. Town map: GBA subject page picker shows the combined, Johto and Hoenn pages with art and outlines, the unreferenced files muted; the findings list shows the measured counts; PerfPlus shows Johto and Kanto with the New Bark Town landmark on its tile; keyboard-only selection works; switching modes loses no map selection. Screenshots go in the ledger.
 10. **Build check (D29).** Nothing writes in this plan, so the game cannot change; the subject folders' `git status` (developer tooling, not product) is recorded identical before and after.
-11. **Gate.** Full gate (vitest serial through the lock, typecheck, UI build) before any "done" claim.
+11. **Gate.** The `gate` skill passes and CI is green before any "done" claim.
 
 ## Acceptance
 

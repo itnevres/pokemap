@@ -112,7 +112,7 @@
   - When warps are on, a double-click on a warp marker keeps the preview. The warp hit test runs first, as it does today.
 - **`MapCanvas` has the StrictMode zoom bug** (RESUME follow-up D1: `applyZoom` calls `setPan` inside a `setZoom` updater) plus the `min-width` overflow (D2).
   - In-context editing drives `MapCanvas`'s view from outside, so E1 fixes D1 and D2 first, copying `GbcMapCanvas`'s `zoomAboutPivot`/single-`view` state and its `gbc-map-canvas` min-width rule.
-  - This retires follow-up Task D. Mark D1 and D2 done in `plans/plan-h-hardening.md` when E1 lands.
+  - This retires follow-up Task D. Mark D1 and D2 done in `plans/archive/plan-h-hardening.md` when E1 lands.
 - **`App.tsx` is 633 lines** and owns the map-editing chrome (`Toolbar`, `CollisionPalette`, `EventInspector`, `SaveDialog`, `SignComposer`, the edit session).
   - RESUME set "a 3rd/4th addition" as the extraction signal, and in-context editing is that addition.
   - So E2 extracts `MapEditingWorkspace` as a pure refactor, with `App.test.tsx` unchanged, before E4 mounts it a second time.

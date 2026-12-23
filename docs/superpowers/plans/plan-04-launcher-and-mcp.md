@@ -8,7 +8,7 @@ Open. Merged: rows 1a, 1b (launcher; #57), 3a-3c (MCP tools; #42, #43, #46), 5 (
 
 ## Depends on
 
-- Plan H Task M3 for offline fonts (trap 5), Task P2 for the first CI job (trap 7, row 2b), Task P3 (row 1c), Task G for hub caches (trap 10).
+- Nothing unbuilt: self-hosted fonts, CI, the `exports` map and the hub cache fixes are all on `master`.
 - Invariants I1-I8 ([Plan 0](archive/plan-00-gba-roadmap.md)) and the GBC invariants G1-G7 ([GBC roadmap](archive/plan-06-gbc-roadmap.md)) bind every task.
 
 ## Binding decisions
@@ -21,8 +21,8 @@ Open. Merged: rows 1a, 1b (launcher; #57), 3a-3c (MCP tools; #42, #43, #46), 5 (
 1. **Half of Task 1 is built, in the hub.** The project picker, the recent list and the in-app switcher exist : `packages/server/src/recent.ts` keeps `~/.pokemap/recent.json`, and the UI is `packages/ui/src/hub/`.
 2. **The hub cannot host the UI yet.** It serves no static files, and `serve.ts:70` hardcodes port 5174. The built UI calls relative `/api/...` paths, which work today only through the Vite proxy (`packages/ui/vite.config.ts`). A page loaded from disk sends an `Origin` the hub rejects with 403 (`server/src/hub.ts:161-169`; any localhost port passes, a file origin does not). The hub gains "serve `packages/ui/dist`" and "port 0" first; `createHub` already takes a port (`hub.ts:322`).
 3. **"No new logic" hides a build that does not exist.** The server runs from TypeScript through `tsx` and imports core by `src/` paths; nothing compiles it. A packaged app needs a server bundle, and Plan H Task P3 changes how core is resolved, so the bundle is built after P3.
-4. **There is no Ctrl+S.** The only save entry is the Save button (`ui/src/shell/FamilyApp.tsx:312`), and the selected map is React state with no URL (`FamilyApp.tsx:34`). The menu's Save, Ctrl+S and the `pokemap://map/<Name>` link each need a new bridge into the UI.
-5. **The app is not offline until Plan H Task M3.** `styles.css:1` loads its fonts from Google.
+4. **There is no Ctrl+S.** The only save entry is the Save button, and the selected map is React state with no URL (`selected` in `ui/src/shell/FamilyApp.tsx`). The menu's Save, Ctrl+S and the `pokemap://map/<Name>` link each need a new bridge into the UI.
+5. **The app is offline today; keep it so.** Fonts are self-hosted (`packages/ui/src/styles/tokens.css`, `packages/ui/public/fonts`).
 6. **The smoke test as written breaks two rules.** It opens "the subject repo" (every test runs on a scratch copy; LESSONS, Testing: "Test roots are scratch copies") and selects `NewBarkTown`, a Crystal map, without saying which family it opened. "`git status` clean" fails on the GBA subject, which always carries the user's own lines; compare before and after, as the `gate` skill does.
 **Task 2 (packaging)**
 7. **No workflow folder exists,** and Plan H Task P2 creates the first CI job. The release job is added to that, after it.
@@ -50,21 +50,21 @@ Open. Merged: rows 1a, 1b (launcher; #57), 3a-3c (MCP tools; #42, #43, #46), 5 (
 
 ## Subtasks
 
-Verify lines run from the repo root after `npm run typecheck`.
+The Verify column lists test paths or a manual check; run tests through the `gate` skill.
 
 | Id | What | Files | Tier | Verify | After |
 |---|---|---|---|---|---|
-| 1a | Hub serves the built UI and takes port 0 | `packages/server/src/{hub,serve}.ts`, `packages/server/test/hub.test.ts` | High (hub I/O: file paths from a URL) | `npx vitest run --no-file-parallelism packages/server/test/hub.test.ts` | Plan H Task E |
+| 1a | Hub serves the built UI and takes port 0 | `packages/server/src/{hub,serve}.ts`, `packages/server/test/hub.test.ts` | High (hub I/O: file paths from a URL) | `packages/server/test/hub.test.ts` | Plan H Task E |
 | 1b | Launcher per the ruling above: one double-click file at the repo root (`PokeMap.cmd`) that runs `scripts/launch.mjs`; `LAUNCH.md` updated to put it first | new `PokeMap.cmd`, `scripts/launch.mjs`; `LAUNCH.md` | Medium (process start and stop; a wrong answer is visible but not tested automatically) | double-click it with the hub stopped, then again with it running, then with `packages/ui/dist` deleted; each time the app opens on the last project | 1a; Plan H Task M3 |
 | 1c | Server bundle for packaging | new `packages/electron/build.mjs`, `packages/electron/package.json` | Medium | the bundle starts and answers `GET /api/hub` | Plan H Task P3 |
 | 1d | Electron main and preload, window state | new `packages/electron/src/{main,preload}.ts` | Medium | manual launch | 1c |
-| 1e | Save from the menu and Ctrl+S open the Save dialog | `packages/ui/src/components/Toolbar.tsx` or the shell key handler, its test; `packages/electron/src/main.ts` | Medium | `npx vitest run --no-file-parallelism packages/ui/test/shell` | 1d |
+| 1e | Save from the menu and Ctrl+S open the Save dialog | `packages/ui/src/components/Toolbar.tsx` or the shell key handler, its test; `packages/electron/src/main.ts` | Medium | `packages/ui/test/shell` | 1d |
 | 1f | Smoke test on scratch copies, one per family | new `packages/electron/test/smoke.spec.ts` | Medium | that test | 1e |
 | 2a | Installer and portable build | new `packages/electron/electron-builder.yml` | Low | the installer runs on this machine | 1f |
 | 2b | Release job | `.github/workflows/` | Low | a tagged dry run | 2a; Plan H Task P2 |
-| 3a | MCP package with the read tools, both families, from the Task 3 tool table (`pokemap_indicator_list` included, GBA) | new `packages/mcp/package.json`, `packages/mcp/src/index.ts`, tests | Medium | `npx vitest run --no-file-parallelism packages/mcp` | - |
-| 3b | `pokemap_render` returns image content | `packages/mcp/src/index.ts`, test | Low | `npx vitest run --no-file-parallelism packages/mcp` | 3a |
-| 3c | Write tools behind `--allow-writes` (`pokemap_paint`, `pokemap_indicator_add`, and the GBC `pokemap_event_move`, `pokemap_event_add`, `pokemap_event_delete`), per the MCP-writes ruling (trap 10) | `packages/mcp/src/index.ts`, tests on scratch roots | High (subject writes) | `npx vitest run --no-file-parallelism packages/mcp` | 3a; the MCP-writes ruling |
+| 3a | MCP package with the read tools, both families, from the Task 3 tool table (`pokemap_indicator_list` included, GBA) | new `packages/mcp/package.json`, `packages/mcp/src/index.ts`, tests | Medium | `packages/mcp` | - |
+| 3b | `pokemap_render` returns image content | `packages/mcp/src/index.ts`, test | Low | `packages/mcp` | 3a |
+| 3c | Write tools behind `--allow-writes` (`pokemap_paint`, `pokemap_indicator_add`, and the GBC `pokemap_event_move`, `pokemap_event_add`, `pokemap_event_delete`), per the MCP-writes ruling (trap 10) | `packages/mcp/src/index.ts`, tests on scratch roots | High (subject writes) | `packages/mcp` | 3a; the MCP-writes ruling |
 | 5 | README, user guide, agent guide, for both families | `README.md`, `docs/user-guide.md`, `docs/agent-guide.md` | Low | a reader follows the guide on a scratch project | the features it describes |
 | 6a | Benchmarks and a measured baseline for both families | new `packages/core/bench/*.mjs`; numbers in the task report | Low | the scripts print the four numbers | - |
 | 6b | Only what 6a shows to be slow | per finding | per finding | 6a rerun | 6a |
@@ -147,7 +147,7 @@ Demonstrated, not asserted:
 1. A double-clickable PokeMap on Windows that opens the subject repo with no terminal. The launcher (subtasks 1a and 1b) meets it (D32).
 2. Claude Code can call `pokemap_render` and see the resulting image.
 
-- [ ] The `gate` skill passes (full suite, typecheck, UI build, subjects unchanged)
+- [ ] The `gate` skill passes, subjects unchanged
 - [x] 1a: the hub serves the built UI and takes port 0
 - [x] 1b: one double-click opens PokeMap on the last project with no terminal, with the hub stopped, with it running, and with `packages/ui/dist` deleted (criterion 1)
 - [ ] 3a, 3b: Claude Code calls `pokemap_render` and the image comes back visible in the transcript (criterion 2)

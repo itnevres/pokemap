@@ -1,6 +1,6 @@
 # Plan 14C design: create and connect adjacent maps
 
-Design spec for [Plan 14C](../plans/plan-14c-adjacent-maps.md). Requirements come from the plan's requirements and traps, `plans/decisions.md` (D17, D22, D23, D24c, D25, D29, D33, D34) and the Plan 19 spec's multi-file pattern ([2026-12-06-pokemap-plan-19-new-trainers-design.md](2026-12-06-pokemap-plan-19-new-trainers-design.md)). Nobody was available to interview. The plan's six open questions are answered with the plan's own recommendations (sharpened where measurement required it); they are marked **recommended, awaiting user confirmation** (Q1-Q6) and listed again under "Questions for the user".
+Design spec for [Plan 14C](../plans/plan-14c-adjacent-maps.md). Requirements come from the plan's requirements and traps, `plans/decisions.md` (D17, D22, D23, D24c, D25, D29, D33, D34) and the Plan 19 spec's multi-file pattern ([2026-12-06-pokemap-plan-19-new-trainers-design.md](2026-12-06-pokemap-plan-19-new-trainers-design.md)). The plan's six open questions are answered with the plan's own recommendations (sharpened where measurement required it), which the user confirmed on 2026-12-08. They are listed under "Questions for the user".
 
 Measurements below are read-only: the GBA subject `Pokemon Game\game`, the PerfPlus checkout `pokecrystal-PerfPlus`, and the code in this worktree. Nothing was written to a subject (D29).
 
@@ -102,7 +102,7 @@ Settled by the plan: GBA create set (trap 1), sibling key set, the layout rule, 
 
 ## Risk tier and process
 
-**High.** CLAUDE.md triggers: writes to subject source repos, atomic multi-file writes, save/discard and session ownership, parsing and error boundaries on decomp source, independently derived numeric oracles (connection offsets), and canvas-core changes (14C-0, 14C-8). The one Medium task is the dialog (14C-9). Full Superpowers workflow per High task with separate spec and quality reviews, Opus-tier: per `delegate`, GPT Astra first, Claude Opus as fallback.
+**High.** CLAUDE.md triggers: writes to subject source repos, atomic multi-file writes, save/discard and session ownership, parsing and error boundaries on decomp source, independently derived numeric oracles (connection offsets), and canvas-core changes (14C-0, 14C-8). The one Medium task is the dialog (14C-9). Full Superpowers workflow per High task with separate spec and quality reviews, Opus-tier per `delegate`.
 
 ## Verification
 
@@ -115,7 +115,7 @@ Settled by the plan: GBA create set (trap 1), sibling key set, the layout rule, 
 7. **Mutation checks (High), recorded in the ledger.** Per task in the plan file. At least: sign flip or wrong span dimension in the offset maths; reciprocal offset not negated; direction set not OR-ed; connection line out of north-south-west-east order; positional const or map line in the wrong group; `layout_version` defaulted; directory rollback skipped; dirty check dropped; fingerprint ignored at commit; handler disposed before swap.
 8. **Build check in WSL (D29, trap 11).** On a scratch clone of each subject (never the subject), create a map off an edge through the app's save, then the `build-check` skill: GBA `make modern`, GBC `make`. Assert the map reached the build: GBA, `<Name>_MapScripts` in the linked map file and the layout in the built layout table; GBC, `<Name>_MapScripts` and `<Name>_Blocks` in `.sym`. A build that already fails on the clean baseline is recorded as pre-existing.
 9. **Live check.** Headless Playwright on both families (scratch clones): pick an edge, slide the ghost, create, reload, see the map in the tree and the world placed where the ghost was, open it and paint, check the neighbour's connection from its side, attempt a refusal (dirty map, name taken).
-10. **Gate.** The full gate (vitest serial through the lock, typecheck, UI build) before any "done" claim.
+10. **Gate.** The `gate` skill passes and CI is green before any "done" claim.
 
 ## Task breakdown
 
