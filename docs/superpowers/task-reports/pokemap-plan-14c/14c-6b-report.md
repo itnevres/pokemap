@@ -1,0 +1,48 @@
+# 14C-6b: `planNewGbcMap`
+
+**Tier: High.** The output is written into game source, and a wrong plan assembles without an error.
+
+**Routing:** the worker implemented this inline instead of delegating, because it is one new file at High tier on a small session budget. The spec and quality reviews went to Codex (`gpt-6.3-astra`, read-only, one run each), because the `agy` binary was not installed.
+
+## What changed
+
+- `packages/core/src/gbc/edit/newMap.ts` is the planner. It reads files and never writes.
+- `packages/core/test/gbc/edit/newMap.test.ts` holds hand-written expected text on a small synthetic project, the refusal cases and the replaced-reader cases.
+- `packages/core/test/gbc/edit/newMap.corpus.test.ts` covers the four directions and the golden `.asm` on a scratch copy of the GBC subject.
+
+## Choices the card did not settle
+
+- A copy source takes its own border block, not the neighbour's (the spec's "a copy source copies the layout's blocks and border only").
+- Without a connection, header fields and the border come from the copy source. A blank source without a neighbour must give all of them, or it is refused with `INVALID_FORM`.
+- Header overrides must be constants the project defines (`phoneFlag`: `TRUE` or `FALSE`).
+- A shared file that is not valid UTF-8 is refused with `GENERATED_UNREADABLE`.
+- A connection the world builder cannot place (a dangling constant anywhere) is refused with `NEIGHBOUR_UNSUPPORTED`.
+
+## Mutation checks
+
+All six were run against `newMap.test.ts` before the review fixes, which did not touch the mutated lines. Each was killed.
+
+| Mutant | A failing test | Failed |
+|---|---|---|
+| Skip the neighbour's direction set | plans seven files with the hand-written text, and writes nothing | 8 |
+| Reciprocal with the wrong sign | plans seven files with the hand-written text, and writes nothing | 1 |
+| Skip the `.blk` | plans seven files with the hand-written text, and writes nothing | 3 |
+| Constant and `maps.asm` line in different groups | plans seven files with the hand-written text, and writes nothing | 10 |
+| Drop the dry parse | refuses GENERATED_UNREADABLE when maps.asm reads back wrong | 6 |
+| Swap width and height | plans seven files with the hand-written text, and writes nothing | 8 |
+
+## Review findings
+
+Fixed: `TILESET_LENGTH` accepted as a tileset; label/constant cross-collisions and `map_const`-derived names not refused; non-UTF-8 bytes rewritten; unchecked header overrides; a dangling constant throwing out of the planner; this report missing.
+
+Not fixed:
+
+- The replaced-reader cases (a dropped flags argument, reversed connection lines) need a reader that is deliberately wrong. Line order is the patcher's job and has its own test.
+- A project with no `data/maps/scripts.asm` throws `ENOENT`, as the GBA planner does for a missing shared file.
+
+## Left open (outside the card's size and value rulings)
+
+- A connected map smaller than `MAP_CONNECTION_PADDING_WIDTH` along the connection axis is allowed. The reviewer reports that the engine's connection strip then starts before the new `.blk`. The spec allows sides of 1 to 255.
+- A tileset override keeps the neighbour's border and fill block ids, which may be outside the new tileset's block count.
+
+The build check in WSL (14C-10) is the place to confirm the first of these.

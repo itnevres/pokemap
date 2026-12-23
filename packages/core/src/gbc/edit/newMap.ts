@@ -3,7 +3,7 @@ import { buildGbcSymbolIndex } from "../../defects/symbols.js";
 import type { Warning } from "../../edit/connections.js";
 import { errorMessage } from "../../errorMessage.js";
 import type { AtomicEntry } from "../../write/atomic.js";
-import { parseNum, stripComment } from "../load/asm.js";
+import { codeLines, parseNum, stripComment } from "../load/asm.js";
 import { parseMapEvents } from "../load/events.js";
 import { parseIncbins, parseIncludes, type IncbinEntry } from "../load/incbin.js";
 import { parseMapAttributes, parseMapConstants, parseMapHeaders, type MapHeaderEntry } from "../load/map.js";
@@ -102,6 +102,15 @@ function overworldLimit(root: string): number | null {
   return null;
 }
 
+/** Every symbol a `map_const NAME` line defines, plus the bare name. */
+const constSymbols = (c: string): string[] => [c, `${c}_WIDTH`, `${c}_HEIGHT`, `MAP_${c}`, `GROUP_${c}`];
+
+/** The `const TILESET_*` names; `TILESET_LENGTH` and other `DEF`s are not tilesets. */
+function tilesetNames(root: string): Set<string> {
+  const lines = codeLines(readFileSync(`${root}/constants/tileset_constants.asm`, "utf8"));
+  return new Set(lines.flatMap((l) => /^\s*const\s+(TILESET_\w+)/.exec(stripComment(l.text))?.[1] ?? []));
+}
+
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** `after` must be `before` plus exactly one entry matching `isNew`; returns that entry. */
@@ -174,16 +183,18 @@ export function planNewGbcMap(
 
   // ---------------------------------------------------------------- collisions
   const symbols = buildGbcSymbolIndex(root);
-  for (const c of [constName, `${constName}_WIDTH`, `${constName}_HEIGHT`, `MAP_${constName}`, `GROUP_${constName}`]) {
-    if (symbols.constants.has(c)) return refuse("NAME_TAKEN", `the constant ${c} is already defined.`);
-  }
-  for (const label of [form.name, ...["MapScripts", "MapEvents", "MapAttributes", "Blocks"].map((s) => `${form.name}_${s}`)]) {
-    if (symbols.labels.has(label)) return refuse("NAME_TAKEN", `the label ${label} is already defined.`);
+  // Labels and constants share one assembler namespace, so each new symbol is checked against both.
+  const labels = ["MapScripts", "MapEvents", "MapAttributes", "Blocks"].map((s) => `${form.name}_${s}`);
+  for (const symbol of [...constSymbols(constName), form.name, ...labels]) {
+    if (symbols.constants.has(symbol) || symbols.labels.has(symbol)) return refuse("NAME_TAKEN", `the symbol ${symbol} is already defined.`);
   }
   for (const m of proj.maps) {
     // `_MapAttributes` is made by a macro, so the label scan cannot see it.
     if (m.name === form.name) return refuse("NAME_TAKEN", `a map named ${form.name} already exists.`);
-    if (m.constName === constName) return refuse("NAME_TAKEN", `the constant ${constName} is already used by the map ${m.name}.`);
+    // The `map_const` macro derives more names, which the label scan cannot see either.
+    const taken = new Set(constSymbols(m.constName));
+    const hit = constSymbols(constName).find((s) => taken.has(s));
+    if (hit !== undefined) return refuse("NAME_TAKEN", `the constant ${hit} is already made by the map ${m.name} (${m.constName}).`);
   }
   const wanted = [`${form.name}.asm`, `${form.name}.blk`].map((f) => f.toLowerCase());
   const clash = readdirSync(`${root}/maps`).find((f) => wanted.includes(f.toLowerCase()));
@@ -217,11 +228,16 @@ export function planNewGbcMap(
   for (const key of HEADER_FIELDS) {
     const value = form.header?.[key] ?? template?.[key];
     if (value === undefined) return refuse("INVALID_FORM", `header field ${key} has no value: there is no neighbour to copy it from, so give it.`);
+    // A number or a stray constant still assembles, into the wrong nibble or table entry.
+    const override = form.header?.[key];
+    if (override !== undefined && !(key === "phoneFlag" ? ["TRUE", "FALSE"].includes(override) : symbols.constants.has(override))) {
+      return refuse("INVALID_FORM", `header field ${key}: "${override}" is not ${key === "phoneFlag" ? "TRUE or FALSE" : "a constant of this project"}.`);
+    }
     header[key] = value;
   }
   const tileset = copyMap ? copyMap.tileset : (source.kind === "blank" ? source.tileset : undefined) ?? neighbour?.tileset;
   if (tileset === undefined) return refuse("INVALID_FORM", "there is no neighbour to copy the tileset from, so give one.");
-  if (!tileset.startsWith("TILESET_") || !symbols.constants.has(tileset)) {
+  if (!tilesetNames(root).has(tileset)) {
     return refuse("INVALID_FORM", `"${tileset}" is not a TILESET_* constant of this project.`);
   }
   const border = form.header?.border ?? (copyMap ?? neighbour)?.border;
@@ -236,7 +252,12 @@ export function planNewGbcMap(
   // ---------------------------------------------------------------- connection
   let link: { forward: NewConnection; back: NewConnection } | undefined;
   if (connection !== undefined) {
-    const checked = checkNewGbcConnection(proj, neighbour!.name, connection.direction, connection.offset, { width, height });
+    let checked: ReturnType<typeof checkNewGbcConnection>;
+    try {
+      checked = checkNewGbcConnection(proj, neighbour!.name, connection.direction, connection.offset, { width, height });
+    } catch (error) {
+      return refuse("NEIGHBOUR_UNSUPPORTED", `cannot place a map beside ${neighbour!.name}: ${errorMessage(error)}`);
+    }
     warnings = checked.warnings;
     const code = checked.refusals[0];
     if (code === "EDGE_TAKEN") {
@@ -277,6 +298,10 @@ export function planNewGbcMap(
   const attributesFile = read("data/maps/attributes.asm");
   const blocksFile = read("data/maps/blocks.asm");
   const scriptsFile = read("data/maps/scripts.asm");
+
+  // Splicing text would rewrite every byte that is not UTF-8.
+  const lossy = [constantsFile, mapsFile, attributesFile, blocksFile, scriptsFile].find((f) => !Buffer.from(f.text, "utf8").equals(f.before));
+  if (lossy) return refuse("GENERATED_UNREADABLE", `${lossy.rel} is not valid UTF-8, so it cannot be patched without changing other bytes.`);
 
   const mapHeader = { name: form.name, tileset, ...header };
   const lastInGroup = groupMaps[groupMaps.length - 1]?.name;

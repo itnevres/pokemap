@@ -53,13 +53,15 @@ const FIXTURE: Record<string, string | Buffer> = {
   "constants/map_constants.asm": CONSTANTS,
   "constants/tileset_constants.asm": lines("\tconst TILESET_JOHTO", "\tconst TILESET_HOUSE"),
   "constants/gfx_constants.asm": lines("DEF MAP_CONNECTION_PADDING_WIDTH EQU 3"),
-  "constants/other.asm": lines("DEF TAKEN_WIDTH EQU 1", "DEF TAKEN_CONST EQU 1"),
+  "constants/other.asm": lines(
+    "DEF TAKEN_WIDTH EQU 1", "DEF TAKEN_CONST EQU 1", "DEF Held_Blocks EQU 1", "DEF MUSIC_Z EQU 1", "DEF TILESET_LENGTH EQU 15",
+  ),
   "ram/wram.asm": lines("wOverworldMapBlocks:: ds 100"),
   "data/maps/maps.asm": MAPS,
   "data/maps/attributes.asm": ATTRIBUTES,
   "data/maps/blocks.asm": BLOCKS,
   "data/maps/scripts.asm": SCRIPTS,
-  "engine/x.asm": lines("Elsewhere_MapScripts:", "\tret"),
+  "engine/x.asm": lines("Elsewhere_MapScripts:", "\tret", "LABELLED_HEIGHT:"),
   "maps/Alpha.blk": Buffer.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
   "maps/Beta.blk": Buffer.from([20, 21, 22, 23, 99]),
   "maps/Gamma.blk": Buffer.alloc(4, 3),
@@ -189,6 +191,15 @@ describe("planNewGbcMap", () => {
     ["NAME_TAKEN", "a derived size constant", { mapConst: "TAKEN" }],
     ["NAME_TAKEN", "a label elsewhere", { name: "Elsewhere" }],
     ["NAME_TAKEN", "a file in another case", { name: "STRAY" }],
+    ["NAME_TAKEN", "a constant that is our label", { name: "Held" }],
+    ["NAME_TAKEN", "a label that is our constant", { mapConst: "LABELLED" }],
+    ["NAME_TAKEN", "a name map_const derives from another map", { mapConst: "ALPHA_WIDTH" }],
+    ["INVALID_FORM", "a size define as tileset", { source: { kind: "blank", width: 2, height: 2, tileset: "TILESET_LENGTH" } }],
+    ["INVALID_FORM", "a numeric header value", { header: { palette: "$10" } }],
+    ["INVALID_FORM", "a phone flag that is no boolean", { header: { phoneFlag: "MUSIC_Z" } }],
+    ["NEIGHBOUR_UNSUPPORTED", "a dangling connection elsewhere", {}, {
+      "data/maps/attributes.asm": ATTRIBUTES.replace("$09, 0\n", "$09, EAST\n\tconnection east, Lost, LOST, 0\n"),
+    }],
     ["INVALID_FORM", "a bad direction", { connection: { neighbour: "Alpha", direction: "up" as "north", offset: 0 } }],
     ["INVALID_FORM", "a fractional offset", { connection: { neighbour: "Alpha", direction: "south", offset: 0.5 } }],
     ["INVALID_FORM", "a fill over a byte", { source: { kind: "blank", width: 2, height: 2, fill: 256 } }],
@@ -218,6 +229,14 @@ describe("planNewGbcMap", () => {
     const p = plan(form({ source: { kind: "blank", width: 5, height: 4 } }));
     expect(p.files).toEqual([]);
     expect(p.refusals[0]).toMatchObject({ code: "SIZE_LIMIT", message: expect.stringMatching(/110 .*100/) });
+  });
+
+  it("refuses a shared file it cannot rewrite byte for byte", () => {
+    const root = fixture();
+    writeFileSync(join(root, "data/maps/maps.asm"), Buffer.concat([Buffer.from("; \xe9\n", "latin1"), Buffer.from(MAPS)]));
+    const p = planNewGbcMap(openGbcProject(root), form());
+    expect(p.files).toEqual([]);
+    expect(p.refusals[0]).toMatchObject({ code: "GENERATED_UNREADABLE", message: expect.stringContaining("UTF-8") });
   });
 
   it("skips the padded check when wOverworldMapBlocks cannot be read", () => {
