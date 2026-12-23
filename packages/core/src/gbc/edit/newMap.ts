@@ -124,8 +124,10 @@ function constNames(root: string, field: keyof typeof FIELD_CONSTANTS): Set<stri
 
 function headerValueFits(root: string, key: (typeof HEADER_FIELDS)[number], value: string, maps: readonly GbcMap[]): boolean {
   if (key === "phoneFlag") return value === "TRUE" || value === "FALSE";
-  // Environments have no common prefix, so only one that a map already uses is taken.
-  if (key === "environment") return maps.some((m) => m.environment === value);
+  // A value a map already uses builds; some (`MUSIC_MAHOGANY_MART`) are `DEF`s, not `const`s.
+  if (maps.some((m) => m[key] === value)) return true;
+  // Environments have no common prefix, so only a used one is taken.
+  if (key === "environment") return false;
   const names = constNames(root, key);
   if (key !== "music") return names.has(value);
   // One song, optionally with the radio tower flag or'd on (the only flag the engine reads).

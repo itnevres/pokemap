@@ -14,7 +14,7 @@
 
 - A copy source takes its own border block, not the neighbour's (the spec's "a copy source copies the layout's blocks and border only").
 - Without a connection, header fields and the border come from the copy source. A blank source without a neighbour must give all of them, or it is refused with `INVALID_FORM`.
-- Header overrides must fit their field: a `const` from the file that defines that field (music may also carry `RADIO_TOWER_MUSIC`), an environment some map already uses, and `TRUE` or `FALSE` for `phoneFlag`.
+- Header overrides must fit their field: a value some map already uses, or a `const` from the file that defines that field (music may also carry `RADIO_TOWER_MUSIC`), only a used value for the environment, and `TRUE` or `FALSE` for `phoneFlag`.
 - A shared file that is not valid UTF-8 is refused with `GENERATED_UNREADABLE`.
 - A connection the world builder cannot place (a dangling constant anywhere) is refused with `NEIGHBOUR_UNSUPPORTED`.
 
@@ -33,7 +33,7 @@ All six were run against `newMap.test.ts` before the review fixes, which did not
 
 ## Review findings
 
-Fixed: `TILESET_LENGTH` accepted as a tileset; label/constant cross-collisions and `map_const`-derived names not refused; non-UTF-8 bytes rewritten; unchecked header overrides; a dangling constant throwing out of the planner; this report missing. A re-review of the fix then found overrides taking another field's constant, a valid music expression refused, and a missing `tileset_constants.asm` throwing. All three are fixed. A third pass found that matching by prefix alone still took unrelated constants and depended on how `RADIO_TOWER_MUSIC` is defined; values are now read from each field's own constants file.
+Fixed: `TILESET_LENGTH` accepted as a tileset; label/constant cross-collisions and `map_const`-derived names not refused; non-UTF-8 bytes rewritten; unchecked header overrides; a dangling constant throwing out of the planner; this report missing. A re-review of the fix then found overrides taking another field's constant, a valid music expression refused, and a missing `tileset_constants.asm` throwing. All three are fixed. A third pass found that matching by prefix alone still took unrelated constants and depended on how `RADIO_TOWER_MUSIC` is defined; values are now read from each field's own constants file. A fourth pass found `MUSIC_MAHOGANY_MART` (a `DEF`) refused, so values already in use are accepted.
 
 Not fixed:
 

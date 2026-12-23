@@ -181,6 +181,11 @@ describe("planNewGbcMap", () => {
     expect(text(p, "attributes.asm")).toBe(`${ATTRIBUTES}\n\tmap_attributes Delta, DELTA, $09, 0\n`);
   });
 
+  it("takes a value a map already uses, however it is defined", () => {
+    const p = plan(form({ header: { music: "MUSIC_B", landmark: "LANDMARK_C" } }));
+    expect(p.refusals).toEqual([]);
+  });
+
   it("takes a music expression", () => {
     const p = plan(form({ header: { music: "RADIO_TOWER_MUSIC | MUSIC_Z", environment: "CAVE", palette: "PALETTE_DAY" } }));
     expect(p.refusals).toEqual([]);
