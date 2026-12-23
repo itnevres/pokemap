@@ -169,7 +169,8 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   const brushSize = editSession && activeTool ? adapter.brushSize?.(activeTool) : null;
   const ghostCell = keyboardInput ? (focused ? cursor : null) : pointerAt ? boundedCell(pointerAt, { ...stage.view, originX: g.origin.x, originY: g.origin.y, cellPx: g.paintCellPx }, g.width, g.height) : null;
   const ghostAt = !placing && !capture && editSession && activeTool ? ghostCell : null;
-  // The adapter is rebuilt each render, so the slot is keyed by what its answer depends on: map, cell, tool and grid.
+  // The adapter is rebuilt each render, so the slot is keyed by what its answer depends on: map, cell, tool, grid
+  // and whatever else the adapter lists in ghostDeps.
   const sparse = useMemo(() => {
     const found = ghostAt && activeTool ? adapter.ghostCells?.(activeTool, ghostAt) : null;
     if (!found) return null;
@@ -178,7 +179,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     const outlined = cells.filter((c) => held.has(`${c.x},${c.y}`));
     return { cells, outlined, key: JSON.stringify([cells, outlined]) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapName, ghostAt?.x, ghostAt?.y, activeTool, adapter.blocks, g.width, g.height]);
+  }, [mapName, ghostAt?.x, ghostAt?.y, activeTool, adapter.blocks, g.width, g.height, ...(adapter.ghostDeps ?? [])]);
   const ghost = !sparse && ghostAt && brushSize ? clipFootprint(ghostAt, brushSize, g.width, g.height) : null;
   const raster = useRasterComposite({ imageUrl, imgRef, stageRef: stage.canvasRef,
     width: g.pixelWidth, height: g.pixelHeight, view: stage.view, viewport: stage.viewport,

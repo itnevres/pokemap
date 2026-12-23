@@ -45,3 +45,11 @@ GBC app (`serve.ts --gbc` with Vite), NewBarkTown: a block picked with the Dropp
 - Code quality: changes. Neither finding was applied.
   - P2, the memo ignores `ghostCells` inputs other than `blocks`, so event outlines can go stale under a still cursor. The card sets the key to cell, tool and staged grid. The Terrain card has to handle this if events can change while its tool is active.
   - P3, the test canvas mock treats `save` and `restore` as no-ops, so leaked style state would not be caught. Every `save` in the diff is paired with a `restore`.
+
+## Review fixes (PR #157)
+
+- P2 fixed: the adapter has a new `ghostDeps` list, which the sparse memo depends on. An adapter whose `ghostCells` reads event data or other captured values lists them there, with a fixed length. This replaces the P2 note above.
+- P3 fixed: the test canvas mock now keeps a `save`/`restore` state stack.
+- New tests: "redraws under a still pointer when a preview dependency changes" and "leaves no dash, alpha or line width behind".
+- Mutants, one lock hold: removing `ghostDeps` from the memo fails the first test; removing the ghost's `restore` fails the second.
+- Gate on the working tree based on 095e5011: lint pass, typecheck pass, affected 1161 passed, 0 failed, 48 files; corpus n/a. Both subject repositories were clean before and after.

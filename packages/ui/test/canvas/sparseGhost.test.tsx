@@ -13,23 +13,35 @@ type Cell = { x: number; y: number };
 type Adapter = MapSurfaceAdapter<Tool, object, never, string, { metatileId: number }>;
 type Props = MapSurfaceProps<Tool, object, never, string, { metatileId: number }>;
 
-// Each rectangle drawn, with the line style in force at that moment.
+// Each rectangle drawn, with the line style in force at that moment. save/restore keep a real state stack, so a
+// drawing that leaks its dash, alpha or line width is visible.
+const stack: { lineWidth: number; globalAlpha: number; dash: number[] }[] = [];
 let dash: number[] = [];
+let alphas: number[] = [];
 let fills: number[][] = [];
 let strokes: { rect: number[]; width: number; dashed: boolean }[] = [];
 const context = {
-  lineWidth: 0, clearRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(),
+  lineWidth: 1, globalAlpha: 1, clearRect: vi.fn(), drawImage: vi.fn(),
+  save() { stack.push({ lineWidth: context.lineWidth, globalAlpha: context.globalAlpha, dash }); },
+  restore() {
+    const state = stack.pop();
+    if (!state) return;
+    context.lineWidth = state.lineWidth; context.globalAlpha = state.globalAlpha; dash = state.dash;
+  },
   getImageData: vi.fn(() => ({ data: new Uint8ClampedArray(4) })), putImageData: vi.fn(),
   setLineDash: (next: number[]) => { dash = next; },
-  fillRect: (...rect: number[]) => { fills.push(rect); },
+  fillRect: (...rect: number[]) => { fills.push(rect); alphas.push(context.globalAlpha); },
   strokeRect(...rect: number[]) { strokes.push({ rect, width: context.lineWidth, dashed: dash.length > 0 }); },
 };
-const forget = () => { fills = []; strokes = []; context.drawImage.mockClear(); };
+const forget = () => { fills = []; alphas = []; strokes = []; context.drawImage.mockClear(); };
 
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
   forget();
+  Object.assign(context, { lineWidth: 1, globalAlpha: 1 });
+  dash = [];
+  stack.length = 0;
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
@@ -94,6 +106,23 @@ describe("sparse ghost", () => {
     host.hover(0, 0);
     // (1,1) is not a changed cell, so it gets no outline.
     expect(strokes).toEqual([...RECTS.map(ghost), { rect: RECTS[1], width: 4, dashed: false }]);
+  });
+  it("leaves no dash, alpha or line width behind", () => {
+    const host = mount({ ghostCells: slot(CELLS, [CELLS[1]!]) });
+    host.hover(0, 0);
+    expect(alphas).toEqual([0.2, 0.2, 0.2]);
+    expect({ lineWidth: context.lineWidth, globalAlpha: context.globalAlpha, dash, open: stack.length })
+      .toEqual({ lineWidth: 1, globalAlpha: 1, dash: [], open: 0 });
+  });
+  it("redraws under a still pointer when a preview dependency changes", () => {
+    const preview = (held: Cell[]) => ({ ghostCells: slot(CELLS, held), ghostDeps: [held] });
+    const host = mount(preview([]));
+    host.hover(0, 0);
+    expect(strokes).toEqual(RECTS.map(ghost));
+    forget();
+    // Event data moved: same cell, tool and grid.
+    host.update({ adapter: { ...host.props.adapter, ...preview([CELLS[0]!]) } });
+    expect(strokes).toEqual([...RECTS.map(ghost), { rect: RECTS[0], width: 4, dashed: false }]);
   });
   it("redraws for another set of cells, and only then", () => {
     const ghostCells = vi.fn((_tool: Tool, cell: Cell) => ({ cells: cell.x === 2 ? [CELLS[2]!] : [CELLS[0]!], outlined: [] as Cell[] }));

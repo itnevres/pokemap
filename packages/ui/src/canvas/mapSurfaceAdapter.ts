@@ -38,8 +38,12 @@ export interface MapSurfaceAdapter<Tool extends MapTool, Body, Event, Stamp, Hov
   captureStamp(rect: CellRect): Stamp | null;
   brushSize(tool: Tool): { width: number; height: number } | null;
   /** A scattered ghost in place of the rectangle, both lists in paint cells: what a click at `cell` would change, and
-   * the subset holding events. null keeps the brushSize footprint. Called once per cell, tool and `blocks` value. */
+   * the subset holding events. null keeps the brushSize footprint. Called once per cell, tool, `blocks` value and
+   * `ghostDeps`. */
   ghostCells?(tool: Tool, cell: Point): { cells: readonly Point[]; outlined: readonly Point[] } | null;
+  /** Everything else `ghostCells` reads (event data, terrain choice): a hook dependency list, so keep its length
+   * fixed and each entry's identity stable until its value changes. */
+  ghostDeps?: readonly unknown[];
   encounters: { family: Parameters<typeof import("../encounters/useMapEncounterSummaries.js").useMapEncounterSummaries>[1];
     side: BorderSide; band: number; unitPx: number; time?: EncounterBorderProps["time"]; legendHint: string };
 }
