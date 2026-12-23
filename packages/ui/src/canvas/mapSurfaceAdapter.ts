@@ -44,6 +44,8 @@ export interface MapSurfaceAdapter<Tool extends MapTool, Body, Event, Stamp, Hov
   /** Everything else `ghostCells` reads (event data, terrain choice): a hook dependency list, so keep its length
    * fixed and each entry's identity stable until its value changes. */
   ghostDeps?: readonly unknown[];
+  /** Terrain strokes: what the event notice needs (canvas/terrain.ts). */
+  terrain?: ReturnType<typeof import("./terrain.js").terrainSlots>["terrain"];
   encounters: { family: Parameters<typeof import("../encounters/useMapEncounterSummaries.js").useMapEncounterSummaries>[1];
     side: BorderSide; band: number; unitPx: number; time?: EncounterBorderProps["time"]; legendHint: string };
 }

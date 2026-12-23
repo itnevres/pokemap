@@ -16,6 +16,8 @@ export interface TerrainPanelProps {
   /** The brush currently in hand; null until one is picked. */
   selectedId: string | null;
   mode: "paint" | "erase";
+  /** The selected brush when it can be used on the open map, else null. */
+  onBrush?: (brush: TerrainBrush | null) => void;
   onSelect(id: string | null): void;
   onMode(mode: "paint" | "erase"): void;
   /** Thumbnail of a brush's centre block (role 255); absent renders no picture. */
@@ -37,7 +39,7 @@ function incompatibility(brush: TerrainBrush, family: "gba" | "gbc", tilesetFile
   return result.compatible ? null : result.reason ?? null;
 }
 
-export function TerrainPanel({ family, library, tilesetFiles, split, selectedId, mode, onSelect, onMode, thumbnailSrc, editorContext }: TerrainPanelProps): React.JSX.Element {
+export function TerrainPanel({ family, library, tilesetFiles, split, selectedId, mode, onBrush, onSelect, onMode, thumbnailSrc, editorContext }: TerrainPanelProps): React.JSX.Element {
   const [brushes, setBrushes] = useState<TerrainBrush[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -74,6 +76,14 @@ export function TerrainPanel({ family, library, tilesetFiles, split, selectedId,
       .catch((error: unknown) => { if (!cancelled) setListError(errorMessage(error)); });
     return () => { cancelled = true; };
   }, [library]);
+
+  // The canvas paints with the chosen brush only while it is usable on the open map.
+  const chosen = brushes?.find((item) => item.id === selectedId);
+  const usable = chosen && incompatibility(chosen, family, tilesetFiles, split) === null && validateBrush(chosen).length === 0 ? chosen : null;
+  useEffect(() => {
+    onBrush?.(usable);
+    return () => onBrush?.(null);
+  }, [usable, onBrush]);
 
   const commitDelete = async (brush: TerrainBrush) => {
     setActionError(null);

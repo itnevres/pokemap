@@ -9,6 +9,7 @@ import type { MapCanvasProps, EventRef } from "../components/MapCanvas.js";
 import type { MapSurfaceAdapter } from "../canvas/mapSurfaceAdapter.js";
 import { captureRectStamp, footprintTargets } from "../canvas/cells.js";
 import { eventAt, firstEventAt, type EventLists } from "../canvas/events.js";
+import { terrainSlots } from "../canvas/terrain.js";
 import { EventsLegendItems } from "../shared/LegendBar.js";
 import { useTilesetVersion } from "../shared/tilesetVersion.js";
 import { BORDER_BAND, borderSideFromConnections, gbaDirToCompass, type CompassDir } from "../encounters/borderSide.js";
@@ -60,10 +61,19 @@ export function useGbaMapSurface({ data, editSession, activeTool }: Pick<MapCanv
     ...raster, layoutName: layout.name, blockWidth: layout.width, blockHeight: layout.height,
     originX: origin.x, originY: origin.y, outOfRangeCount: 0, blocks,
   });
+  const eventNames = (cells: readonly { x: number; y: number }[]) => {
+    const held = new Set(cells.map((c) => `${c.x},${c.y}`));
+    const names = <E extends { x: unknown; y: unknown }>(kind: string, list: readonly E[], label: (e: E) => unknown) =>
+      list.flatMap((e, index) => held.has(`${Number(e.x)},${Number(e.y)}`) ? [`${kind} #${index} ${String(label(e))}`] : []);
+    return [...names("object", map.objectEvents, (e) => e.graphicsId), ...names("warp", map.warpEvents, (e) => `\u2192 ${e.destMap}`),
+      ...names("coord", map.coordEvents, () => "trigger"), ...names("bg", map.bgEvents, (e) => e.type)];
+  };
   /** The apply body a pencil/bucket/collision stroke sends at a block; null when there is nothing to send.
    *  rect/shift are applied once, at mouseup (MapSurface.finishStroke). */
   const paintBody = (activeTool: NonNullable<MapCanvasProps["activeTool"]>, { x: bx, y: by }: { x: number; y: number }): PaintApplyBody | null => {
-    if (activeTool.kind === "pencil") {
+    if (activeTool.kind === "terrain") {
+      return { tool: "terrain", brushId: activeTool.brush.id, mode: activeTool.mode, targets: [{ x: bx, y: by }] };
+    } else if (activeTool.kind === "pencil") {
       return { tool: "pencil", targets: footprintTargets({ x: bx, y: by }, activeTool.stamp, layout.width, layout.height),
         stamp: activeTool.stamp, origin: { x: bx, y: by } };
     } else if (activeTool.kind === "bucket") {
@@ -126,6 +136,7 @@ export function useGbaMapSurface({ data, editSession, activeTool }: Pick<MapCanv
         {hover.mark ? ` \u00b7 ${hover.mark.kind}: ${hover.mark.label}` : ""}
       </> : <>Hover the map&hellip;</> },
     ],
+    ...terrainSlots(blocks, layout.width, layout.height, eventNames, map),
     paintBody,
     finishBody: (tool, start, end) => {
       // A zero-length shift is a harmless no-op server-side, with no undo entry.
