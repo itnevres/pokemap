@@ -61,7 +61,10 @@ export interface NewGbcMapReaders {
   parseMapEvents: typeof parseMapEvents;
 }
 
-export interface NewGbcMapPlan { files: AtomicEntry[]; warnings: Warning[]; refusals: NewGbcMapRefusal[] }
+/** `SIDE_UNDER_PADDING`: a connected map is thinner than the connection strip, which then runs past its `.blk`. */
+export type NewGbcMapWarning = Warning | "SIDE_UNDER_PADDING";
+
+export interface NewGbcMapPlan { files: AtomicEntry[]; warnings: NewGbcMapWarning[]; refusals: NewGbcMapRefusal[] }
 
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const CONST_RE = /^[A-Z][A-Z0-9_]*$/;
@@ -104,6 +107,38 @@ function overworldLimit(root: string): number | null {
 
 /** Every symbol a `map_const NAME` line defines, plus the bare name. */
 const constSymbols = (c: string): string[] => [c, `${c}_WIDTH`, `${c}_HEIGHT`, `MAP_${c}`, `GROUP_${c}`];
+
+/**
+ * The constants `constants/` macros build from their argument (`trainerclass`,
+ * `add_tm`, `endgroup`...), which the symbol index cannot see.
+ */
+function macroConstants(root: string): Set<string> {
+  const out = new Set<string>();
+  const slots = { add_tm: 0, add_hm: 0, add_mt: 0 };
+  let group = "";
+  const dir = `${root}/constants`;
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".asm")).sort()) {
+    for (const line of codeLines(readFileSync(`${dir}/${file}`, "utf8"))) {
+      const m = /^\s*(trainerclass|shift_const|add_tmnum|add_tm|add_hm|add_mt|newgroup|endgroup)\b[ \t]*(\w*)/.exec(stripComment(line.text));
+      if (!m) continue;
+      const [, macro, arg] = m as unknown as [string, string, string];
+      if (macro === "endgroup") out.add(`NUM_${group}_MAPS`);
+      // No argument: the `\1` use inside a macro's own body.
+      if (arg === "") continue;
+      if (macro === "trainerclass" || macro === "shift_const") out.add(arg);
+      else if (macro === "newgroup") {
+        group = arg;
+        out.add(`MAPGROUP_${arg}`);
+      } else out.add(`${arg}_TMNUM`);
+      if (macro === "add_tm" || macro === "add_hm" || macro === "add_mt") {
+        const kind = macro.slice(4).toUpperCase();
+        if (kind !== "MT") out.add(`${kind}_${arg}`);
+        out.add(`${kind}${String(++slots[macro]).padStart(2, "0")}_MOVE`);
+      }
+    }
+  }
+  return out;
+}
 
 /** Where each header field's values are defined, and how they are named. */
 const FIELD_CONSTANTS = {
@@ -165,7 +200,7 @@ export function planNewGbcMap(
   form: NewGbcMapForm,
   options: { readers?: Partial<NewGbcMapReaders> } = {},
 ): NewGbcMapPlan {
-  let warnings: Warning[] = [];
+  let warnings: NewGbcMapWarning[] = [];
   const refuse = (code: NewGbcMapRefusalCode, message: string): NewGbcMapPlan =>
     ({ files: [], warnings, refusals: [{ code, message }] });
   const root = proj.root;
@@ -207,10 +242,11 @@ export function planNewGbcMap(
 
   // ---------------------------------------------------------------- collisions
   const symbols = buildGbcSymbolIndex(root);
+  const made = macroConstants(root);
   // Labels and constants share one assembler namespace, so each new symbol is checked against both.
   const labels = ["MapScripts", "MapEvents", "MapAttributes", "Blocks"].map((s) => `${form.name}_${s}`);
   for (const symbol of [...constSymbols(constName), form.name, ...labels]) {
-    if (symbols.constants.has(symbol) || symbols.labels.has(symbol)) return refuse("NAME_TAKEN", `the symbol ${symbol} is already defined.`);
+    if (symbols.constants.has(symbol) || symbols.labels.has(symbol) || made.has(symbol)) return refuse("NAME_TAKEN", `the symbol ${symbol} is already defined.`);
   }
   for (const m of proj.maps) {
     // `_MapAttributes` is made by a macro, so the label scan cannot see it.
@@ -304,6 +340,7 @@ export function planNewGbcMap(
         `offset ${connection.offset} leaves the new ${width}x${height} map off ${neighbour!.name}'s ${connection.direction} edge ` +
         `(${neighbour!.width}x${neighbour!.height}); the two maps must share at least one block.`);
     }
+    if (Math.min(width, height, neighbour!.width, neighbour!.height) < (pad ?? 3)) warnings = [...warnings, "SIDE_UNDER_PADDING"];
     const back = gbcReciprocal(connection.direction, connection.offset);
     link = {
       forward: { direction: connection.direction, targetName: form.name, targetConst: constName, offset: connection.offset },

@@ -58,6 +58,9 @@ const FIXTURE: Record<string, string | Buffer> = {
   "constants/other.asm": lines(
     "DEF TAKEN_WIDTH EQU 1", "DEF TAKEN_CONST EQU 1", "DEF Held_Blocks EQU 1", "DEF MUSIC_MAIL EQU 1", "DEF TILESET_LENGTH EQU 15",
   ),
+  "constants/macro_made.asm": lines(
+    "\ttrainerclass FALKNER", "\tshift_const EAST", "\tadd_tm CURSE", "\tadd_hm CUT ; 2", "add_mt ICE_BEAM",
+  ),
   "ram/wram.asm": lines("wOverworldMapBlocks:: ds 100"),
   "data/maps/maps.asm": MAPS,
   "data/maps/attributes.asm": ATTRIBUTES,
@@ -207,6 +210,17 @@ describe("planNewGbcMap", () => {
     ["NAME_TAKEN", "a constant that is our label", { name: "Held" }],
     ["NAME_TAKEN", "a label that is our constant", { mapConst: "LABELLED" }],
     ["NAME_TAKEN", "a name map_const derives from another map", { mapConst: "ALPHA_WIDTH" }],
+    ["NAME_TAKEN", "a trainerclass constant", { mapConst: "FALKNER" }],
+    ["NAME_TAKEN", "a shift_const constant", { mapConst: "EAST" }],
+    ["NAME_TAKEN", "an add_tm item", { mapConst: "TM_CURSE" }],
+    ["NAME_TAKEN", "an add_tm flag", { mapConst: "CURSE_TMNUM" }],
+    ["NAME_TAKEN", "an add_tm move alias", { mapConst: "TM01_MOVE" }],
+    ["NAME_TAKEN", "an add_hm item", { mapConst: "HM_CUT" }],
+    ["NAME_TAKEN", "an add_hm move alias", { mapConst: "HM01_MOVE" }],
+    ["NAME_TAKEN", "an add_mt flag", { mapConst: "ICE_BEAM_TMNUM" }],
+    ["NAME_TAKEN", "an add_mt move alias", { mapConst: "MT01_MOVE" }],
+    ["NAME_TAKEN", "a newgroup constant", { mapConst: "MAPGROUP_CAVES" }],
+    ["NAME_TAKEN", "an endgroup count", { mapConst: "NUM_CAVES_MAPS" }],
     ["INVALID_FORM", "a size define as tileset", { source: { kind: "blank", width: 2, height: 2, tileset: "TILESET_LENGTH" } }],
     ["INVALID_FORM", "a numeric header value", { header: { palette: "$10" } }],
     ["INVALID_FORM", "a phone flag that is no boolean", { header: { phoneFlag: "MUSIC_Z" } }],
@@ -240,6 +254,23 @@ describe("planNewGbcMap", () => {
     const p = plan(form(over), edits);
     expect(p.refusals.map((r) => r.code)).toEqual([code]);
     expect(p.files).toEqual([]);
+  });
+
+  const thin: [string, number, number, string, boolean][] = [
+    ["both maps have sides of 3 or more", 3, 3, "Alpha", false],
+    ["the new map is under 3 wide", 2, 3, "Alpha", true],
+    ["the new map is under 3 high", 3, 2, "Alpha", true],
+    ["the neighbour has a side under 3", 3, 3, "Beta", true],
+  ];
+  it.each(thin)("warns SIDE_UNDER_PADDING only when needed: %s", (_what, width, height, neighbour, warns) => {
+    const p = plan(form({ source: { kind: "blank", width, height }, connection: { neighbour, direction: "south", offset: 0 } }));
+    expect(p.refusals).toEqual([]);
+    expect(p.warnings.includes("SIDE_UNDER_PADDING")).toBe(warns);
+  });
+
+  it("does not warn about a thin map without a connection", () => {
+    const p = plan(form({ source: { kind: "copy", fromMap: "Gamma" }, connection: undefined }));
+    expect(p.warnings).toEqual([]);
   });
 
   it("limits the padded size to wOverworldMapBlocks, with the numbers", () => {

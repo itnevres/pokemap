@@ -42,7 +42,9 @@ Not fixed:
 
 ## Left open (outside the card's size and value rulings)
 
-- A connected map smaller than `MAP_CONNECTION_PADDING_WIDTH` along the connection axis is allowed. The reviewer reports that the engine's connection strip then starts before the new `.blk`. The spec allows sides of 1 to 255.
 - A tileset override keeps the neighbour's border and fill block ids, which may be outside the new tileset's block count.
 
-The build check in WSL (14C-10) is the place to confirm the first of these.
+## Driver review fix
+
+- `NAME_TAKEN` missed the constants that `constants/` macros build from their argument (`trainerclass`, `shift_const`, `add_tm`, `add_hm`, `add_mt`, `add_tmnum`, `newgroup`, `endgroup`). `macroConstants` in the planner now collects them. A one-off run on a scratch copy of the GBC subject refused all the reviewer's cases.
+- A connection where either map has a side under `MAP_CONNECTION_PADDING_WIDTH` (3) is still planned, and now carries the warning `SIDE_UNDER_PADDING`. The build check in WSL (14C-10) is the place to confirm what the engine does with such a strip.
