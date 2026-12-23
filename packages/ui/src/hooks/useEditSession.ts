@@ -66,6 +66,8 @@ export interface UseEditSessionResult {
    *  `blocks` deliberately isn't touched -- the just-committed blocks ARE
    *  now what's on disk, so they stay exactly as they are. */
   markClean(): void;
+  /** See `EditSessionCore.revision`. */
+  revision?(): number;
   /** Task 14: thin client faces for the `/event/move|add|delete` routes
    *  (Task 9) -- mirror undo/redo's own `Promise<void>` shape (the caller
    *  reads updated state off this hook's own return value afterward, not
@@ -249,7 +251,7 @@ function applySessionResponse(
  */
 export function useEditSession(mapName: string | null, initialBlocks?: Block[], initialMap?: MapData): UseEditSessionResult & EventCreateSession & BlockEditSession {
   const seed = useMemo<GbaSessionState>(() => ({ blocks: initialBlocks ?? [], border: [] as Block[], map: initialMap }), [initialBlocks, initialMap]);
-  const { state, isDirty, canUndo, canRedo, post, load, apply, barrier, discard, markClean } = useEditSessionCore("/api/edit", mapName, seed);
+  const { state, isDirty, canUndo, canRedo, post, load, apply, barrier, discard, markClean, revision } = useEditSessionCore("/api/edit", mapName, seed);
   const { blocks, border, map, primaryCount, secondaryCount } = state;
 
   // The core derives the live view from map/seed identity and guards every reply with its issue ticket.
@@ -347,7 +349,7 @@ export function useEditSession(mapName: string | null, initialBlocks?: Block[], 
 
   const applyFlags = useCallback((flags: { isDirty: boolean; canUndo: boolean; canRedo: boolean }) => { apply(flags); }, [apply]);
 
-  return { blocks, border, map, primaryCount, secondaryCount, isDirty, canUndo, canRedo, beginStroke, applyPaint, endStroke, undo, redo, markClean, createEvent, barrier, blockCheck, blockPreview, blockApply, moveEvent, addEvent, deleteEvent, applyExternalMapUpdate, applyFlags, discard };
+  return { blocks, border, map, primaryCount, secondaryCount, isDirty, canUndo, canRedo, beginStroke, applyPaint, endStroke, undo, redo, markClean, revision, createEvent, barrier, blockCheck, blockPreview, blockApply, moveEvent, addEvent, deleteEvent, applyExternalMapUpdate, applyFlags, discard };
 }
 
 /** Indicator responses use the same map/dirty payload as event operations. */

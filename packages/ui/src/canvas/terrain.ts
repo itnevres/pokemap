@@ -9,7 +9,7 @@ export interface TerrainTool { kind: "terrain"; brush: TerrainBrush; mode: "pain
 const isTerrainTool = (tool: MapTool): tool is TerrainTool => tool.kind === "terrain";
 
 /** The terrain adapter slots both families share. `eventNames` takes paint cells; `eventData` is the raw event
- *  data, stable until an event changes. */
+ *  data, stable until an event changes: the ghost's outlines follow it. */
 export function terrainSlots<B extends { metatileId: number }>(
   blocks: B[], width: number, height: number, eventNames: (cells: readonly Point[]) => string[], eventData: unknown,
 ) {
@@ -21,7 +21,6 @@ export function terrainSlots<B extends { metatileId: number }>(
     },
     ghostDeps: [eventData],
     terrain: {
-      eventData,
       eventNames,
       /** One queued body applied to `grid`, a copy the caller carries through a stroke. */
       apply: (grid: unknown, tool: MapTool, body: unknown) => isTerrainTool(tool)

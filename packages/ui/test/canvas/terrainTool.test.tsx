@@ -6,11 +6,13 @@ import type { GbcMapPayload } from "@pokemap/core/gbc/wire";
 import type { GbcMapEvents } from "@pokemap/core/gbc/model/types";
 import { MapCanvas } from "../../src/components/MapCanvas.js";
 import { MapEditingWorkspace } from "../../src/components/MapEditingWorkspace.js";
+import { useEditSession } from "../../src/hooks/useEditSession.js";
 import { useMapEditing } from "../../src/hooks/useMapEditing.js";
 import type { MapLayoutData } from "../../src/hooks/useMapLayout.js";
 import type { UseEditSessionResult } from "../../src/hooks/useEditSession.js";
 import { GbcMapCanvas } from "../../src/gbc/GbcMapCanvas.js";
 import { GbcMapEditing } from "../../src/gbc/GbcMapEditing.js";
+import { useGbcEditSession } from "../../src/gbc/hooks/useGbcEditSession.js";
 import type { UseGbcEditSessionResult } from "../../src/gbc/hooks/useGbcEditSession.js";
 
 vi.mock("../../src/encounters/useMapEncounterSummaries.js", () => ({
@@ -33,7 +35,7 @@ const gbaData = (objects: { x: number; y: number }[]): MapLayoutData => ({
   split: { version: "emerald", tiles: 512, metatiles: 512, pals: 6 }, blocks: grid().map((b) => ({ ...b, behavior: 0 })), primaryCount: 512, secondaryCount: 0, tilesetFiles: ["t"],
 } as unknown as MapLayoutData);
 const gbcEvents = (objects: { x: number; y: number }[]): GbcMapEvents => ({ warps: [], coords: [], bgs: [], sceneScripts: [], callbacks: [], objectConsts: [],
-  objects: objects.map((o) => ({ ...o, sprite: "SPRITE_BOY", movement: "M", radiusX: 0, radiusY: 0, hour1: "-1", hour2: "-1", palette: "0", objectType: "T", sightRange: 0, script: "S", eventFlag: "-1" })) }) as unknown as GbcMapEvents;
+  objects: objects.map((o) => ({ ...o, sprite: "SPRITE_BOY", movement: "M", radiusX: 0, radiusY: 0, hour1: "-1", hour2: "-1", palette: "0", objectType: "T", sightRange: 0, script: "S", eventFlag: "-1", moveData: "M", lineIndex: 0 })) }) as unknown as GbcMapEvents;
 const gbcData = (events: GbcMapEvents): GbcMapPayload & { tilesetFiles: string[] } => ({
   family: "gbc",
   map: { name: "A", constName: "A", group: 1, number: 1, width: 5, height: 5, blkPath: "a.blk", tileset: "T", environment: "E", landmark: "L", music: "X",
@@ -44,8 +46,9 @@ const gbcData = (events: GbcMapEvents): GbcMapPayload & { tilesetFiles: string[]
 });
 
 let fills: number[][] = [];
+let outlines: number[][] = []; // the 4px strokes: cells that hold an event
 const context = { imageSmoothingEnabled: true, drawImage: vi.fn(), clearRect: vi.fn(), putImageData: vi.fn(), save: vi.fn(), restore: vi.fn(),
-  strokeRect: vi.fn(), fillRect: (...rect: number[]) => { fills.push(rect); }, setLineDash: vi.fn(),
+  lineWidth: 0, strokeRect: (...rect: number[]) => { if (context.lineWidth === 4) outlines.push(rect); }, fillRect: (...rect: number[]) => { fills.push(rect); }, setLineDash: vi.fn(),
   getImageData: vi.fn((_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h })) };
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -59,13 +62,13 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.cle
 
 const VIEW = { zoom: 1 as const, pan: { x: 0, y: 0 } };
 type Mode = "paint" | "erase";
-interface Options { blocks?: ReturnType<typeof grid>; events?: { x: number; y: number }[]; mode?: Mode; canRedo?: boolean; mapName?: string }
+interface Options { blocks?: ReturnType<typeof grid>; events?: { x: number; y: number }[]; mode?: Mode; canUndo?: boolean; mapName?: string }
 
 function session() {
   const log: string[] = [];
   const note = (name: string) => vi.fn(async (..._: unknown[]) => { log.push(name); });
   return { log, beginStroke: note("begin"), applyPaint: note("apply"), endStroke: note("end"), undo: note("undo"), redo: note("redo"),
-    discard: note("discard"), moveEvent: note("move"), addEvent: note("add"), deleteEvent: note("delete"), markClean: vi.fn(), applyExternalMapUpdate: vi.fn(), isDirty: false, canUndo: true };
+    discard: note("discard"), moveEvent: note("move"), addEvent: note("add"), deleteEvent: note("delete"), markClean: vi.fn(), applyExternalMapUpdate: vi.fn(), isDirty: false, canUndo: true, revision: () => 0 };
 }
 /** `step` is what `eventCellPx` counts in: GBA events are on metatiles, GBC events on 16px steps. */
 const FAMILIES = [
@@ -74,7 +77,7 @@ const FAMILIES = [
     element(s: ReturnType<typeof session>, o: Options) {
       const data = stable(["gba", o.events], () => gbaData(o.events ?? []));
       return <MapCanvas mapName={o.mapName ?? "A"} data={data} view={VIEW} activeTool={stable(["tool", "gba", o.mode], () => ({ kind: "terrain" as const, brush: brush("gba"), mode: o.mode ?? "paint" }))}
-        editSession={{ ...s, canRedo: !!o.canRedo, blocks: o.blocks ?? BLANK, border: [], map: data.map } as unknown as UseEditSessionResult} />;
+        editSession={{ ...s, canUndo: o.canUndo ?? true, blocks: o.blocks ?? BLANK, border: [], map: data.map } as unknown as UseEditSessionResult} />;
     },
   },
   {
@@ -83,7 +86,7 @@ const FAMILIES = [
       // The GBA-style cell coordinates of the tests become the block's top-left step.
       const events = stable(["gbc", o.events], () => gbcEvents((o.events ?? []).map((e) => ({ x: 2 * e.x, y: 2 * e.y }))));
       return <GbcMapCanvas mapName={o.mapName ?? "A"} data={stable(["gbcData", o.events], () => gbcData(events))} time="day" view={VIEW} activeTool={stable(["tool", "gbc", o.mode], () => ({ kind: "terrain" as const, brush: brush("gbc"), mode: o.mode ?? "paint" }))}
-        editSession={{ ...s, canRedo: !!o.canRedo, blocks: o.blocks ?? BLANK, events } as unknown as UseGbcEditSessionResult} />;
+        editSession={{ ...s, canUndo: o.canUndo ?? true, blocks: o.blocks ?? BLANK, events } as unknown as UseGbcEditSessionResult} />;
     },
   },
 ];
@@ -110,7 +113,7 @@ describe.each(FAMILIES)("$family terrain tool", ({ family, px, name, element }) 
     return {
       s, canvas,
       update(next: Options) { opts = { ...opts, ...next }; host.rerender(element(s, opts)); },
-      hover(x: number, y: number) { fills = []; fireEvent.mouseMove(canvas, at(x, y, 0)); },
+      hover(x: number, y: number) { fills = []; outlines = []; fireEvent.mouseMove(canvas, at(x, y, 0)); },
       async stroke(...cells: [number, number][]) {
         const ends = s.endStroke.mock.calls.length + 1;
         fireEvent.mouseDown(canvas, at(...cells[0]!));
@@ -129,6 +132,12 @@ describe.each(FAMILIES)("$family terrain tool", ({ family, px, name, element }) 
     const view = mount({ blocks: grid({ "1,2": 1 }) });
     view.hover(2, 2);
     expect(fills).toEqual([rect(1, 2), rect(2, 2)]);
+  });
+
+  it("outlines the changed cells that hold an event", () => {
+    const view = mount({ blocks: grid({ "1,2": 1 }), events: [{ x: 1, y: 2 }] });
+    view.hover(2, 2);
+    expect(outlines).toEqual([rect(1, 2)]);
   });
 
   it("previews on the staged grid as it is after an apply", () => {
@@ -201,15 +210,37 @@ describe.each(FAMILIES)("$family terrain tool", ({ family, px, name, element }) 
     expect(notice()).toBeNull();
   });
 
-  it.each([
-    ["any other undo", { canRedo: true }],
-    ["a map switch", { mapName: "B" }],
-    ["an event change", { events: [{ x: 3, y: 3 }] }],
-  ] as [string, Options][])("the notice goes away on %s", async (_label, next) => {
+  it("the notice goes away on a map switch", async () => {
     const view = mount({ events: [{ x: 2, y: 2 }] });
     await view.stroke([2, 2]);
     expect(notice()).not.toBeNull();
-    view.update(next);
+    view.update({ mapName: "B" });
+    expect(notice()).toBeNull();
+  });
+
+  it("with nothing to undo, the notice's Undo sends nothing", async () => {
+    const view = mount({ events: [{ x: 2, y: 2 }] });
+    await view.stroke([2, 2]);
+    view.update({ canUndo: false });
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(view.s.undo).not.toHaveBeenCalled();
+    expect(notice()).toBeNull();
+  });
+
+  it.each(["endStroke", "applyPaint"] as const)("a map switch drops the grid carried from a stroke whose %s was still in flight", async (held) => {
+    const view = mount({ events: [{ x: 1, y: 2 }] });
+    let release!: () => void;
+    view.s[held].mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));
+    for (const cell of [[1, 2], [4, 4]] as [number, number][]) { // the second stroke queues behind the first
+      fireEvent.mouseDown(view.canvas, at(...cell)); fireEvent.mouseUp(view.canvas, at(...cell, 0));
+      await act(async () => {});
+    }
+    view.update({ mapName: "B" });
+    view.update({ mapName: "A" }); // the staged grid is still blank, so (2,2) has no neighbour to repair
+    fireEvent.mouseDown(view.canvas, at(2, 2)); fireEvent.mouseUp(view.canvas, at(2, 2, 0));
+    await act(async () => { release(); }); // the old stroke's reply lands only now
+    await waitFor(() => expect(sent(view.s)).toContainEqual(body(2, 2)));
+    await act(async () => {});
     expect(notice()).toBeNull();
   });
 
@@ -218,6 +249,62 @@ describe.each(FAMILIES)("$family terrain tool", ({ family, px, name, element }) 
     await view.stroke([2, 2]);
     await view.stroke([4, 4]);
     expect(notice()).toBeNull();
+  });
+
+  // The real session hooks: every change to the undo stack made after the stroke retires the notice.
+  describe("against the real session", () => {
+    async function mountReal() {
+      const events = family === "gbc" ? gbcEvents([{ x: 4, y: 4 }]) : gbcEvents([]);
+      const data = gbaData([{ x: 2, y: 2 }]);
+      const posts: string[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method !== "POST") return { ok: false, status: 404, json: async () => ({}) };
+        posts.push(url.slice(url.indexOf("/A/") + 2));
+        const flags = { isDirty: true, canUndo: true, canRedo: false };
+        return { ok: true, status: 200, json: async () => family === "gba"
+          ? { blocks: BLANK, border: [], map: data.map, ...flags } : { blocks: BLANK, events, ...flags } };
+      }));
+      const tool = { kind: "terrain" as const, brush: brush(family), mode: "paint" as const };
+      let gba!: ReturnType<typeof useEditSession>;
+      let gbc!: ReturnType<typeof useGbcEditSession>;
+      const gbcPayload = gbcData(events);
+      function Gba() {
+        gba = useEditSession("A", data.blocks, data.map);
+        return <MapCanvas mapName="A" data={data} view={VIEW} activeTool={tool} editSession={gba} />;
+      }
+      function Gbc() {
+        gbc = useGbcEditSession("A", gbcPayload.blocks, events);
+        return <GbcMapCanvas mapName="A" data={gbcPayload} time="day" view={VIEW} activeTool={tool} editSession={gbc} />;
+      }
+      const host = render(family === "gba" ? <Gba /> : <Gbc />);
+      const canvas = host.container.querySelector("canvas.map-canvas__stage") as HTMLCanvasElement;
+      fireEvent.load(host.container.querySelector("img")!);
+      await act(async () => {});
+      // GBC events are on 16px steps: the fixture's (4,4) is block (2,2).
+      fireEvent.mouseDown(canvas, at(2, 2)); fireEvent.mouseUp(canvas, at(2, 2, 0));
+      await screen.findByRole("status");
+      return { posts, session: () => (family === "gba" ? gba : gbc) };
+    }
+    const flags = { isDirty: true, canUndo: true, canRedo: false };
+    type Session = ReturnType<Awaited<ReturnType<typeof mountReal>>["session"]>;
+
+    it.each([
+      ["Save", async (s: Session) => s.markClean()],
+      ["Discard", (s: Session) => s.discard()],
+      ["a header or encounter edit", async (s: Session) => s.applyFlags!(flags)],
+      ["a block apply", (s: Session) => s.blockApply({}, "r")],
+      ["an undo", (s: Session) => s.undo()],
+    ] as [string, (s: Session) => Promise<unknown>][])("the notice goes away on %s", async (_label, edit) => {
+      const real = await mountReal();
+      await act(async () => { await edit(real.session()); });
+      expect(notice()).toBeNull();
+    });
+
+    it("a block check is not an edit: the notice stays", async () => {
+      const real = await mountReal();
+      await act(async () => { await real.session().blockCheck({}, "r"); });
+      expect(notice()).not.toBeNull();
+    });
   });
 
   it("the rail: no brush or a disabled brush leaves the tool inert, a usable one paints", async () => {
@@ -250,4 +337,21 @@ describe.each(FAMILIES)("$family terrain tool", ({ family, px, name, element }) 
     await click();
     expect(sent(s)).toEqual([body(2, 2)]);
   });
+});
+
+// One 32px block holds four 16px event steps; block (2,2) starts at step (4,4).
+it.each([[5, 4], [4, 5], [5, 5]])("gbc: an event on step (%i,%i) of the painted block counts", async (x, y) => {
+  const events = gbcEvents([{ x, y }]);
+  const s = session();
+  const host = render(<GbcMapCanvas mapName="A" data={gbcData(events)} time="day" view={VIEW} activeTool={{ kind: "terrain", brush: brush("gbc"), mode: "paint" }}
+    editSession={{ ...s, blocks: BLANK, events } as unknown as UseGbcEditSessionResult} />);
+  const canvas = host.container.querySelector("canvas.map-canvas__stage") as HTMLCanvasElement;
+  fireEvent.load(host.container.querySelector("img")!);
+  const pointer = { clientX: 32 * 3.5, clientY: 32 * 3.5, button: 0 };
+  outlines = [];
+  fireEvent.mouseMove(canvas, { ...pointer, buttons: 0 });
+  expect(outlines).toEqual([[96, 96, 32, 32]]);
+  fireEvent.mouseDown(canvas, { ...pointer, buttons: 1 });
+  fireEvent.mouseUp(canvas, { ...pointer, buttons: 0 });
+  await waitFor(() => expect(screen.queryByRole("status")?.textContent).toContain("object #0 SPRITE_BOY"));
 });

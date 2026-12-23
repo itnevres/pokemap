@@ -32,8 +32,8 @@ const ZOOM_POLICY = { kind: "stepped", levels: ZOOM_LEVELS } as const;
 export interface MapSurfaceProps<Tool extends MapTool, Body, Event, Stamp, Hover extends MapHover> extends EventPlacementProps {
   mapName: string;
   adapter: MapSurfaceAdapter<Tool, Body, Event, Stamp, Hover>;
-  /** `undo` and `canRedo` drive the terrain notice; every real edit session has both. */
-  editSession?: StrokeSession<Body> & { undo?(): Promise<unknown>; canRedo?: boolean };
+  /** `undo`, `canUndo` and `revision` drive the terrain notice; every real edit session has all three. */
+  editSession?: StrokeSession<Body> & { undo?(): Promise<unknown>; canUndo?: boolean; revision?(): number };
   activeTool?: Tool | null;
   selectedEvent?: Event | null;
   onSelectEvent?: (event: Event | null) => void;
@@ -63,7 +63,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     onStrokeChain?.(chain, true);
     return () => onStrokeChain?.(chain, false);
   }, [chain, onStrokeChain]);
-  const terrainNotice = useTerrainNotice(mapName, adapter.blocks, adapter.terrain, !!editSession?.canRedo);
+  const terrainNotice = useTerrainNotice(mapName, adapter.blocks, adapter.terrain, () => editSession?.revision?.() ?? 0);
   const startStroke = (session: StrokeSession<Body>, tool: Tool, cell: Point) =>
     chain.start(terrainNotice.track(session, tool), adapter.paintBody(tool, cell));
   // Rect/shift capture one start and apply once after all queued work (they need just start/end, never a
@@ -522,7 +522,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
         <button type="button" onClick={() => {
           terrainNotice.clear();
           canvasOf()?.focus();
-          editSession?.undo?.().catch((e: unknown) => onEditError?.(e instanceof Error ? e.message : "Undo failed."));
+          if (editSession?.canUndo) editSession.undo?.().catch((e: unknown) => onEditError?.(e instanceof Error ? e.message : "Undo failed."));
         }}>Undo</button>
       </div>}
       {placing && <div className="map-canvas__placement-hint" role="status">Click a tile to place the event. Esc to cancel.</div>}

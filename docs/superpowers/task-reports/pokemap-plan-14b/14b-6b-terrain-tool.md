@@ -8,8 +8,11 @@ Tier: High. It changes the canvas core, stroke order and undo.
 - `TerrainPanel` reports the selected brush only while it is usable; both workspaces build the tool from it.
 
 ## Choices beyond the card
-- The notice also goes away when any event changes. After another edit, its Undo would remove that edit, not the terrain.
-- A stroke with a refused request shows no notice, for the same reason.
+- The notice goes away on any later change to the undo stack (undo, redo, event, header, encounter or block edit,
+  Discard, Save), because its Undo would then remove that edit instead of the terrain. The session core counts these in
+  `revision()`. Opening the encounter or wild-table dialog also clears it, since its first read applies session flags.
+- A refused request adds nothing to the notice. If an earlier request in the same stroke covered an event, the notice
+  still appears, because that part is applied and is one undo step.
 
 ## Gate
 lint pass, typecheck pass, affected 1228 pass / 0 fail / 51 files (no skips; the private corpus is present on this machine).
@@ -41,3 +44,26 @@ a full autotile set, so the pond looks patchy.
 | Notice Undo | 0 blocks differ, notice gone | 0 blocks differ, notice gone |
 
 No console errors during either run. Screenshots are in `14b-6b-screens/`.
+
+## Review fixes (PR #160)
+- The notice now follows the session core's `revision()`, and its Undo does nothing when `canUndo` is false.
+- A map switch drops the grid carried between strokes, and a late reply cannot set it again.
+- Added tests: Save, Discard, header or encounter edit, block apply and undo against the real session hooks; the three
+  other steps of a GBC block; event outlines in both families.
+
+| Mutant | Result |
+| --- | --- |
+| Notice ignores `revision` | 10 tests fail |
+| Externally applied edits not counted | "the notice goes away on a header or encounter edit" |
+| GBC checks one step only | "an event on step (x,y) of the painted block counts" |
+| `outlined: []` | "outlines the changed cells that hold an event" |
+| Carried grid survives a map switch | "a map switch drops the grid carried from a stroke ..." (4) |
+| Late reply sets the carried grid | the `applyPaint` case of the same test (2) |
+| Undo sent without `canUndo` | "with nothing to undo, the notice's Undo sends nothing" |
+
+Gate: lint pass, typecheck pass, affected 1456 pass / 0 fail / 63 files; subject repositories unchanged by the run.
+
+Live check of the fixes (headless Playwright, scratch copies): GBC `NewBarkTown`, the notice appeared over
+`SPRITE_TEACHER` and Save removed it. GBA `LittlerootTown`, the notice appeared over `OBJ_EVENT_GFX_TWIN` and a header
+music change removed it. The only console error seen in the first run was a missing `favicon.ico`.
+
