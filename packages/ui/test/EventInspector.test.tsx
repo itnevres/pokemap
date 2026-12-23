@@ -154,3 +154,28 @@ describe("EventInspector Duplicate (Plan 10b D6)", () => {
     expect(dup().title).toBe("The map already has 64 object events");
   });
 });
+
+describe("EventInspector script link", () => {
+  const stub = () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ path: "C:/p/data/s.inc", line: 4 }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+  const show = (selected: SelectedEvent) =>
+    render(<EventInspector selected={selected} onMove={vi.fn()} onDelete={vi.fn().mockResolvedValue(undefined)} />);
+
+  it("links the selected object's script", async () => {
+    stub();
+    show({ ...objectEvent, kind: "object", script: "Town_Script" });
+    const a = await screen.findByRole("link", { name: "Open in editor" });
+    expect(a.getAttribute("href")).toBe("vscode://file/C:/p/data/s.inc:4");
+    vi.unstubAllGlobals();
+  });
+
+  it("sends no request for a warp", () => {
+    const fetchMock = stub();
+    show(warpEvent);
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});

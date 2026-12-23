@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { decodeSegment } from "./http.js";
+import { scriptLocationRoute } from "./scriptLocationRoute.js";
 import { refuseBrokenLayout } from "./brokenComponents.js";
 import { checkGbaMapDefects } from "@pokemap/core/defects/gba";
 import { parseBlocks } from "@pokemap/core/load/blocks";
@@ -27,6 +28,7 @@ type Send = (code: number, body: unknown) => unknown;
  */
 export function gbaReadRoutes(ctx: GbaRouteContext): (req: IncomingMessage, res: ServerResponse, url: URL, send: Send) => boolean {
   const { project, symbols, addEvents, editSessions, syncOverlay, overlayStamp, editEntryFor, cachedRender, pngCache, iconCache, getWorld, getEncounters, getCoverage, getSpecies } = ctx;
+  const scriptLocation = scriptLocationRoute(project.paths.root, symbols);
   return (req, res, url, send) => {
     // The moved text answers with `return send(...)` / `return res.end(...)` / bare `return`, and falls
     // off the end for a path it does not own. `fellThrough` turns that into the boolean the loop needs
@@ -38,6 +40,7 @@ export function gbaReadRoutes(ctx: GbaRouteContext): (req: IncomingMessage, res:
         syncOverlay();
         if (addEvents.handleOptions(url, send)) return;
       }
+      if (scriptLocation(req, url, send)) return;
       if (url.pathname === "/api/project") {
         return send(200, { family: "gba", root: project.paths.root } satisfies ProjectInfo);
       }

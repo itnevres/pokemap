@@ -183,7 +183,7 @@ describe("Indicator editing and response ordering", () => {
 
 describe.each(["gba", "gbc"])("%s Indicator inspector", family => {
   const object = { kind: "object" as const, index: 0, x: 1, y: 2, elevation: 0, graphicsId: "MON", movementType: "FACE" };
-  const events = { warps: [], coords: [], bgs: [], objects: [0, 1].map(i => ({ x: i, y: 2, sprite: "SPRITE_MONSTER", moveData: "SPRITEMOVEDATA_POKEMON", radiusX: 0, radiusY: 0, hour1: "-1", hour2: "-1", palette: "0", objectType: "OBJECTTYPE_SCRIPT", sightRange: 0, script: "Indicator" + i, eventFlag: "-1", lineIndex: i })), sceneScripts: [], callbacks: [], objectConsts: [] };
+  const events = { warps: [], coords: [], bgs: [], objects: [0, 1].map(i => ({ x: i, y: 2, sprite: "SPRITE_MONSTER", moveData: "SPRITEMOVEDATA_POKEMON", radiusX: 0, radiusY: 0, hour1: "-1", hour2: "-1", palette: "0", objectType: "OBJECTTYPE_SCRIPT", sightRange: 0, script: "0", eventFlag: "-1", lineIndex: i })), sceneScripts: [], callbacks: [], objectConsts: [] };
   function inspector(index: number, onEditIndicator = vi.fn()) {
     return family === "gba"
       ? <EventInspector mapName="Map" selected={{ ...object, index }} onEditIndicator={onEditIndicator} onMove={vi.fn()} onDelete={vi.fn()} />
