@@ -1,0 +1,38 @@
+# 14B-6 part 1: sparse ghost on the map surface
+
+Tier: High, because it changes the shared canvas core that both families draw through.
+
+## Change
+
+- `MapSurfaceAdapter` has an optional `ghostCells(tool, cell)` slot that returns `{ cells, outlined }` or `null`.
+- `sparseCells` in `cells.ts` drops cells outside the map, non-integer cells and duplicates, and sorts in row order.
+- `MapSurface` draws one ghost per cell and a solid 4 px outline on outlined cells. A `null` answer or a missing slot keeps the `brushSize` footprint. A marquee still replaces either ghost.
+- The slot's answer is memoised on map, cell, tool, `adapter.blocks` and map size.
+
+## Notes for the Terrain card
+
+- The slot is keyed by `adapter.blocks` as the staged grid. A change to events alone does not call it again until the cell, tool or grid changes.
+- The tool must keep its identity between renders, or the slot runs on every render. Both families memoise `activeTool` today.
+
+## Mutation checks
+
+All in `packages/ui/test/canvas/sparseGhost.test.tsx`. Run in two lock holds, because each run spends about two minutes in global setup and one command is limited to 10 minutes.
+
+| Mutant | Failed tests (one named) |
+|---|---|
+| Draw the bounding box | 4, including "draws each cell on its own, not the footprint or the bounding box" |
+| Skip the clip | 1, "does not draw outside, fractional or duplicate cells" |
+| Leave the cells out of `decorateDeps` | 6, including "redraws for another set of cells, and only then" |
+| Ignore `outlined` | 2, including "adds a solid, wider outline on outlined cells only, over every ghost" |
+| Draw during placement | 1, "is hidden during Add Event placement" |
+
+## Gate (on the working tree based on 9fe57e19)
+
+- eslint on the four changed files: pass.
+- `npm run typecheck`: pass.
+- `vitest related`: 50 files, 1178 passed, 0 failed, 0 skipped.
+- Both subject repositories were clean after the run.
+
+## Live check
+
+GBC app (`serve.ts --gbc` with Vite), NewBarkTown: a block picked with the Dropper, then hovered with the Pencil, draws the dashed one-block footprint as before. No family implements the slot, so no sparse ghost is visible. The GBA app was not opened; it uses the same surface code.

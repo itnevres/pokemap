@@ -37,6 +37,9 @@ export interface MapSurfaceAdapter<Tool extends MapTool, Body, Event, Stamp, Hov
   dropperStamp(cell: Point): Stamp | null;
   captureStamp(rect: CellRect): Stamp | null;
   brushSize(tool: Tool): { width: number; height: number } | null;
+  /** A scattered ghost in place of the rectangle, both lists in paint cells: what a click at `cell` would change, and
+   * the subset holding events. null keeps the brushSize footprint. Called once per cell, tool and `blocks` value. */
+  ghostCells?(tool: Tool, cell: Point): { cells: readonly Point[]; outlined: readonly Point[] } | null;
   encounters: { family: Parameters<typeof import("../encounters/useMapEncounterSummaries.js").useMapEncounterSummaries>[1];
     side: BorderSide; band: number; unitPx: number; time?: EncounterBorderProps["time"]; legendHint: string };
 }
