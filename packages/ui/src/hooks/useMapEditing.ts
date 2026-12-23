@@ -24,7 +24,7 @@ function resolveEventRef(ref: EventRef | null, map: MapData | undefined): Select
   if (!ref || !map) return null;
   if (ref.kind === "object") {
     const e = map.objectEvents[ref.index];
-    return e ? { kind: "object", index: ref.index, x: e.x, y: e.y, elevation: e.elevation, graphicsId: e.graphicsId, movementType: e.movementType } : null;
+    return e ? { kind: "object", index: ref.index, x: e.x, y: e.y, elevation: e.elevation, graphicsId: e.graphicsId, movementType: e.movementType, script: e.script } : null;
   }
   if (ref.kind === "warp") {
     const e = map.warpEvents[ref.index];

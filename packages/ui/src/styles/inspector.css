@@ -59,6 +59,10 @@
   word-break: break-word;
 }
 
+.event-inspector__subtitle a {
+  color: var(--accent-strong);
+}
+
 .event-inspector__field {
   display: flex;
   flex-direction: column;

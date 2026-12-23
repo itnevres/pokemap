@@ -4,6 +4,7 @@ import type { GbcEventKind, GbcWarpRenumberWarning } from "@pokemap/core/gbc/edi
 import type { GbcEventRef } from "./GbcMapCanvas.js";
 import { useIndicatorBlock } from "../components/PokemonIndicatorDialog.js";
 import type { IndicatorBlock } from "@pokemap/core/indicator/gba";
+import { ScriptLink } from "../shared/ScriptLink.js";
 import "../styles/index.js";
 
 type AnyEvent = GbcMapEvents["warps"][number] | GbcMapEvents["coords"][number] | GbcMapEvents["bgs"][number] | GbcMapEvents["objects"][number];
@@ -117,6 +118,11 @@ export function GbcEventInspector({ mapName, onEditIndicator, events, selected, 
     if (e.key === "Enter") e.currentTarget.blur();
   };
 
+  // A hidden item's label is item data, not a script.
+  const script = "script" in ev && !("bgEventType" in ev && ev.bgEventType === "BGEVENT_ITEM") ? ev.script : undefined;
+  // A local label (`.x`) resolves against the map's events block, which is how the symbol index names it.
+  const lookupName = script?.startsWith(".") ? `${mapName}_MapEvents${script}` : script;
+
   return (
     <div className="event-inspector">
       {warningsBlock}
@@ -125,6 +131,7 @@ export function GbcEventInspector({ mapName, onEditIndicator, events, selected, 
         {KIND_LABEL[selected.kind]} event #{selected.index}
       </h3>
       <p className="event-inspector__subtitle">{subtitleFor(selected.kind, ev)}</p>
+      <ScriptLink label={script} lookup={lookupName} />
       {(["x", "y"] as const).map((axis) => (
         <label key={axis} className="event-inspector__field">
           <span className="event-inspector__field-label">{axis.toUpperCase()} (steps)</span>
