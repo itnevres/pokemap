@@ -54,7 +54,7 @@ const FIXTURE: Record<string, string | Buffer> = {
   "constants/tileset_constants.asm": lines("\tconst TILESET_JOHTO", "\tconst TILESET_HOUSE"),
   "constants/gfx_constants.asm": lines("DEF MAP_CONNECTION_PADDING_WIDTH EQU 3"),
   "constants/other.asm": lines(
-    "DEF TAKEN_WIDTH EQU 1", "DEF TAKEN_CONST EQU 1", "DEF Held_Blocks EQU 1", "DEF MUSIC_Z EQU 1", "DEF TILESET_LENGTH EQU 15",
+    "DEF TAKEN_WIDTH EQU 1", "DEF TAKEN_CONST EQU 1", "DEF Held_Blocks EQU 1", "DEF MUSIC_Z EQU 1", "DEF RADIO_MUSIC EQU 128", "DEF PALETTE_DAY EQU 1", "DEF TILESET_LENGTH EQU 15",
   ),
   "ram/wram.asm": lines("wOverworldMapBlocks:: ds 100"),
   "data/maps/maps.asm": MAPS,
@@ -179,6 +179,12 @@ describe("planNewGbcMap", () => {
     expect(text(p, "attributes.asm")).toBe(`${ATTRIBUTES}\n\tmap_attributes Delta, DELTA, $09, 0\n`);
   });
 
+  it("takes a music expression", () => {
+    const p = plan(form({ header: { music: "RADIO_MUSIC | MUSIC_Z", environment: "CAVE", palette: "PALETTE_DAY" } }));
+    expect(p.refusals).toEqual([]);
+    expect(text(p, "maps.asm")).toContain("map Delta, TILESET_JOHTO, CAVE, LANDMARK_A, RADIO_MUSIC | MUSIC_Z, FALSE, PALETTE_DAY,");
+  });
+
   const refused: [string, string, Partial<NewGbcMapForm>, Record<string, string>?][] = [
     ["INVALID_NAME", "a name with a space", { name: "Bad Name" }],
     ["INVALID_NAME", "a lower case constant", { mapConst: "delta" }],
@@ -197,6 +203,8 @@ describe("planNewGbcMap", () => {
     ["INVALID_FORM", "a size define as tileset", { source: { kind: "blank", width: 2, height: 2, tileset: "TILESET_LENGTH" } }],
     ["INVALID_FORM", "a numeric header value", { header: { palette: "$10" } }],
     ["INVALID_FORM", "a phone flag that is no boolean", { header: { phoneFlag: "MUSIC_Z" } }],
+    ["INVALID_FORM", "a constant of another field", { header: { palette: "MUSIC_Z" } }],
+    ["INVALID_FORM", "an environment no map uses", { header: { environment: "MUSIC_Z" } }],
     ["NEIGHBOUR_UNSUPPORTED", "a dangling connection elsewhere", {}, {
       "data/maps/attributes.asm": ATTRIBUTES.replace("$09, 0\n", "$09, EAST\n\tconnection east, Lost, LOST, 0\n"),
     }],

@@ -105,6 +105,17 @@ function overworldLimit(root: string): number | null {
 /** Every symbol a `map_const NAME` line defines, plus the bare name. */
 const constSymbols = (c: string): string[] => [c, `${c}_WIDTH`, `${c}_HEIGHT`, `MAP_${c}`, `GROUP_${c}`];
 
+const PREFIX = { landmark: "LANDMARK_", music: "MUSIC_", palette: "PALETTE_", fishGroup: "FISHGROUP_" } as const;
+
+function headerValueFits(key: (typeof HEADER_FIELDS)[number], value: string, constants: Set<string>, maps: readonly GbcMap[]): boolean {
+  if (key === "phoneFlag") return value === "TRUE" || value === "FALSE";
+  // Environments have no common prefix, so only one that a map already uses is taken.
+  if (key === "environment") return maps.some((m) => m.environment === value);
+  // Music may be a flag or'd onto a song: `RADIO_TOWER_MUSIC | MUSIC_GOLDENROD_CITY`.
+  const terms = key === "music" ? value.split("|").map((t) => t.trim()) : [value];
+  return terms.every((t) => constants.has(t)) && terms.some((t) => t.startsWith(PREFIX[key]));
+}
+
 /** The `const TILESET_*` names; `TILESET_LENGTH` and other `DEF`s are not tilesets. */
 function tilesetNames(root: string): Set<string> {
   const lines = codeLines(readFileSync(`${root}/constants/tileset_constants.asm`, "utf8"));
@@ -230,14 +241,20 @@ export function planNewGbcMap(
     if (value === undefined) return refuse("INVALID_FORM", `header field ${key} has no value: there is no neighbour to copy it from, so give it.`);
     // A number or a stray constant still assembles, into the wrong nibble or table entry.
     const override = form.header?.[key];
-    if (override !== undefined && !(key === "phoneFlag" ? ["TRUE", "FALSE"].includes(override) : symbols.constants.has(override))) {
-      return refuse("INVALID_FORM", `header field ${key}: "${override}" is not ${key === "phoneFlag" ? "TRUE or FALSE" : "a constant of this project"}.`);
+    if (override !== undefined && !headerValueFits(key, override, symbols.constants, proj.maps)) {
+      return refuse("INVALID_FORM", `header field ${key}: "${override}" is not a ${key} value of this project.`);
     }
     header[key] = value;
   }
   const tileset = copyMap ? copyMap.tileset : (source.kind === "blank" ? source.tileset : undefined) ?? neighbour?.tileset;
   if (tileset === undefined) return refuse("INVALID_FORM", "there is no neighbour to copy the tileset from, so give one.");
-  if (!tilesetNames(root).has(tileset)) {
+  let tilesets: Set<string>;
+  try {
+    tilesets = tilesetNames(root);
+  } catch (error) {
+    return refuse("INVALID_FORM", `cannot check the tileset: ${errorMessage(error)}`);
+  }
+  if (!tilesets.has(tileset)) {
     return refuse("INVALID_FORM", `"${tileset}" is not a TILESET_* constant of this project.`);
   }
   const border = form.header?.border ?? (copyMap ?? neighbour)?.border;
