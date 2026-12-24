@@ -63,3 +63,10 @@ All four new tests failed before the change (4 failed, 60 passed). Mutation chec
 The two test files above plus `compose`, `corpus1b` and `real1b` pass: 86 passed, 0 failed, 0 skipped, with the corpus counts unedited.
 
 Gate at f288e862: lint pass, typecheck pass, affected 115 pass / 0 fail / 7 files, corpus (corpus1b, real1b) pass with counts unedited; CI https://github.com/itnevres/pokemap/actions/runs/51670273003 green (7530 passed, 0 failed, 830 skipped).
+
+## Partly readable enum in the other branch (6309c6da)
+
+- A name that any enum block lists where its value cannot be read (a body with a preprocessor line, or at and after an unknown value) is now unresolved, even if another block gave it a value. The page gets `LAYER_NAME_UNRESOLVED`. A real `#define` still wins.
+- Test S8 failed before the fix (`expected [] to deeply equal [ 'LAYER_NAME_UNRESOLVED' ]`). Its accepted neighbour is a partly readable enum that does not name the layers.
+
+Gate at 6309c6da: lint pass, typecheck pass, affected 116 pass / 0 fail / 7 files, corpus (corpus1b, real1b) 8 pass / 0 skip with counts unedited. The CI result is in the PR description.
