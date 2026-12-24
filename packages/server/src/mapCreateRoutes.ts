@@ -208,7 +208,7 @@ export function mapCreateRoutes<Form>(
     if (route === undefined || req.method !== "POST") return false;
 
     jsonBody(req, send, isObj, "a JSON object", (body) => {
-      if (!body) return send(503, { error: "project closed" });
+      if (deps.disposed()) return send(503, { error: "project closed" });
       const form = route === "plan" ? body : body.form;
       const invalid = FORMS[deps.family](form, "form");
       if (invalid) return send(400, { error: invalid });
