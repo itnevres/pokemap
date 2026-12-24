@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createSessionStore } from "../src/sessionStore.js";
 
 // The store is family-neutral: an entry is anything with `session.isDirty`.
-interface Entry { id: number; session: { isDirty: boolean } }
+interface Entry { id: number; session: { isDirty: boolean }; strokeStartBlocks?: unknown }
 
 const make = () => {
   const opened: string[] = [];
@@ -66,6 +66,14 @@ describe("createSessionStore (Plan H I2a)", () => {
     expect(store.dirty()).toEqual(["Alpha", "Zed"]);
     store.open("Alpha").session.isDirty = false;
     expect(store.dirty()).toEqual(["Zed"]);
+  });
+
+  it("dirty counts an open paint stroke, whose command is not pushed yet", () => {
+    const { store } = make();
+    store.open("A").strokeStartBlocks = [];
+    expect(store.dirty()).toEqual(["A"]);
+    store.open("A").strokeStartBlocks = null;
+    expect(store.dirty()).toEqual([]);
   });
 
   it("closeAll drops every session", () => {

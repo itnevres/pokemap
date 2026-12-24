@@ -78,7 +78,7 @@ async function bare(over: Partial<MapCreateDeps<typeof FORM>> = {}) {
   const port = typeof address === "object" && address ? address.port : 0;
   const fingerprint = async () => (await post(port, "/api/map-create/plan", FORM)).body.fingerprint as string;
   const commit = (body: unknown) => post(port, "/api/map-create/commit", body);
-  return { root, port, log, fingerprint, commit };
+  return { root, port, server, log, fingerprint, commit };
 }
 
 describe("mapCreateRoutes (made-up project)", () => {
@@ -89,8 +89,8 @@ describe("mapCreateRoutes (made-up project)", () => {
     expect(status).toBe(200);
     expect(body.files).toEqual([
       { path: "maps/New/map.bin", status: "new", bytes: 2 },
-      { path: "shared.txt", status: "modified", bytes: 10, diff: "@@ -1,3 +1,4 @@\n a\n b\n+Delta\n " },
-      { path: "neighbour.json", status: "modified", bytes: 15, diff: "@@ -1,2 +1,2 @@\n-{}\n+{\"to\":\"Delta\"}\n " },
+      { path: "shared.txt", status: "modified", bytes: 10, diff: "@@ -1,2 +1,3 @@\n a\n b\n+Delta" },
+      { path: "neighbour.json", status: "modified", bytes: 15, diff: "@@ -1,1 +1,1 @@\n-{}\n+{\"to\":\"Delta\"}" },
     ]);
     expect(body).toMatchObject({ warnings: ["W"], refusals: [] });
     expect(body.fingerprint).toMatch(/^[0-9a-f]{64}$/);
@@ -119,6 +119,11 @@ describe("mapCreateRoutes (made-up project)", () => {
     expect(r.body.warning).toMatch(/files were written.*Reopen the project/);
     expect(r.body.warning).toMatch(reason);
     expect(existsSync(join(t.root, "maps/New/map.bin"))).toBe(true);
+    // The handler still holds the old project, so it creates nothing more.
+    const written = tree(t.root);
+    const again = await t.commit({ form: FORM, fingerprint: await t.fingerprint() });
+    expect([again.status, again.body.code]).toEqual([409, "REOPEN_REQUIRED"]);
+    expect(tree(t.root)).toEqual(written);
   });
 
   it("DIRTY_MAPS names every dirty map and writes nothing", async () => {
@@ -202,13 +207,17 @@ describe("mapCreateRoutes (made-up project)", () => {
     const t = await bare({ disposed: () => disposed });
     const body = JSON.stringify({ form: FORM, fingerprint: await t.fingerprint() });
     const before = tree(t.root);
+    // Replace the handler only once the server holds the first chunk, so the route has been entered.
+    let release = () => {};
+    t.server.once("request", (r) => r.once("data", () => { disposed = true; release(); }));
     const status = await new Promise<number>((done, fail) => {
       const req = request({
         host: "127.0.0.1", port: t.port, method: "POST", path: "/api/map-create/commit",
         headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
       }, (res) => { res.resume(); done(res.statusCode!); });
       req.on("error", fail);
-      req.write(body.slice(0, 10), () => setTimeout(() => { disposed = true; req.end(body.slice(10)); }, 50));
+      release = () => req.end(body.slice(10));
+      req.write(body.slice(0, 10));
     });
     expect(status).toBe(503);
     expect(tree(t.root)).toEqual(before);
@@ -322,10 +331,12 @@ for (const c of CASES) {
       expect(readFileSync(join(scratch, c.sharedFile), "utf8")).not.toContain("ZzCreated");
 
       const old = hub.current();
+      const originals = modified.map((f) => readFileSync(join(scratch, f.path)));
       const r = await post(hub.port, "/api/map-create/commit", { form, fingerprint: planned.fingerprint });
       expect(r).toEqual({ status: 200, body: { ok: true, files: files.map((f) => f.path) } });
       expect(hub.current()).not.toBe(old);
       for (const f of files) expect(existsSync(join(scratch, f.path))).toBe(true);
+      modified.forEach((f, i) => expect(readFileSync(join(scratch, f.path)).equals(originals[i]!), f.path).toBe(false));
       const names = Object.values((await getJson(hub.port, "/api/groups")).groups as Record<string, string[]>).flat();
       expect(names).toContain("ZzCreated");
     });
@@ -334,10 +345,14 @@ for (const c of CASES) {
       const { hub, scratch, form, planned } = await open();
       await post(hub.port, `/api/edit/${c.dirtyMap}/paint/begin`, {});
       await post(hub.port, `/api/edit/${c.dirtyMap}/paint/apply`, PAINT);
+      const refused = async () => {
+        const r = await post(hub.port, "/api/map-create/commit", { form, fingerprint: planned.fingerprint });
+        expect(r.status).toBe(409);
+        expect(r.body).toMatchObject({ code: "DIRTY_MAPS", dirtyMaps: [c.dirtyMap] });
+      };
+      await refused(); // an open stroke
       expect((await post(hub.port, `/api/edit/${c.dirtyMap}/paint/end`, {})).body.isDirty).toBe(true);
-      const r = await post(hub.port, "/api/map-create/commit", { form, fingerprint: planned.fingerprint });
-      expect(r.status).toBe(409);
-      expect(r.body).toMatchObject({ code: "DIRTY_MAPS", dirtyMaps: [c.dirtyMap] });
+      await refused();
       for (const f of planned.files.filter((x: Json) => x.status === "new")) expect(existsSync(join(scratch, f.path))).toBe(false);
     });
 

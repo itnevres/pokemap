@@ -10,8 +10,8 @@ import { jsonBody } from "./http.js";
  *   POST /api/map-create/plan    body: the form          -> 200 { files, warnings, refusals, fingerprint }
  *   POST /api/map-create/commit  body: { form, fingerprint } -> 200 { ok: true, files, reopenRequired?, warning? }
  *
- * 400 a form that is not well formed (the field is named), 409 `DIRTY_MAPS` / `REFUSED` / `PLAN_CHANGED`
- * (nothing written), 503 when the handler was replaced while the body was arriving.
+ * 400 a form that is not well formed (the field is named), 409 `REOPEN_REQUIRED` / `DIRTY_MAPS` / `REFUSED` /
+ * `PLAN_CHANGED` (nothing written), 503 when the handler was replaced while the body was arriving.
  * The planner is passed in, so this module depends on neither family.
  */
 export interface MapCreatePlan {
@@ -124,9 +124,12 @@ function editScript(a: string[], b: string[]): { op: " " | "-" | "+"; line: stri
   return out.reverse();
 }
 
+/** The final newline ends the last line; it does not start an empty one. */
+const lines = (text: string) => text.replace(/\r?\n$/, "").split(/\r?\n/);
+
 /** Unified-diff hunks (3 lines of context) of two texts; line endings are not shown. */
 export function textDiff(before: string, after: string): string {
-  const script = editScript(before.split(/\r?\n/), after.split(/\r?\n/));
+  const script = editScript(lines(before), lines(after));
   const keep = new Set<number>();
   script.forEach((s, i) => {
     if (s.op !== " ") for (let j = i - 3; j <= i + 3; j++) keep.add(j);
@@ -166,7 +169,13 @@ export function mapCreateRoutes<Form>(
       : { diff: textDiff(before.toString("utf8"), after.toString("utf8")) }),
   });
 
+  // Set when a write was not followed by a reload: this handler's project no longer lists what is on disk.
+  let stale = false;
+
   const commit = (form: Form, fingerprint: string, send: (code: number, body: unknown) => unknown) => {
+    if (stale) {
+      return send(409, { error: "REOPEN_REQUIRED: reopen the project before creating another map", code: "REOPEN_REQUIRED" });
+    }
     // No `await` from here to the write: a map save cannot land between the dirty check and the bytes.
     const dirtyMaps = deps.dirtyMaps();
     if (dirtyMaps.length > 0) {
@@ -194,6 +203,7 @@ export function mapCreateRoutes<Form>(
       console.error(e);
       reloadError = errorMessage(e);
     }
+    stale = reloadError !== undefined;
     return send(200, {
       ok: true,
       files: files.map((f) => relativePath(f.path)),
