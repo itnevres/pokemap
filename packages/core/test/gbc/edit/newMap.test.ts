@@ -214,6 +214,7 @@ describe("planNewGbcMap", () => {
     ["NAME_TAKEN", "a constant in a .inc file", { mapConst: "B_JOYP_START" }],
     ["NAME_TAKEN", "a define in a macro body", { mapConst: "HM_VALUE" }],
     ["NAME_TAKEN", "a map name that map_const derives", { name: "GROUP_GAMMA", mapConst: "DELTA" }],
+    ["NAME_TAKEN", "a shift_const bit number", { mapConst: "EAST_F" }],
     ["NAME_TAKEN", "a trainerclass constant", { mapConst: "FALKNER" }],
     ["NAME_TAKEN", "a shift_const constant", { mapConst: "EAST" }],
     ["NAME_TAKEN", "an add_tm item", { mapConst: "TM_CURSE" }],

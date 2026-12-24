@@ -134,6 +134,8 @@ function macroConstants(root: string): Set<string> {
       if (macro === "endgroup") out.add(`NUM_${group}_MAPS`);
       // No argument: the `\1` use inside a macro's own body.
       if (arg === "") continue;
+      // Current pret's `shift_const` also makes the bit number, `X_F`.
+      if (macro === "shift_const") out.add(`${arg}_F`);
       if (macro === "trainerclass" || macro === "shift_const") out.add(arg);
       else if (macro === "newgroup") {
         group = arg;
