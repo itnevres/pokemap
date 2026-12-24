@@ -30,7 +30,7 @@ Two separate Codex `gpt-6.3-astra` passes (spec and quality). The agy Claude poo
 
 Fixed, each with a test except the `ghost` gate:
 
-- A drag survived a side change by the host, and a second pointer could take it over.
+- A drag survived a side change by the host (including a switch away and back, found on re-review), and a second pointer could take it over.
 - The wheel over the overlay also scrolled or zoomed the page. The listener is now non-passive.
 - A synchronous throw from `edgeHandles` skipped the error alert.
 - Sides were fetched for an adapter without `ghost`, which shows no handles.

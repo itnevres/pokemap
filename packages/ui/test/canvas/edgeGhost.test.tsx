@@ -260,6 +260,8 @@ it("drops a drag when the host picks another side mid-gesture", async () => {
   finger(ghostEl(), "pointerdown", 1, 100);
   fireEvent.click(screen.getByRole("button", { name: "Add a map to the east of M" }));
   finger(ghostEl(), "pointermove", 1, 130);
+  fireEvent.click(screen.getByRole("button", { name: "Add a map to the north of M" }));
+  finger(ghostEl(), "pointermove", 1, 130);
   expect(offsets).not.toHaveBeenCalled();
 });
 

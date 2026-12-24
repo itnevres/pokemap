@@ -94,6 +94,8 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
     outline = (
       <>
         <div
+          // A new element per pick, so a drag begun on an earlier one can never resume.
+          key={`${state.side} ${state.map}`}
           role="slider"
           tabIndex={0}
           className={`world-canvas__ghost${valid ? "" : " world-canvas__ghost--invalid"}`}
