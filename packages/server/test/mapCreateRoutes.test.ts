@@ -5,7 +5,7 @@
 // scratch copies of the subjects (never the real roots).
 import { afterEach, describe, expect, it } from "vitest";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync, appendFileSync } from "node:fs";
-import { createServer as createHttp, type Server } from "node:http";
+import { createServer as createHttp, request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import type { AtomicIo } from "@pokemap/core/write/atomic";
@@ -167,6 +167,9 @@ describe("mapCreateRoutes (made-up project)", () => {
       [{ ...FORM, source: { kind: "blank", width: "3", height: 2 } }, "form.source.width"],
       [{ ...FORM, source: { kind: "copy" } }, "form.source.fromMap"],
       [{ ...FORM, header: { border: "1" } }, "form.header.border"],
+      [{ ...FORM, header: { floor_number: { x: 1 } } }, "form.header.floor_number"],
+      [{ ...FORM, mapId: "MAP_X" }, "form.mapId"],
+      [{ ...FORM, source: { ...FORM.source, width: 2 } }, "form.source.width"],
       [{ ...FORM, connection: { neighbour: "Alpha", direction: "north" } }, "form.connection.offset"],
     ];
     for (const [form, field] of bad) {
@@ -191,6 +194,23 @@ describe("mapCreateRoutes (made-up project)", () => {
     const before = tree(t.root);
     disposed = true;
     expect((await t.commit({ form: FORM, fingerprint })).status).toBe(503);
+    expect(tree(t.root)).toEqual(before);
+  });
+
+  it("a handler replaced while the body is still arriving answers 503 and writes nothing", async () => {
+    let disposed = false;
+    const t = await bare({ disposed: () => disposed });
+    const body = JSON.stringify({ form: FORM, fingerprint: await t.fingerprint() });
+    const before = tree(t.root);
+    const status = await new Promise<number>((done, fail) => {
+      const req = request({
+        host: "127.0.0.1", port: t.port, method: "POST", path: "/api/map-create/commit",
+        headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
+      }, (res) => { res.resume(); done(res.statusCode!); });
+      req.on("error", fail);
+      req.write(body.slice(0, 10), () => setTimeout(() => { disposed = true; req.end(body.slice(10)); }, 50));
+    });
+    expect(status).toBe(503);
     expect(tree(t.root)).toEqual(before);
   });
 

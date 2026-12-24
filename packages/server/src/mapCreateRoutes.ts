@@ -46,6 +46,9 @@ const bool = type("boolean");
 const optional = (check: Check): Check => (v, field) => (v === undefined ? undefined : check(v, field));
 const object = (shape: Record<string, Check>): Check => (v, field) => {
   if (!isObj(v)) return `${field} must be an object`;
+  // An unlisted key is refused: the planner copies any header key the group's maps carry into map.json.
+  const extra = Object.keys(v).find((key) => !Object.hasOwn(shape, key));
+  if (extra !== undefined) return `${field}.${extra} is not a field of this form`;
   for (const [key, check] of Object.entries(shape)) {
     const error = check(v[key], `${field}.${key}`);
     if (error) return error;
@@ -55,8 +58,8 @@ const object = (shape: Record<string, Check>): Check => (v, field) => {
 
 const sourceCheck = (blank: Record<string, Check>): Check => (v, field) => {
   if (!isObj(v)) return `${field} must be an object`;
-  if (v.kind === "copy") return str(v.fromMap, `${field}.fromMap`);
-  if (v.kind === "blank") return object({ width: num, height: num, ...blank })(v, field);
+  if (v.kind === "copy") return object({ kind: str, fromMap: str })(v, field);
+  if (v.kind === "blank") return object({ kind: str, width: num, height: num, ...blank })(v, field);
   return `${field}.kind must be "blank" or "copy"`;
 };
 
