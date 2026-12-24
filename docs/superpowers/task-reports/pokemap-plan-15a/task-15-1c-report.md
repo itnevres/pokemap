@@ -62,4 +62,4 @@ All four new tests failed before the change (4 failed, 60 passed). Mutation chec
 
 The two test files above plus `compose`, `corpus1b` and `real1b` pass: 86 passed, 0 failed, 0 skipped, with the corpus counts unedited.
 
-Gate at f288e862: lint pass, typecheck pass, affected 115 pass / 0 fail / 7 files.
+Gate at f288e862: lint pass, typecheck pass, affected 115 pass / 0 fail / 7 files, corpus (corpus1b, real1b) pass with counts unedited; CI https://github.com/itnevres/pokemap/actions/runs/51670273003 green (7530 passed, 0 failed, 830 skipped).
