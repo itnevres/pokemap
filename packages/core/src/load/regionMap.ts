@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseSectionsJson } from "../regionMap/sectionsJson.js";
 import { applyTemplateKey, parseTemplateLoops, templateKeyFor } from "../regionMap/templateKey.js";
-import { parseDefines, parseGridDecls, resolveGrid, gridFootprints, parseEntryTables, isGeneratedHeader, parseOneDimLists, stripComments, lineOf } from "../regionMap/gridParse.js";
+import { parseDefines, addEnumConstants, parseGridDecls, resolveGrid, gridFootprints, parseEntryTables, isGeneratedHeader, parseOneDimLists, stripComments, lineOf } from "../regionMap/gridParse.js";
 import type { EntryTable, Footprint, Grid, GridDecl, ResolvedGrid } from "../regionMap/gridParse.js";
 import { composeTilemapArt, derivePalBase, tilemapLayoutFor, type ComposeResult } from "../regionMap/compose.js";
 import { readIndexedPng } from "../load/png.js";
@@ -177,10 +177,12 @@ function readCFiles(root: string, findings: RegionMapFinding[]): CFile[] {
     }
     const text = bytes.toString("utf8");
     const includes = [...stripComments(text).matchAll(/^[ \t]*#[ \t]*include[ \t]+"data\/region_map\/([^"]+)"/gm)].map(m => m[1] ?? "");
+    const defines = includes.length > 0 ? parseDefines(text) : new Map<string, number>();
+    if (includes.length > 0) addEnumConstants(text, defines);
     files.push({
       path: `src/${name}`,
       bytes,
-      defines: includes.length > 0 ? parseDefines(text) : new Map(),
+      defines,
       includes,
       entryTables: text.includes("RegionMapLocation") ? parseEntryTables(text) : [],
       literals: incbinLiterals(text),
@@ -409,7 +411,15 @@ function buildItem(fp: Footprint, grid: Grid, label: string, tables: TableRef[],
 }
 
 function gridFindings(g: GridEntry): RegionMapFinding[] {
-  if (g.result.ok) return [];
+  if (g.result.ok) {
+    if (g.result.unresolved.length === 0) return [];
+    const names = g.result.unresolved.join(", ");
+    return [{
+      severity: "finding", code: "LAYER_NAME_UNRESOLVED", path: g.header.path,
+      message: `${g.decl.name}: the value of layer name ${names} is unknown, so the layers are read in source order.`,
+      fix: `Define ${names} in the .c that includes ${g.header.path}.`,
+    }];
+  }
   const r = g.result;
   const fix = r.code === "GRID_SIZE_UNRESOLVED"
     ? `Add a #define for the unresolved size to the .c that includes ${g.header.path} (${r.message}).`

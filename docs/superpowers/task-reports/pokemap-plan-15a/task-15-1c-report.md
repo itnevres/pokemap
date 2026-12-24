@@ -6,7 +6,7 @@ Tier: High, because it parses game source and a silent wrong read would later be
 
 - **S3-7:** `validateArt` draws the art once with `composeTilemapArt`. A tile the PNG lacks (`ART_SHAPE`, names the `.bin`) or a colour outside the palette (`ART_PAL_RANGE`, names the `.pal`) is a defect, and the page gets `art: null`.
 - **S3-11:** the later of two pages with one grid name gets the id `<name>~2`, and a `PAGE_ID_DUPLICATE` finding names both headers. Order follows header path and line, so ids are the same on every load.
-- **S3-2:** `resolveGrid` refuses (`GRID_SHAPE`) a row designator that differs from its position. Numeric layer designators must also match. A layer enum name that the defines do not hold is accepted if it is one plain name used once.
+- **S3-2:** `resolveGrid` refuses (`GRID_SHAPE`) a row designator that differs from its position. Layer designators must also match. The loader reads the plain `enum {...}` constants of the including `.c`, so `LAYER_MAP` and `LAYER_DUNGEON` are checked. A layer name that stays unresolved is accepted if it is one plain name used once, with a `LAYER_NAME_UNRESOLVED` finding.
 - **S3-4:** entry tables accept any bracket text. The body is split into top-level items, and an item that is not `[SECTION] = {...}` is a bad row reported by `ENTRY_TABLE_SHAPE`. Preprocessor lines end an item.
 - **S3-9:** an unreadable `.bin` gets `rawSha256: ""` and a `SOURCE_UNREADABLE` finding.
 
@@ -18,17 +18,21 @@ The five acceptance files (`gridParse`, `gbaRegionMap`, `compose`, `corpus1b`, `
 
 ## Mutation checks
 
-All mutants ran in one lock hold against `gridParse.test.ts` and `gbaRegionMap.test.ts` (57 tests).
+All mutants ran in one lock hold against `gridParse.test.ts` and `gbaRegionMap.test.ts` (60 tests), after the enum fix.
 
 | Mutant | Tests that failed |
 |---|---|
-| Skip the tile check | S1 |
+| Skip the tile check | S1, S2 |
 | Give both duplicate pages one id | S3 |
 | Ignore the row designator | A20, A21 |
-| Drop the finding for positional rows | S4 |
+| Drop the finding for positional rows | A23, S4 |
 | Hash the empty buffer | S5 |
+| Skip the enum constants | S6 |
+| Drop the layer name finding | A21, S6 |
 
-The new tests run against the `origin/master` versions of `regionMap.ts` and `gridParse.ts` give 7 failures (S1-S5, A20, A21) and 50 passes.
+The five acceptance files now pass with 82 tests, 0 failed and 0 skipped, with the corpus counts unedited.
+
+Before the review fixes, the new tests run against the `origin/master` versions of `regionMap.ts` and `gridParse.ts` gave 7 failures (S1-S5, A20, A21) and 50 passes.
 
 ## Note
 
@@ -40,7 +44,6 @@ One combined read-only review by Codex `gpt-6.3-astra`, after agy Claude Opus hi
 
 - **Fixed:** a table size with nested brackets made the whole table vanish.
 - **Fixed:** a `}` inside a string or character literal ended the table early. The row pattern now also allows braces inside a string. Test A23 covers both fixes.
-- **Known limit:** layer enum names are not in the defines, so `[CAVE], [SURFACE]` written out of order is not detected. Numeric and `#define` designators are checked.
+- **Fixed after the review on PR 166:** `[LAYER_DUNGEON]` written before `[LAYER_MAP]` was not detected. The enum of the including `.c` is now read (tests S6 and A24). An enum declared in a header, or with a preprocessor line in its body, is not read and gives the finding.
 - **Out of scope:** `lineOf` rescans from the start for every row, which is review item S3-12.
 
-After these fixes the five acceptance files pass with 80 tests. The mutation checks above ran before them, with 57 tests in the two files.

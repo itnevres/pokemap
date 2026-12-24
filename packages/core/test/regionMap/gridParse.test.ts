@@ -8,6 +8,7 @@ import {
   isGeneratedHeader,
   parseOneDimLists,
   evalIntExpr,
+  addEnumConstants,
 } from "../../src/regionMap/gridParse.js";
 
 const d = (text: string): Map<string, number> => parseDefines(text);
@@ -340,7 +341,19 @@ describe("gridParse: designators (15-1c)", () => {
       expect(res.ok ? null : res.code, bad).toBe("GRID_SHAPE");
     }
     expect(resolve(`u8 sG[2][1][1] = { [0] = {{A}}, [1] = {{B}} };`).ok).toBe(true);
-    expect(resolve(`u8 sG[2][1][1] = { [LAYER_MAP] = {{A}}, [LAYER_DUNGEON] = {{B}} };`).ok).toBe(true);
+    const unchecked = resolve(`u8 sG[2][1][1] = { [LAYER_MAP] = {{A}}, [LAYER_DUNGEON] = {{B}} };`);
+    expect(unchecked.ok ? unchecked.unresolved : null).toEqual(["LAYER_MAP", "LAYER_DUNGEON"]);
+  });
+});
+
+describe("gridParse: enum constants (15-1c)", () => {
+  it("A24 counts on from explicit values, keeps defines, stops at an unknown value or a preprocessor line", () => {
+    const defines = new Map([["KEPT", 9], ["BASE", 4]]);
+    addEnumConstants(
+      `enum { A, B, C = BASE, D, };\nenum Named { KEPT, E };\nenum { F = OTHER, G };\nenum {\n#ifdef X\n H,\n#endif\n I };\n`,
+      defines,
+    );
+    expect(Object.fromEntries(defines)).toEqual({ KEPT: 9, BASE: 4, A: 0, B: 1, C: 4, D: 5, E: 1 });
   });
 });
 

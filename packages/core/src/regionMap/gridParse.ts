@@ -172,6 +172,22 @@ export function parseDefines(text: string): Map<string, number> {
   return defines;
 }
 
+/** Adds the constants of plain `enum {...}` blocks to `defines`; an existing name wins. A body with a preprocessor line is skipped. */
+export function addEnumConstants(text: string, defines: Map<string, number>): void {
+  for (const m of stripComments(text).matchAll(/\benum\b(?:\s+[A-Za-z_]\w*)?\s*\{([^{}#]*)\}/g)) {
+    let next = 0;
+    for (const item of (m[1] ?? "").split(",")) {
+      const e = /^\s*([A-Za-z_]\w*)\s*(?:=([^=]+))?$/.exec(item);
+      if (!e) break;
+      const value = e[2] === undefined ? next : evalIntExpr(e[2], defines);
+      // The later constants count on from this one, so an unknown value ends the block.
+      if (value === null) break;
+      if (!defines.has(e[1]!)) defines.set(e[1]!, value);
+      next = value + 1;
+    }
+  }
+}
+
 // ---------------------------------------------------------------- grids
 
 export interface GridDecl {
@@ -321,7 +337,8 @@ export interface Grid {
 }
 
 export type ResolvedGrid =
-  | { ok: true; grid: Grid }
+  /** `unresolved` holds the layer names whose position could not be checked. */
+  | { ok: true; grid: Grid; unresolved: string[] }
   | { ok: false; code: "GRID_SIZE_UNRESOLVED" | "GRID_SHAPE"; message: string };
 
 export function resolveGrid(decl: GridDecl, defines: Map<string, number>): ResolvedGrid {
@@ -348,7 +365,8 @@ export function resolveGrid(decl: GridDecl, defines: Map<string, number>): Resol
   }
 
   // Rows and layers are read in source order, so a designator must not say otherwise.
-  // A layer name such as LAYER_MAP is an enum constant these defines do not hold: one plain name, used once, is accepted unchecked.
+  // A layer name such as LAYER_MAP may be an enum constant these defines do not hold: one plain name, used once, is accepted and listed as unresolved.
+  const unresolved: string[] = [];
   for (const [li, layer] of decl.layers.entries()) {
     const layerAt = layer.label === null ? null : evalIntExpr(layer.label, defines);
     const badName = layer.label !== null && layerAt === null
@@ -356,6 +374,7 @@ export function resolveGrid(decl: GridDecl, defines: Map<string, number>): Resol
     if (badName || (layerAt !== null && layerAt !== li)) {
       return { ok: false, code: "GRID_SHAPE", message: `layer designator [${layer.label}] is at position ${li}` };
     }
+    if (layer.label !== null && layerAt === null) unresolved.push(layer.label);
     for (const [ri, d] of layer.rowDesignators.entries()) {
       if (d !== null && evalIntExpr(d, defines) !== ri) {
         return { ok: false, code: "GRID_SHAPE", message: `row designator [${d}] is at position ${ri}` };
@@ -376,6 +395,7 @@ export function resolveGrid(decl: GridDecl, defines: Map<string, number>): Resol
 
   return {
     ok: true,
+    unresolved,
     grid: {
       name: decl.name,
       elementType: decl.elementType,

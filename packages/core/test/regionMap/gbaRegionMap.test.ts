@@ -403,6 +403,30 @@ describe("gbaRegionMap: refusal cases", () => {
     expect(src.items[0]!.detail).toMatchObject({ elementType: "u8", layers: 3, rows: 2, cols: 2 });
   });
 
+  it("S6 layer names are checked against the .c's enum", () => {
+    const load = (order: string[], enumText: string) => loadGbaRegionMap(tree({
+      "src/region_map.c": `#define MAP_HEIGHT 1\n#define MAP_WIDTH 1\n${enumText}#include "data/region_map/region_map_layout_l.h"\n`,
+      "src/data/region_map/region_map_layout_l.h":
+        `static const u8 sRegionMap_L[LAYER_COUNT][MAP_HEIGHT][MAP_WIDTH] = {\n${order.map(n => `    [${n}] = {{MAPSEC_A}},\n`).join("")}};\n`,
+    }));
+    const names = ["LAYER_MAP", "LAYER_DUNGEON"];
+    const enumText = "enum {\n    LAYER_MAP,\n    LAYER_DUNGEON,\n    LAYER_COUNT\n};\n";
+    const codes = (r: ReturnType<typeof load>) => r.findings.map(f => f.code);
+
+    const swapped = load([...names].reverse(), enumText);
+    expect(swapped.pages).toEqual([]);
+    expect(codes(swapped)).toEqual(["GRID_SHAPE"]);
+
+    const good = load(names, enumText);
+    expect(good.pages).toHaveLength(1);
+    expect(codes(good)).toEqual([]);
+
+    const unknown = load(names, "");
+    expect(unknown.pages).toHaveLength(1);
+    expect(codes(unknown)).toEqual(["LAYER_NAME_UNRESOLVED"]);
+    expect(unknown.findings[0]!.message).toContain("LAYER_MAP, LAYER_DUNGEON");
+  });
+
   it("never throws on bad input", () => {
     expect(() => loadGbaRegionMap("/nonexistent/path/15a-1b")).not.toThrow();
     expect(() => renderGbaRegionMapPage("/nonexistent", { id: "x", label: "x", widthPx: 8, heightPx: 8, art: null, items: [] } as RegionMapPage)).not.toThrow();
