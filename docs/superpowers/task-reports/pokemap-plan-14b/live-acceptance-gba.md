@@ -19,7 +19,8 @@ rendered metatiles (see "Path tileset").
 
 ## Steps
 
-Screenshots are in `live-acceptance-gba/`.
+Screenshots are in `live-acceptance-gba/`. `14-saved.png` is byte-identical to `10-t.png`, so it does not show the
+saved state. The `cmp -l` output under "Changed files" is what proves the save.
 
 | Step | Expected | Actual | Screenshot |
 | --- | --- | --- | --- |
@@ -81,7 +82,12 @@ role it is listed for. Two roles have no such cell. Role 1 (north only) took the
 metatile. Role 255 (all neighbours) took the value of the three `0x149` cells, which are all collision 1, elevation 0;
 no map cell of shape 255 was used.
 
-The erase block `0x001` with collision 0 and elevation 3 is the plain ground of the painted map.
+Among the path ends (roles 1, 4, 16 and 64), only role 16 (`0x139`) uses a piece that differs from a straight.
+Role 1 uses the straight `0x142`, and roles 4 and 64 use the straight `0x149`. `0x139` was not painted in this run.
+
+The erase block `0x001` with collision 0 and elevation 3 is the plain ground at the pond. It is not the plain
+ground everywhere on the painted map: the old bytes under the fence are `0x5001` (the same metatile at elevation 5).
+Erasing there was not exercised.
 
 ## Shapes without a role
 
@@ -183,5 +189,6 @@ This is consistent with the painted data reaching the build. It does not prove i
 
 ## Real subject
 
-`git status --porcelain` in the real GBA subject printed nothing before the rerun and nothing after the builds. All
-writes went to the temp copies, which were deleted at the end.
+`git status --porcelain` in the real GBA subject printed nothing before the rerun and nothing after the builds. The
+"before" check was made before the rerun, not before the first run that the machine freeze interrupted. All writes
+went to the temp copies, which were deleted at the end.
