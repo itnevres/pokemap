@@ -349,7 +349,7 @@ function validateArt(root: string, set: ArtSet, findings: RegionMapFinding[]): A
   }
   // Drawn once here so art that cannot be drawn is refused at load, not at render.
   const drawn = composeTilemapArt({ png, pal, bin, palBase: base.palBase });
-  if (false && !drawn.ok) {
+  if (!drawn.ok) {
     const [path, fix] = drawn.code === "ART_PAL_RANGE"
       ? [set.pal, `Make ${set.pal} hold every colour ${set.stem}'s tilemap uses.`]
       : [set.bin, `Make ${set.bin} name only tiles that ${set.png} has.`];
