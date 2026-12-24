@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import type { MapView } from "./mapView.js";
 import { WorldSurface } from "../canvas/WorldSurface.js";
 import { computeFit as computeWorldFit, worldZoomRange } from "../canvas/worldView.js";
+import type { EdgeGhostSlot } from "../canvas/EdgeGhost.js";
 import { createGbaWorldSurface } from "../gba/worldSurface.js";
 
 // Compat re-export: `test/WorldCanvas.test.tsx` imports it from here (Task 9 inventory).
@@ -56,6 +57,8 @@ export interface WorldCanvasProps {
   /** Per-map render bust: when a map's number changes, only that map's tile is dropped and re-requested as
    *  `/api/render/<map>.png?v=<n>`; later loads of it keep the `?v`. */
   tileVersions?: Record<string, number>;
+  /** The create dialog's edge pick (14C-9). Unset: no handles and no outline. Keep the object stable between changes. */
+  newMap?: EdgeGhostSlot;
   /** Once per placement commit, with every acknowledged name (a tree or rail drop, a Shift-drag or group move);
    *  not called when none was acknowledged. The app mirrors them into tree visibility. */
   onPlacementsSaved?: (names: string[]) => void;
@@ -75,8 +78,8 @@ export interface WorldCanvasContext {
   onExitRequest: () => void;
 }
 
-export function WorldCanvas(props: WorldCanvasProps = {}) {
-  const adapter = useMemo(() => createGbaWorldSurface(), []);
+export function WorldCanvas({ newMap, ...props }: WorldCanvasProps = {}) {
+  const adapter = useMemo(() => createGbaWorldSurface(newMap), [newMap]);
   return (
     <WorldSurface adapter={adapter} {...props} />
   );

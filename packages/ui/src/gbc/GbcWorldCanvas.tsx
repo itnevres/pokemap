@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import type { MapView } from "../components/mapView.js";
 import { WorldSurface } from "../canvas/WorldSurface.js";
+import type { EdgeGhostSlot } from "../canvas/EdgeGhost.js";
 import { createGbcWorldSurface } from "./worldSurface.js";
 import type { GbcTimeOfDay } from "./time.js";
 
@@ -42,6 +43,8 @@ export interface GbcWorldCanvasProps {
   /** Per-map render bust: when a map's number changes, only that map's tile is dropped and re-requested with
    *  `&v=<n>`; later loads of it (a time switch included) keep the `&v`. */
   tileVersions?: Record<string, number>;
+  /** The create dialog's edge pick (14C-9). Unset: no handles and no outline. Keep the object stable between changes. */
+  newMap?: EdgeGhostSlot;
 }
 
 export interface GbcWorldCanvasContext {
@@ -55,8 +58,8 @@ export interface GbcWorldCanvasContext {
   onExitRequest: () => void;
 }
 
-export function GbcWorldCanvas({ time, ...props }: GbcWorldCanvasProps) {
-  const adapter = useMemo(() => createGbcWorldSurface(time), [time]);
+export function GbcWorldCanvas({ time, newMap, ...props }: GbcWorldCanvasProps) {
+  const adapter = useMemo(() => createGbcWorldSurface(time, newMap), [time, newMap]);
   return (
     <WorldSurface adapter={adapter} {...props} />
   );
