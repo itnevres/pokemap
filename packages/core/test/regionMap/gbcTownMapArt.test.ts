@@ -109,6 +109,21 @@ describe("Crystal town map art", () => {
     expect(cell(draw(root, 0), 0, 0).map(c => c[0])).toEqual([255, 170, 85, 0]);
   });
 
+  const fivePalettes = PAL.split("\n").slice(0, 20).join("\n");
+
+  it("reports a short .pal and a later error in the palette map in one load", () => {
+    const map = `${String(TOWN_MAP_FILES[PALMAP])}\ttownmappals NOPE, NOPE\n`;
+    const { art } = project({ [PALFILE]: fivePalettes, [PALMAP]: map });
+    expect(art).toEqual([`finding:ART_PAL_UNREADABLE:${PALFILE}`, `finding:ART_PAL_UNREADABLE:${PALMAP}`]);
+  });
+
+  it("accepts five palettes when the palette map names no sixth", () => {
+    const map = String(TOWN_MAP_FILES[PALMAP]).replaceAll(/(?<=townmappals.*)POI_MTN/g, "POI");
+    const { root, art } = project({ [PALFILE]: fivePalettes, [PALMAP]: map });
+    expect(art).toEqual([]);
+    expect(rgb(draw(root, 0), 8, 7)).toEqual([41, 66, 255, 255]);
+  });
+
   it.each([
     ["360 bytes", tilemap().subarray(0, 360)],
     ["362 bytes", Buffer.concat([tilemap(), Buffer.from([0xff])])],
@@ -143,7 +158,7 @@ describe("Crystal town map art", () => {
   it.each([
     [PALFILE, "; nothing\n"],
     [PALFILE, "\tRGB 1, 2\n"],
-    [PALFILE, PAL.split("\n").slice(0, 20).join("\n")], // five palettes, the map names six
+    [PALFILE, fivePalettes], // the map names six
     [PALFILE, PAL.replace("RGB 0, 0, 31", "RGB 32, 0, 31")],
     [PALMAP, "\tconst_def -1\n\tconst PAL_TOWNMAP_BORDER\n\ttownmappals BORDER, BORDER\n"],
     [PALMAP, "\ttownmappals NOPE, NOPE\n"],

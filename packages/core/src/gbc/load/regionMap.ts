@@ -167,10 +167,11 @@ function townMapColours(root: string): { colours: TownMapColours | null; bad: Ba
   } catch (e) {
     bad.push(badColourFile(PALETTES, e));
   }
-  let path = PALETTE_MAP;
+  // A .pal with too few palettes is noted and the palette map read on, so one load reports both files.
+  let short: string | null = null;
   try {
-    const text = readFileSync(join(root, path), "utf8");
-    const numbers = new Map(constCounter(text, path).map(c => [c.name, c.value]));
+    const text = readFileSync(join(root, PALETTE_MAP), "utf8");
+    const numbers = new Map(constCounter(text, PALETTE_MAP).map(c => [c.name, c.value]));
     const tilePalettes: number[] = [];
     for (const l of codeLines(text)) {
       const args = matchCall(l.text, "townmappals") ?? [];
@@ -178,18 +179,16 @@ function townMapColours(root: string): { colours: TownMapColours | null; bad: Ba
       for (const name of args.slice(0, args.length - (args.length % 2))) {
         const n = numbers.get(`PAL_TOWNMAP_${name}`);
         if (n === undefined || n < 0) throw new Error(`line ${l.lineIndex + 1}: ${name} is not a palette`);
-        if (palettes && n >= palettes.length) {
-          path = PALETTES;
-          throw new Error(`it has ${palettes.length} palettes, and ${PALETTE_MAP} names ${name} (${n})`);
-        }
+        if (palettes && n >= palettes.length) short ??= `it has ${palettes.length} palettes, and ${PALETTE_MAP} names ${name} (${n})`;
         tilePalettes.push(n);
       }
     }
     if (tilePalettes.length < 0x60) throw new Error(`${tilePalettes.length} tiles listed, the game reads 96`);
-    if (palettes) return { colours: { palettes, tilePalettes }, bad };
+    if (palettes && !short) return { colours: { palettes, tilePalettes }, bad };
   } catch (e) {
-    bad.push(badColourFile(path, e));
+    bad.push(badColourFile(PALETTE_MAP, e));
   }
+  if (short) bad.unshift(badColourFile(PALETTES, new Error(short)));
   return { colours: null, bad };
 }
 
