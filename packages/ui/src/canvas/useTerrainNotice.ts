@@ -37,7 +37,8 @@ export function useTerrainNotice(mapName: string, blocks: unknown, terrain: Terr
       },
       applyPaint: async (body) => {
         await session.applyPaint(body);
-        const result = terrain.apply(grid, tool, body)!;
+        const result = terrain.apply(grid, tool, body);
+        if (!result) return;
         grid = result.blocks;
         if (visited === visit.current) carried.current = { map: mapName, grid };
         for (const cell of result.changed) changed.set(`${cell.x},${cell.y}`, cell);

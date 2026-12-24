@@ -67,3 +67,11 @@ Live check of the fixes (headless Playwright, scratch copies): GBC `NewBarkTown`
 `SPRITE_TEACHER` and Save removed it. GBA `LittlerootTown`, the notice appeared over `OBJ_EVENT_GFX_TWIN` and a header
 music change removed it. The only console error seen in the first run was a missing `favicon.ico`.
 
+
+## Follow-up: non-terrain bodies
+
+`terrain.apply` now returns null unless the queued body's own `tool` is `terrain`, and `useTerrainNotice` skips a null
+result. The test "a queued body of another tool is not replayed as terrain" fails without the guard. No live check:
+the terrain tool only builds `terrain` bodies, so the app behaves the same.
+
+Gate: lint pass, typecheck pass, affected 1211 pass / 0 fail / 49 files.

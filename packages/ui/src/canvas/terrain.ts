@@ -23,7 +23,7 @@ export function terrainSlots<B extends { metatileId: number }>(
     terrain: {
       eventNames,
       /** One queued body applied to `grid`, a copy the caller carries through a stroke. */
-      apply: (grid: unknown, tool: MapTool, body: unknown) => isTerrainTool(tool)
+      apply: (grid: unknown, tool: MapTool, body: unknown) => isTerrainTool(tool) && (body as { tool: string }).tool === "terrain"
         ? applyTerrain(grid as B[], width, height, tool.brush, tool.mode, (body as { targets: Point[] }).targets)
         : null,
     },

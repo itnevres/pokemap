@@ -1,9 +1,11 @@
 // Plan 14B-6 part 2: the Terrain tool on the map, both families through the real adapters.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { TerrainBrush } from "@pokemap/core/terrain/model";
 import type { GbcMapPayload } from "@pokemap/core/gbc/wire";
 import type { GbcMapEvents } from "@pokemap/core/gbc/model/types";
+import { terrainSlots } from "../../src/canvas/terrain.js";
+import { useTerrainNotice } from "../../src/canvas/useTerrainNotice.js";
 import { MapCanvas } from "../../src/components/MapCanvas.js";
 import { MapEditingWorkspace } from "../../src/components/MapEditingWorkspace.js";
 import { useEditSession } from "../../src/hooks/useEditSession.js";
@@ -354,4 +356,21 @@ it.each([[5, 4], [4, 5], [5, 5]])("gbc: an event on step (%i,%i) of the painted 
   fireEvent.mouseDown(canvas, { ...pointer, buttons: 1 });
   fireEvent.mouseUp(canvas, { ...pointer, buttons: 0 });
   await waitFor(() => expect(screen.queryByRole("status")?.textContent).toContain("object #0 SPRITE_BOY"));
+});
+
+it("a queued body of another tool is not replayed as terrain", async () => {
+  const blocks = grid();
+  const { terrain } = terrainSlots(blocks, 5, 5, (cells) => (cells.length ? ["sign"] : []), null);
+  const tool = { kind: "terrain" as const, brush: brush("gba"), mode: "paint" as const };
+  const pencil = { tool: "pencil", targets: [{ x: 2, y: 2 }] };
+  expect(terrain.apply(blocks, tool, pencil)).toBeNull();
+  const { result } = renderHook(() => useTerrainNotice("A", blocks, terrain, () => 0));
+  const s = session();
+  await act(async () => {
+    const stroke = result.current.track(s, tool);
+    await stroke.beginStroke();
+    await stroke.applyPaint(pencil);
+    await stroke.endStroke();
+  });
+  expect(result.current.notice).toBeNull();
 });
