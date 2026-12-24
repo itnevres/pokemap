@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { EdgeGhostSlot, EdgeSide } from "../canvas/EdgeGhost.js";
 import type { Placement, Component, Conflict, Bounds } from "@pokemap/core/gbc/world/connections";
 import type { WireConflict } from "@pokemap/core/world/conflictAcceptance";
 import type { GbcWorldPlacement } from "@pokemap/core/gbc/wire";
@@ -270,11 +271,25 @@ function useGbcSurfaceCoverage() {
   return { coverage: data, error, levelByMap: data?.levelByMap ?? [], emptyMapNames };
 }
 
-export function createGbcWorldSurface(time: GbcTimeOfDay): WorldSurfaceAdapter<GbcWorldPlacement, WireConflict> {
+/** GBC allows one connection per direction, so only unconnected sides are offered. */
+async function freeGbcSides(map: string): Promise<EdgeSide[]> {
+  const url = `/api/map/${encodeURIComponent(map)}`;
+  const payload = await fetchGuarded(url, isConnectionsPayload, url);
+  const taken = new Set(payload.map.connections.map((c) => c.direction));
+  return GBC_SIDES.filter(([name]) => !taken.has(name)).map(([, side]) => side);
+}
+const GBC_SIDES: readonly [string, EdgeSide][] = [["north", "up"], ["south", "down"], ["west", "left"], ["east", "right"]];
+function isConnectionsPayload(x: unknown): x is { map: { connections: { direction: string }[] } } {
+  return isRecord(x) && isRecord(x.map) && Array.isArray(x.map.connections)
+    && x.map.connections.every((c) => isRecord(c) && typeof c.direction === "string");
+}
+
+export function createGbcWorldSurface(time: GbcTimeOfDay, newMap?: EdgeGhostSlot): WorldSurfaceAdapter<GbcWorldPlacement, WireConflict> {
   return {
     // Native block size, px: zoom is screen px PER BLOCK, rather than per 16px event step.
     nativePx: BLOCK_PX,
     useWorld: useGbcSurfaceWorld,
+    ...(newMap && { edgeHandles: freeGbcSides, ghost: newMap }),
     postPlacement: async ({ map, x, y }) => {
       await postJson("/api/world/placement", { map, x, y }, isPlacementSaved);
     },

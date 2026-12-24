@@ -21,6 +21,7 @@ import { conflictBadgeOffsets } from "../world/conflictAcceptance.js";
 import { UnplacedRail } from "../world/UnplacedRail.js";
 import { DungeonAutoLayoutSwitch, WorldToolbarSwitch } from "../world/DungeonAutoLayoutSwitch.js";
 import { useStage } from "./useStage.js";
+import { EdgeGhost, type EdgeSide } from "./EdgeGhost.js";
 import { useWorldDrag, type WorldDragMove } from "./useWorldDrag.js";
 import { useWorldTiles } from "./useWorldTiles.js";
 import { useWorldEncounters } from "./useWorldEncounters.js";
@@ -383,6 +384,24 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
     </button>
   );
 
+  // Edge handles (14C-8): one selected, drawn map only. Refetched after a reload, since connections can change.
+  const only = selected.size === 1 ? [...selected][0]! : null;
+  const handleMap = adapter.edgeHandles && only && drawn.some((p) => p.map === only) ? only : null;
+  const [offered, setOffered] = useState<{ map: string; sides: readonly EdgeSide[] } | null>(null);
+  const [handleError, setHandleError] = useState<string | null>(null);
+  const { edgeHandles } = adapter;
+  useEffect(() => {
+    setOffered(null);
+    setHandleError(null);
+    if (!handleMap || !edgeHandles) return;
+    let live = true;
+    void Promise.resolve(edgeHandles(handleMap)).then(
+      (sides) => { if (live) setOffered({ map: handleMap, sides }); },
+      (cause) => { if (live) setHandleError(errorMessage(cause)); },
+    );
+    return () => { live = false; };
+  }, [handleMap, edgeHandles, loadedGen]);
+
   const [saveError, setSaveError] = useState<{ map: string; message: string } | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
   const perMapErrors = adapter.saveErrorPolicy === "per-map";
@@ -743,6 +762,7 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
           ? `Warp data unavailable for ${failedWarps.size} map${failedWarps.size === 1 ? "" : "s"}: ${[...failedWarps.values()].at(-1)}`
           : null)}
         {toolbarError(unresolvedWarp ? `Warp data unavailable: ${unresolvedWarp}` : null)}
+        {toolbarError(handleError ? `Could not read the map's connections: ${handleError}` : null)}
         <EncounterFetchAlert count={failedCount} />
         {adapter.toolbarAfterEncounter}
         {perMapErrors && toolbarError(saveError ? `Could not save placement: ${saveError.message}` : null)}
@@ -824,6 +844,15 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
           {overlayOrder.map((key) => (
             <Fragment key={key}>{overlays[key]}</Fragment>
           ))}
+          {view.fitted && !worldContext.inContext && (adapter.edgeHandles || adapter.ghost) && (
+            <EdgeGhost
+              view={view}
+              canvasRef={canvasRef}
+              placement={(map) => (inScope(map) ? world?.placements.get(map) : undefined)}
+              handles={offered && offered.map === handleMap ? offered : null}
+              ghost={adapter.ghost}
+            />
+          )}
           <WorldContextOverlayMount context={context} ctx={worldContext} />
           <ConflictTooltip tooltip={tooltip} />
           <WorldContextMenu menu={contextMenu.menu} viewport={viewport} onClose={contextMenu.close} />
