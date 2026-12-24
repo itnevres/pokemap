@@ -47,3 +47,7 @@ One combined read-only review by Codex `gpt-6.3-astra`, after agy Claude Opus hi
 - **Fixed after the review on PR 166:** `[LAYER_DUNGEON]` written before `[LAYER_MAP]` was not detected. The enum of the including `.c` is now read (tests S6 and A24). An enum declared in a header, or with a preprocessor line in its body, is not read and gives the finding.
 - **Out of scope:** `lineOf` rescans from the start for every row, which is review item S3-12.
 
+
+## Gate
+
+Gate at bf3271b1: lint pass, typecheck pass, affected 111 pass / 0 fail / 7 files, corpus (corpus1b, real1b) pass with counts unedited; CI https://github.com/itnevres/pokemap/actions/runs/51658533980 green (7485 passed, 0 failed, 827 skipped, `EXPECTED_SKIPPED` 827).
