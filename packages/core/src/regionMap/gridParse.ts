@@ -173,28 +173,36 @@ export function parseDefines(text: string): Map<string, number> {
 }
 
 /**
- * Adds the constants of plain `enum {...}` blocks to `defines`; an existing name wins. A body with a preprocessor line is skipped.
- * A name that two blocks give different values (`#if`/`#else` branches) is left out: which one is compiled is unknown.
+ * Adds the constants of plain `enum {...}` blocks to `defines`; an existing name wins.
+ * A name is left out when two blocks give it different values (`#if`/`#else` branches), or when any block names it where its value
+ * cannot be read (a body with a preprocessor line, or at and after an unknown value): which one is compiled is unknown.
  */
 export function addEnumConstants(text: string, defines: Map<string, number>): void {
   const added = new Map<string, number>();
-  const conflicting = new Set<string>();
-  for (const m of stripComments(text).matchAll(/\benum\b(?:\s+[A-Za-z_]\w*)?\s*\{([^{}#]*)\}/g)) {
-    let next = 0;
-    for (const item of (m[1] ?? "").split(",")) {
-      const e = /^\s*([A-Za-z_]\w*)\s*(?:=([^=]+))?$/.exec(item);
-      if (!e) break;
-      const value = e[2] === undefined ? next : evalIntExpr(e[2], defines);
-      // The later constants count on from this one, so an unknown value ends the block.
-      if (value === null) break;
-      if (!defines.has(e[1]!)) {
-        defines.set(e[1]!, value);
-        added.set(e[1]!, value);
-      } else if (added.has(e[1]!) && added.get(e[1]!) !== value) conflicting.add(e[1]!);
+  const unsure = new Set<string>();
+  for (const m of stripComments(text).matchAll(/\benum\b(?:\s+[A-Za-z_]\w*)?\s*\{([^{}]*)\}/g)) {
+    const body = m[1] ?? "";
+    // Null once the values can no longer be counted.
+    let next: number | null = body.includes("#") ? null : 0;
+    for (const item of body.replace(/^[ \t]*#(?:[^\r\n]*\\\r?\n)*[^\r\n]*/gm, ",").split(",")) {
+      const name = /^\s*([A-Za-z_]\w*)/.exec(item)?.[1];
+      if (name === undefined) continue;
+      const e = /^\s*[A-Za-z_]\w*\s*(?:=([^=]+))?$/.exec(item);
+      const value: number | null = next === null || !e ? null : e[1] === undefined ? next : evalIntExpr(e[1], defines);
+      if (value === null) {
+        unsure.add(name);
+        next = null;
+        continue;
+      }
+      if (!defines.has(name)) {
+        defines.set(name, value);
+        added.set(name, value);
+      } else if (added.has(name) && added.get(name) !== value) unsure.add(name);
       next = value + 1;
     }
   }
-  for (const name of conflicting) defines.delete(name);
+  // A real #define stays.
+  for (const name of unsure) if (added.has(name)) defines.delete(name);
 }
 
 // ---------------------------------------------------------------- grids

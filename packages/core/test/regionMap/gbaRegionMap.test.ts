@@ -439,6 +439,20 @@ describe("gbaRegionMap: refusal cases", () => {
     expect(load("LAYER_MAP, LAYER_DUNGEON").findings.map(f => f.code)).toEqual([]);
   });
 
+  it("S8 an #else enum that is only partly readable leaves the layer names unresolved", () => {
+    const load = (second: string) => loadGbaRegionMap(tree({
+      "src/region_map.c": `#define MAP_HEIGHT 1\n#define MAP_WIDTH 1\n`
+        + `#ifdef X\nenum { LAYER_MAP, LAYER_DUNGEON, LAYER_COUNT };\n#else\n${second}\n#endif\n`
+        + `#include "data/region_map/region_map_layout_l.h"\n`,
+      "src/data/region_map/region_map_layout_l.h":
+        `static const u8 sRegionMap_L[2][MAP_HEIGHT][MAP_WIDTH] = {\n    [LAYER_MAP] = {{MAPSEC_A}},\n    [LAYER_DUNGEON] = {{MAPSEC_A}},\n};\n`,
+    })).findings.map(f => f.code);
+    expect(load("enum {\n#ifdef Y\n    OTHER,\n#endif\n    LAYER_DUNGEON, LAYER_MAP };")).toEqual(["LAYER_NAME_UNRESOLVED"]);
+    expect(load("enum { OTHER = ELSEWHERE, LAYER_DUNGEON, LAYER_MAP };")).toEqual(["LAYER_NAME_UNRESOLVED"]);
+    // A partly readable enum that does not name the layers changes nothing.
+    expect(load("enum {\n#ifdef Y\n    OTHER,\n#endif\n    MORE };")).toEqual([]);
+  });
+
   it("never throws on bad input", () => {
     expect(() => loadGbaRegionMap("/nonexistent/path/15a-1b")).not.toThrow();
     expect(() => renderGbaRegionMapPage("/nonexistent", { id: "x", label: "x", widthPx: 8, heightPx: 8, art: null, items: [] } as RegionMapPage)).not.toThrow();
