@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadGbcRegionMap } from "../../src/gbc/load/regionMap.js";
 import type { RegionMapModel } from "../../src/regionMap/types.js";
+import { writeTownMap } from "../helpers/gbcTownMap.js";
 
 const LANDMARKS = "data/maps/landmarks.asm";
 const CONSTANTS = "constants/landmark_constants.asm";
@@ -85,6 +86,7 @@ function load(edit: Record<string, string | null> = {}, eol = "\n"): RegionMapMo
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text.replace(/\n/g, eol));
   }
+  writeTownMap(root);
   return loadGbcRegionMap(root);
 }
 
@@ -99,12 +101,12 @@ const ids = (m: RegionMapModel, page: number, kind: string): string[] =>
 const codes = (m: RegionMapModel): string[] => m.findings.map(f => `${f.severity}:${f.code}:${f.path}`);
 
 describe("loadGbcRegionMap", () => {
-  it("returns two 160 x 144 pages with no art and no findings", () => {
+  it("returns two 160 x 144 pages with their art and no findings", () => {
     const m = load();
     expect(m.family).toBe("gbc");
     expect(m.findings).toEqual([]);
-    expect(m.pages.map(p => [p.id, p.label, p.widthPx, p.heightPx, p.art]))
-      .toEqual([["Johto", "Johto", 160, 144, null], ["Kanto", "Kanto", 160, 144, null]]);
+    expect(m.pages.map(p => [p.id, p.label, p.widthPx, p.heightPx, p.art?.stem]))
+      .toEqual([["Johto", "Johto", 160, 144, "johto"], ["Kanto", "Kanto", 160, 144, "kanto"]]);
   });
 
   it("keeps the source point of the New Bark Town row and derives the sprite position", () => {
@@ -144,7 +146,7 @@ describe("loadGbcRegionMap", () => {
 
   it("lists each file read with its liveness and the SHA-256 of its bytes", () => {
     const m = load();
-    expect(m.sources.map(s => [s.path, s.kind, s.liveness])).toEqual([
+    expect(m.sources.filter(s => s.kind !== "art").map(s => [s.path, s.kind, s.liveness])).toEqual([
       [LANDMARKS, "landmarks", "included"],
       [CONSTANTS, "landmark-constants", "included"],
       [FLYPOINTS, "flypoints", "unreferenced"],
