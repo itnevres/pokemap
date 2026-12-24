@@ -29,5 +29,7 @@ Each mutant ran against `gbcRegionMap.test.ts`.
 | x + 8 applied twice | keeps the source point of the New Bark Town row and derives the sprite position |
 | x + 8 left out | keeps the source point of the New Bark Town row and derives the sprite position |
 | Johto and Kanto fly point split swapped | splits fly points at the flypoint constants, at their landmark's point, and stops at db -1 |
-| Constants shifted by one row | MUTANT4 |
-| Reading past `db -1` | MUTANT5 |
+| Constants shifted by one row | 14 tests, including keeps the source point of the New Bark Town row and derives the sprite position |
+| Reading past `db -1` | splits fly points at the flypoint constants, at their landmark's point, and stops at db -1 |
+
+The mutants were run again after the last source change (a return type in `landmarkConstants`). Typecheck passed and both test files passed (21 tests, corpus test not skipped).

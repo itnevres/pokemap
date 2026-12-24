@@ -101,7 +101,7 @@ function landmarkRows(text: string, report: Report): (Row | null)[] {
 }
 
 /** The names of the first `const_def` block; the later special values (EVENT, GIFT) have no row by design. */
-function landmarkConstants(text: string, report: Report): { name: string; line: number }[] | null {
+function landmarkConstants(text: string, report: Report): ReturnType<typeof constCounter> | null {
   const all = lines(text);
   const defs = all.flatMap((l, i) => (/^\s*const_def\b/.test(l) ? [i] : []));
   try {
