@@ -447,8 +447,8 @@ export interface EntryTable {
   badRows: { line: number; text: string }[];
 }
 
-const ENTRY_TABLE_RE = /\bRegionMapLocation\s+([A-Za-z_]\w*)\s*\[[^[\]]*\]\s*=\s*\{/g;
-const ENTRY_ROW_RE = /^\[\s*([A-Za-z_]\w*)\s*\]\s*=\s*\{([^{}]*)\}$/;
+const ENTRY_TABLE_RE = /\bRegionMapLocation\s+([A-Za-z_]\w*)\s*\[(?:[^[\]]|\[[^[\]]*\])*\]\s*=\s*\{/g;
+const ENTRY_ROW_RE = /^\[\s*([A-Za-z_]\w*)\s*\]\s*=\s*\{((?:[^{}"]|"(?:[^"\\\r\n]|\\.)*")*)\}$/;
 const INT_RE = /^-?\d+$/;
 
 function parseEntryFields(section: string, fieldsText: string, line: number): EntryRow | null {
@@ -467,8 +467,12 @@ function parseEntryFields(section: string, fieldsText: string, line: number): En
 function matchingBrace(text: string, open: number): number {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
-    if (text[i] === "{") depth++;
-    else if (text[i] === "}" && --depth === 0) return i;
+    const ch = text[i]!;
+    // A brace inside a literal, such as COMPOUND_STRING("}"), does not end the table.
+    if (ch === '"' || ch === "'") {
+      for (i++; i < text.length && text[i] !== ch && text[i] !== "\n"; i++) if (text[i] === "\\") i++;
+    } else if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) return i;
   }
   return text.length;
 }

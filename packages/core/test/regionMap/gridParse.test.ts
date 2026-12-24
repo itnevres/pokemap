@@ -343,3 +343,13 @@ describe("gridParse: designators (15-1c)", () => {
     expect(resolve(`u8 sG[2][1][1] = { [LAYER_MAP] = {{A}}, [LAYER_DUNGEON] = {{B}} };`).ok).toBe(true);
   });
 });
+
+describe("gridParse: entry table bounds (15-1c)", () => {
+  it("A23 a nested bracket size and a brace inside a literal do not drop rows", () => {
+    const table = parseEntryTables(
+      `const struct RegionMapLocation t[sizeof(n) / sizeof(n[0])] = {\n  [A] = { 0, 0, 1, 1, S("}") },\n  { 0, 0, 1, 1, sB },\n};\n`,
+    )[0]!;
+    expect(table.rows.map(r => r.nameRef)).toEqual([`S("}")`]);
+    expect(table.badRows.map(r => r.line)).toEqual([3]);
+  });
+});
