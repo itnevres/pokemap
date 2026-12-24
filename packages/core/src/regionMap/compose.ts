@@ -1,6 +1,7 @@
 // Composes a region-map picture from a tileset PNG + .pal + tilemap .bin (plan 15a, task 1b).
 import type { RGB } from "../model/types.js";
 import { readIndexedPng, type IndexedImage } from "../load/png.js";
+import { readShadesPng, type ShadeImage } from "../gbc/load/png.js";
 
 export interface Raster {
   width: number;
@@ -100,4 +101,53 @@ export function composeTilemapArt(input: { png: Buffer; pal: RGB[]; bin: Buffer;
     }
   }
   return { ok: true, raster: { width, height, data } };
+}
+
+/** Crystal's colours for the town map: the palettes of 4, and the palette number of each tile id below $60. */
+export interface TownMapColours {
+  palettes: RGB[][];
+  tilePalettes: number[];
+}
+
+/** The PNG's own four levels, shade 0 (white) to shade 3 (black). */
+const GREYS: RGB[] = [255, 170, 85, 0].map(v => ({ r: v, g: v, b: v }));
+
+/** Draws a 20 x 18 Crystal town map (360 tile ids, then 0xFF); grey when `colours` is null. */
+export function composeGbcTownMap(input: { png: Buffer; bin: Buffer; colours: TownMapColours | null }): ComposeResult {
+  let img: ShadeImage;
+  try {
+    img = readShadesPng(input.png);
+  } catch (e) {
+    return { ok: false, code: "ART_PNG_UNREADABLE", message: `PNG unreadable: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  const { bin, colours } = input;
+  if (bin.length !== 361 || bin[360] !== 0xff) {
+    return { ok: false, code: "ART_SHAPE", message: `tilemap is not 360 tile ids and then 0xFF (${bin.length} bytes)` };
+  }
+  const tilesAcross = Math.floor(img.width / 8);
+  const tileCount = tilesAcross * Math.floor(img.height / 8);
+  const data = new Uint8ClampedArray(160 * 144 * 4);
+  for (let pos = 0; pos < 360; pos++) {
+    const tile = bin[pos]!;
+    const tx = pos % 20;
+    const ty = Math.floor(pos / 20);
+    if (tile >= tileCount) {
+      return { ok: false, code: "ART_SHAPE", message: `tile id ${tile} at map position ${tx},${ty} is beyond the PNG's ${tileCount} tiles` };
+    }
+    // The game's palette map stops at $60; ids from there up use palette 0.
+    const palette = colours === null ? GREYS : colours.palettes[tile < 0x60 ? colours.tilePalettes[tile]! : 0]!;
+    const srcX = (tile % tilesAcross) * 8;
+    const srcY = Math.floor(tile / tilesAcross) * 8;
+    for (let py = 0; py < 8; py++) {
+      for (let px = 0; px < 8; px++) {
+        const colour = palette[img.shades[(srcY + py) * img.width + srcX + px]!]!;
+        const o = ((ty * 8 + py) * 160 + tx * 8 + px) * 4;
+        data[o] = colour.r;
+        data[o + 1] = colour.g;
+        data[o + 2] = colour.b;
+        data[o + 3] = 255;
+      }
+    }
+  }
+  return { ok: true, raster: { width: 160, height: 144, data } };
 }

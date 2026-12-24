@@ -23,7 +23,7 @@ export const COPY_ALLOW_LISTS: Record<Family, readonly string[]> = {
     "graphics/pokenav/region_map", "graphics/pokedex", "graphics/region_map"],
   gbc: ["data", "constants", "maps", "home", "engine", "gfx/tilesets",
     "gfx/tilesets.asm", "gfx/tileset_palette_maps.asm", "gfx/pokemon", "gfx/pics.asm",
-    "gfx/overworld", "gfx/sprites", "porymap.project.cfg", ".pokemap"],
+    "gfx/overworld", "gfx/sprites", "gfx/pokegear", "gfx/font.asm", "porymap.project.cfg", ".pokemap"],
 };
 const PREFIX = "pokemap-test-roots-";
 const ownedScratchDirs = new Set<string>();

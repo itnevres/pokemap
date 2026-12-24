@@ -66,6 +66,8 @@ export interface ArtRef {
   widthPx: number;
   heightPx: number;
   palBase: number;
+  /** GBC only: the asm file that gives each tile id its palette. */
+  palMap?: string;
 }
 
 export interface RegionMapItem {
