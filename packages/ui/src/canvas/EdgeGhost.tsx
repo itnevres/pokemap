@@ -41,7 +41,7 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
   handles: { map: string; sides: readonly EdgeSide[] } | null;
   ghost?: EdgeGhostSlot;
 }) {
-  const drag = useRef<{ el: Element; pointer: number; from: number; state: EdgeGhostState; last: number } | null>(null);
+  const drag = useRef<{ el: Element; pointer: number; at: number; travel: number; state: EdgeGhostState; last: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const cancel = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || !ghost) return false;
@@ -83,7 +83,10 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
     const move = (e: PointerEvent) => {
       const d = current(e.currentTarget);
       if (!d || d.pointer !== e.pointerId) return;
-      const next = slid(map, d.state, Math.round((along(e) - d.from) / view.zoom));
+      // Each step counts at the zoom it was made in: a wheel zoom mid-drag must not rescale the travel so far.
+      d.travel += (along(e) - d.at) / view.zoom;
+      d.at = along(e);
+      const next = slid(map, d.state, Math.round(d.travel));
       if (next === null || next === d.last) return;
       d.last = next;
       ghost.onOffset(next);
@@ -110,7 +113,7 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
             e.preventDefault();
             e.currentTarget.focus();
             e.currentTarget.setPointerCapture?.(e.pointerId);
-            drag.current = { el: e.currentTarget, pointer: e.pointerId, from: along(e), state, last: state.offset };
+            drag.current = { el: e.currentTarget, pointer: e.pointerId, at: along(e), travel: 0, state, last: state.offset };
           }}
           onPointerMove={move}
           onPointerUp={end}

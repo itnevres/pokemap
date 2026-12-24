@@ -272,3 +272,20 @@ it("keeps a wheel over the overlay from also scrolling the page", () => {
   render(<Host initial={at("up")} />);
   expect(fireEvent.wheel(ghostEl(), { deltaY: -1 })).toBe(false);
 });
+
+it("keeps the grabbed block under the pointer when the wheel zooms mid-drag", () => {
+  render(<Host initial={at("up")} />);
+  const el = ghostEl();
+  const grabbed = (x: number) => (x - box(el)[0]!) / (box(el)[2]! / 4);
+  pointer(el, "pointerdown", 10, 100);
+  pointer(el, "pointermove", 50, 100);
+  const before = grabbed(50);
+  for (let i = 0; i < 3; i++) fireEvent.wheel(el, { deltaY: -1, clientX: 50, clientY: 100 });
+  const zoom = box(el)[2]! / 4;
+  expect(zoom).toBeGreaterThan(6);
+  // The pointer has not travelled since, so the offset must not change.
+  pointer(el, "pointermove", 50, 100);
+  pointer(el, "pointermove", 50 + 2 * zoom, 100);
+  expect(offsets.mock.calls).toEqual([[8], [10]]);
+  expect(grabbed(50 + 2 * zoom)).toBeCloseTo(before);
+});

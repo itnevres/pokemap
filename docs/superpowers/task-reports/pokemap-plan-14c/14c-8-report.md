@@ -24,6 +24,8 @@ Each ran against `packages/ui/test/canvas/edgeGhost.test.tsx` (27 tests at the t
 - Screenshots of all four sides at two zoom levels, for both families, are in `14c-8-shots/`. They were taken with a temporary local change that set the ghost, which is not committed. Some were taken before the final outline contrast change in `world.css`.
 - Regression check in the real app, GBA (`Route9`) and GBC (`MountMortar2FInside`): a click selects one map, Shift-drag sends one placement request, a Ctrl-drag marquee selects many maps, and no handle or outline appears. The placement requests were intercepted in the browser, so neither subject was written.
 
+Wheel zoom mid-drag (PR feedback): the outline slipped from the pointer because the whole travel was divided by the new zoom. Travel now accumulates per pointer move. Live check (GBC, temporary uncommitted wiring): the grabbed block stayed at 5.00 of 10 before and after a mid-drag zoom, and the offset went 4, 4, 6. The new test fails without the change.
+
 ## Review
 
 Two separate Codex `gpt-6.3-astra` passes (spec and quality). The agy Claude pool was out of quota.
