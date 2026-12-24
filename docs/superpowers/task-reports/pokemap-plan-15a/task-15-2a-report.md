@@ -13,6 +13,7 @@ Tier: High, because it parses game source and an off-by-8 coordinate looks almos
 - If there is no comment either (`REGION_SPLIT_UNRESOLVED`), a landmark goes on Johto and a fly point goes on its landmark's page.
 - A row that cannot be read is an `UNSUPPORTED_SHAPE` defect and keeps its position, so later rows do not shift.
 - Liveness comes from `INCLUDE` lines in the root and `engine/` `.asm` files. The scratch corpus copies have no root `.asm` files, so the corpus test checks liveness for `landmarks.asm` and `flypoints.asm` only.
+- A constant's position is its counter value, so `const_skip` leaves a gap instead of shifting rows.
 - The loader is not exported from the package index, the same as the GBA loader.
 
 ## Evidence

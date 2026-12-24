@@ -167,19 +167,22 @@ export function loadGbcRegionMap(root: string): RegionMapModel {
     const kanto = constValueAt(constantText, "KANTO_LANDMARK");
     const pick = regionPicker(constantText, CONSTANTS, "KANTO_LANDMARK", kanto !== null, report);
 
+    // A constant's position is its value, which is the index the game reads the table with: const_skip leaves a gap.
+    const byValue = new Map(constants.map(c => [c.value, c]));
     rows.forEach((row, i) => {
-      const constant = constants[i];
+      const constant = byValue.get(i);
       if (!constant) {
         const where = row ? `${LANDMARKS}:${row.line}` : LANDMARKS;
         report("finding", "LANDMARK_NO_CONSTANT", LANDMARKS, `${where} is row ${i}, and ${CONSTANTS} has no constant for it.`, `Add its constant to ${CONSTANTS}.`);
         return;
       }
-      // LANDMARK_SPECIAL sits off the screen at -8, -16.
-      if (!row || constant.name === "LANDMARK_SPECIAL") return;
+      if (!row) return;
       const label = names.get(row.nameLabel);
       if (label === undefined) {
         report("finding", "LANDMARK_NAME_MISSING", LANDMARKS, `${LANDMARKS}:${row.line} names ${row.nameLabel}, which has no db text.`, `Add ${row.nameLabel}: db "NAME@" to ${LANDMARKS}.`);
       }
+      // LANDMARK_SPECIAL sits off the screen at -8, -16.
+      if (constant.name === "LANDMARK_SPECIAL") return;
       // No region at all: show it on Johto rather than lose it (the finding says so).
       const region = pick(() => (constant.value >= kanto! ? "Kanto" : "Johto"), constant.line) ?? "Johto";
       const item: RegionMapItem = {
@@ -190,7 +193,7 @@ export function loadGbcRegionMap(root: string): RegionMapModel {
       drawn.set(constant.name, { item, region });
     });
 
-    for (const constant of constants.slice(rows.length)) {
+    for (const constant of constants.filter(c => c.value >= rows.length)) {
       report("finding", "LANDMARK_NO_ROW", CONSTANTS, `${constant.name} has no landmark row in ${LANDMARKS}.`, `Add its row to ${LANDMARKS}.`);
     }
   }

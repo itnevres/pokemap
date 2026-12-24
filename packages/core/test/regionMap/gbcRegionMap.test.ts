@@ -202,6 +202,17 @@ describe("loadGbcRegionMap", () => {
     expect(m.pages[0]!.items[1]).toMatchObject({ id: "LANDMARK_ROUTE_30", label: "Route30Name" });
   });
 
+  it("matches rows by the constant's value, so const_skip does not shift the rows after it", () => {
+    const m = load(swap(CONSTANTS, "const LANDMARK_ROUTE_30", "const_skip"));
+    expect(codes(m)).toEqual([`finding:LANDMARK_NO_CONSTANT:${LANDMARKS}`]);
+    expect(m.pages[1]!.items[0]).toMatchObject({ id: "LANDMARK_PALLET_TOWN", point: { x: 52, y: 108 } });
+  });
+
+  it("reports a missing name label on the special row too", () => {
+    const m = load(swap(LANDMARKS, 'SpecialName:     db "SPECIAL@"\n', ""));
+    expect(codes(m)).toEqual([`finding:LANDMARK_NAME_MISSING:${LANDMARKS}`]);
+  });
+
   it("reports a row it cannot read without shifting the rows after it", () => {
     const m = load(swap(LANDMARKS, "landmark 140, 100, NewBarkTownName", "landmark 140,, NewBarkTownName"));
     // The fly point of the dropped row is reported too.
