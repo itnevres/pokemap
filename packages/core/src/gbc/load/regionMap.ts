@@ -193,7 +193,7 @@ export function loadGbcRegionMap(root: string): RegionMapModel {
       drawn.set(constant.name, { item, region });
     });
 
-    for (const constant of constants.filter(c => c.value >= rows.length)) {
+    for (const constant of constants.filter(c => c.value < 0 || c.value >= rows.length)) {
       report("finding", "LANDMARK_NO_ROW", CONSTANTS, `${constant.name} has no landmark row in ${LANDMARKS}.`, `Add its row to ${LANDMARKS}.`);
     }
   }
