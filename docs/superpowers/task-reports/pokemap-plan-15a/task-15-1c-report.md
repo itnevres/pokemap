@@ -51,3 +51,15 @@ One combined read-only review by Codex `gpt-6.3-astra`, after agy Claude Opus hi
 ## Gate
 
 Gate at bf3271b1: lint pass, typecheck pass, affected 111 pass / 0 fail / 7 files, corpus (corpus1b, real1b) pass with counts unedited; CI https://github.com/itnevres/pokemap/actions/runs/51658533980 green (7485 passed, 0 failed, 827 skipped, `EXPECTED_SKIPPED` 827).
+
+## Fixes from the review notes (f288e862)
+
+- **Cell designators:** a designator inside a row that differs from its position now refuses the grid with `GRID_SHAPE`, like a row designator. A matching one is accepted (test A25).
+- **Conflicting enums:** a name that two enum blocks give different values, as in `#if`/`#else` branches, is now unresolved. The page gets `LAYER_NAME_UNRESOLVED`; branches that agree stay resolved (tests A26, S7).
+- **Duplicate page ids:** `PAGE_ID_DUPLICATE` now gives `path:line` for both grids (test S8).
+
+All four new tests failed before the change (4 failed, 60 passed). Mutation checks: ignoring the cell designator fails A25; keeping the conflicting name fails A26 and S7; dropping the lines from the message fails S8.
+
+The two test files above plus `compose`, `corpus1b` and `real1b` pass: 86 passed, 0 failed, 0 skipped, with the corpus counts unedited.
+
+Gate at f288e862: lint pass, typecheck pass, affected 115 pass / 0 fail / 7 files.
