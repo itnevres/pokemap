@@ -125,7 +125,7 @@ function editScript(a: string[], b: string[]): { op: " " | "-" | "+"; line: stri
 }
 
 /** The final newline ends the last line; it does not start an empty one. */
-const lines = (text: string) => text.replace(/\r?\n$/, "").split(/\r?\n/);
+const lines = (text: string) => (text === "" ? [] : text.replace(/\r?\n$/, "").split(/\r?\n/));
 
 /** Unified-diff hunks (3 lines of context) of two texts; line endings are not shown. */
 export function textDiff(before: string, after: string): string {
@@ -139,16 +139,18 @@ export function textDiff(before: string, after: string): string {
   let b = 1;
   for (let i = 0; i < script.length; i++) {
     if (keep.has(i)) {
-      const lines: string[] = [];
+      const body: string[] = [];
       const fromA = a;
       const fromB = b;
       for (; i < script.length && keep.has(i); i++) {
         const { op, line } = script[i]!;
-        lines.push(op + line);
+        body.push(op + line);
         if (op !== "+") a++;
         if (op !== "-") b++;
       }
-      hunks.push(`@@ -${fromA},${a - fromA} +${fromB},${b - fromB} @@`, ...lines);
+      // An empty range starts at the line before it.
+      const range = (from: number, to: number) => `${to > from ? from : from - 1},${to - from}`;
+      hunks.push(`@@ -${range(fromA, a)} +${range(fromB, b)} @@`, ...body);
     }
     if (i < script.length) { a++; b++; }
   }

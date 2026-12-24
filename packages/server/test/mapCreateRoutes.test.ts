@@ -240,6 +240,10 @@ describe("mapCreateRoutes (made-up project)", () => {
     expect(tree(t.root)).toEqual(before);
   });
 
+  it("textDiff treats an empty file as no lines", () => {
+    expect(textDiff("", "a\n")).toBe("@@ -0,0 +1,1 @@\n+a");
+  });
+
   it("textDiff keeps two distant insertions as two hunks", () => {
     const before = Array.from({ length: 20 }, (_, i) => `l${i + 1}`);
     const after = [...before];
