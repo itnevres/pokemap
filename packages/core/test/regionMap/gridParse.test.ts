@@ -8,6 +8,7 @@ import {
   isGeneratedHeader,
   parseOneDimLists,
   evalIntExpr,
+  addEnumConstants,
 } from "../../src/regionMap/gridParse.js";
 
 const d = (text: string): Map<string, number> => parseDefines(text);
@@ -306,5 +307,84 @@ describe("gridParse: mutation survivors (15-1b)", () => {
   it("A15 the generated marker is matched in any case; a 1-D name containing Section is listed", () => {
     expect(isGeneratedHeader("// do not modify this file\n")).toBe(true);
     expect(parseOneDimLists(`u8 sMySectionList[] = {1};\n`)).toEqual([{ name: "sMySectionList", line: 1 }]);
+  });
+});
+
+describe("gridParse: designators (15-1c)", () => {
+  it("A22 entry rows split by preprocessor lines need no comma; a continued #define is not a row", () => {
+    const table = parseEntryTables(
+      `const struct RegionMapLocation t[] = {\n#define R(a) \\\n  { 0, 0, 1, 1, a }\n#ifdef X\n  [A] = { 0, 0, 1, 1, sA }\n#else\n  [A] = { 5, 0, 1, 1, sB }\n#endif\n};\n`,
+    )[0]!;
+    expect(table.badRows).toEqual([]);
+    expect(table.rows.map(r => [r.nameRef, r.line])).toEqual([["sA", 5], ["sB", 7]]);
+  });
+
+  const resolve = (text: string, defines = "") => resolveGrid(parseGridDecls(text)[0]!, parseDefines(defines));
+
+  it("A20 a row designator that is not its position refuses the grid; a matching one is accepted", () => {
+    const swapped = resolve(`u16 sG[2][1] = { [1] = {B}, [0] = {A} };`);
+    expect(swapped.ok ? null : swapped.code).toBe("GRID_SHAPE");
+    const unknown = resolve(`u16 sG[1][1] = { [ROW] = {A} };`);
+    expect(unknown.ok ? null : unknown.code).toBe("GRID_SHAPE");
+    const good = resolve(`u16 sG[2][1] = { [0] = {A}, [ROW_B] = {B} };`, "#define ROW_B 1\n");
+    if (!good.ok) throw new Error(good.message);
+    expect(good.grid.layers[0]!.cells).toEqual([["A"], ["B"]]);
+  });
+
+  it("A21 layer designators in a 3-D grid: numbers must match positions, enum names are accepted", () => {
+    const swapped = resolve(`u8 sG[2][1][1] = { [1] = {{B}}, [0] = {{A}} };`);
+    expect(swapped.ok ? null : swapped.code).toBe("GRID_SHAPE");
+    const inner = resolve(`u8 sG[1][2][1] = { [LAYER_MAP] = { [1] = {B}, [0] = {A} } };`);
+    expect(inner.ok ? null : inner.code).toBe("GRID_SHAPE");
+    for (const bad of [`{ [0 ... 1] = {{A}} }`, `{ [LAYER_MAP] = {{B}}, [LAYER_MAP] = {{A}} }`]) {
+      const res = resolve(`u8 sG[LAYER_COUNT][1][1] = ${bad};`);
+      expect(res.ok ? null : res.code, bad).toBe("GRID_SHAPE");
+    }
+    expect(resolve(`u8 sG[2][1][1] = { [0] = {{A}}, [1] = {{B}} };`).ok).toBe(true);
+    const unchecked = resolve(`u8 sG[2][1][1] = { [LAYER_MAP] = {{A}}, [LAYER_DUNGEON] = {{B}} };`);
+    expect(unchecked.ok ? unchecked.unresolved : null).toEqual(["LAYER_MAP", "LAYER_DUNGEON"]);
+  });
+});
+
+describe("gridParse: cell designators (15-1c)", () => {
+  const code = (text: string) => {
+    const res = resolveGrid(parseGridDecls(text)[0]!, parseDefines("#define COL_B 1\n"));
+    return res.ok ? "ok" : res.code;
+  };
+
+  it("A25 a cell designator that is not its position refuses the grid; a matching one is accepted", () => {
+    expect(code(`u16 sG[1][2] = { {[1] = B, [0] = A} };`)).toBe("GRID_SHAPE");
+    expect(code(`u8 sG[1][1][2] = { {{[1] = B, [0] = A}} };`)).toBe("GRID_SHAPE");
+    expect(code(`u16 sG[1][2] = { {[0] = A, [COL_B] = B} };`)).toBe("ok");
+    expect(code(`u8 sG[1][1][2] = { {{[0] = A, [COL_B] = B}} };`)).toBe("ok");
+  });
+});
+
+describe("gridParse: enum constants (15-1c)", () => {
+  it("A24 counts on from explicit values, keeps defines, stops at an unknown value or a preprocessor line", () => {
+    const defines = new Map([["KEPT", 9], ["BASE", 4]]);
+    addEnumConstants(
+      `enum { A, B, C = BASE, D, };\nenum Named { KEPT, E };\nenum { F = OTHER, G };\nenum {\n#ifdef X\n H,\n#endif\n I };\n`,
+      defines,
+    );
+    expect(Object.fromEntries(defines)).toEqual({ KEPT: 9, BASE: 4, A: 0, B: 1, C: 4, D: 5, E: 1 });
+  });
+});
+
+describe("gridParse: conflicting enums (15-1c)", () => {
+  it("A26 a name two enum blocks give different values stays unknown; an agreeing one is kept", () => {
+    const defines = new Map<string, number>();
+    addEnumConstants(`#ifdef X\nenum { A, B, N };\n#else\nenum { B, A, N };\n#endif\n`, defines);
+    expect(Object.fromEntries(defines)).toEqual({ N: 2 });
+  });
+});
+
+describe("gridParse: entry table bounds (15-1c)", () => {
+  it("A23 a nested bracket size and a brace inside a literal do not drop rows", () => {
+    const table = parseEntryTables(
+      `const struct RegionMapLocation t[sizeof(n) / sizeof(n[0])] = {\n  [A] = { 0, 0, 1, 1, S("}") },\n  { 0, 0, 1, 1, sB },\n};\n`,
+    )[0]!;
+    expect(table.rows.map(r => r.nameRef)).toEqual([`S("}")`]);
+    expect(table.badRows.map(r => r.line)).toEqual([3]);
   });
 });

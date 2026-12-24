@@ -172,13 +172,47 @@ export function parseDefines(text: string): Map<string, number> {
   return defines;
 }
 
+/**
+ * Adds the constants of plain `enum {...}` blocks to `defines`; an existing name wins.
+ * A name is left out when two blocks give it different values (`#if`/`#else` branches), or when any block names it where its value
+ * cannot be read (a body with a preprocessor line, or at and after an unknown value): which one is compiled is unknown.
+ */
+export function addEnumConstants(text: string, defines: Map<string, number>): void {
+  const added = new Map<string, number>();
+  const unsure = new Set<string>();
+  for (const m of stripComments(text).matchAll(/\benum\b(?:\s+[A-Za-z_]\w*)?\s*\{([^{}]*)\}/g)) {
+    const body = m[1] ?? "";
+    // Null once the values can no longer be counted.
+    let next: number | null = body.includes("#") ? null : 0;
+    for (const item of body.replace(/^[ \t]*#(?:[^\r\n]*\\\r?\n)*[^\r\n]*/gm, ",").split(",")) {
+      const name = /^\s*([A-Za-z_]\w*)/.exec(item)?.[1];
+      if (name === undefined) continue;
+      const e = /^\s*[A-Za-z_]\w*\s*(?:=([^=]+))?$/.exec(item);
+      const value: number | null = next === null || !e ? null : e[1] === undefined ? next : evalIntExpr(e[1], defines);
+      if (value === null) {
+        unsure.add(name);
+        next = null;
+        continue;
+      }
+      if (!defines.has(name)) {
+        defines.set(name, value);
+        added.set(name, value);
+      } else if (added.has(name) && added.get(name) !== value) unsure.add(name);
+      next = value + 1;
+    }
+  }
+  // A real #define stays.
+  for (const name of unsure) if (added.has(name)) defines.delete(name);
+}
+
 // ---------------------------------------------------------------- grids
 
 export interface GridDecl {
   name: string;
   elementType: string;
   dims: string[];
-  layers: { label: string | null; rows: string[][] }[];
+  /** The `[...]` written before row `i` and before its cell `j`, checked against `i` and `j` by `resolveGrid`. */
+  layers: { label: string | null; rows: string[][]; rowDesignators: (string | null)[]; cellDesignators: (string | null)[][] }[];
   line: number;
   error: string | null;
 }
@@ -255,13 +289,19 @@ function rowsOf(node: InitNode): string[][] | null {
   return rows;
 }
 
-function layersOf(node: InitNode): { label: string | null; rows: string[][] }[] | null {
-  const layers: { label: string | null; rows: string[][] }[] = [];
+/** Only for a node `rowsOf` accepted. */
+const designatorsOf = (node: InitNode) => ({
+  rowDesignators: node.items.map(i => i.designator),
+  cellDesignators: node.items.map(i => (i.value as InitNode).items.map(c => c.designator)),
+});
+
+function layersOf(node: InitNode): GridDecl["layers"] | null {
+  const layers: GridDecl["layers"] = [];
   for (const item of node.items) {
     if (typeof item.value === "string") return null;
     const rows = rowsOf(item.value);
     if (!rows) return null;
-    layers.push({ label: item.designator, rows });
+    layers.push({ label: item.designator, rows, ...designatorsOf(item.value) });
   }
   return layers;
 }
@@ -295,7 +335,7 @@ export function parseGridDecls(text: string): GridDecl[] {
       const rows = rowsOf(parsed.node);
       result.push(
         rows
-          ? { name, elementType, dims, layers: [{ label: null, rows }], line, error: null }
+          ? { name, elementType, dims, layers: [{ label: null, rows, ...designatorsOf(parsed.node) }], line, error: null }
           : fail("a layer or a cell was found where a row of cells was expected"),
       );
     } else {
@@ -320,7 +360,8 @@ export interface Grid {
 }
 
 export type ResolvedGrid =
-  | { ok: true; grid: Grid }
+  /** `unresolved` holds the layer names whose position could not be checked. */
+  | { ok: true; grid: Grid; unresolved: string[] }
   | { ok: false; code: "GRID_SIZE_UNRESOLVED" | "GRID_SHAPE"; message: string };
 
 export function resolveGrid(decl: GridDecl, defines: Map<string, number>): ResolvedGrid {
@@ -346,6 +387,31 @@ export function resolveGrid(decl: GridDecl, defines: Map<string, number>): Resol
     }
   }
 
+  // Cells, rows and layers are read in source order, so a designator must not say otherwise.
+  // A layer name such as LAYER_MAP may be an enum constant these defines do not hold: one plain name, used once, is accepted and listed as unresolved.
+  const unresolved: string[] = [];
+  for (const [li, layer] of decl.layers.entries()) {
+    const layerAt = layer.label === null ? null : evalIntExpr(layer.label, defines);
+    const badName = layer.label !== null && layerAt === null
+      && (!/^[A-Za-z_]\w*$/.test(layer.label) || decl.layers.findIndex(l => l.label === layer.label) !== li);
+    if (badName || (layerAt !== null && layerAt !== li)) {
+      return { ok: false, code: "GRID_SHAPE", message: `layer designator [${layer.label}] is at position ${li}` };
+    }
+    if (layer.label !== null && layerAt === null) unresolved.push(layer.label);
+    for (const [ri, d] of layer.rowDesignators.entries()) {
+      if (d !== null && evalIntExpr(d, defines) !== ri) {
+        return { ok: false, code: "GRID_SHAPE", message: `row designator [${d}] is at position ${ri}` };
+      }
+    }
+    for (const row of layer.cellDesignators) {
+      for (const [ci, d] of row.entries()) {
+        if (d !== null && evalIntExpr(d, defines) !== ci) {
+          return { ok: false, code: "GRID_SHAPE", message: `cell designator [${d}] is at position ${ci}` };
+        }
+      }
+    }
+  }
+
   for (const layer of decl.layers) {
     if (layer.rows.length !== rows) {
       return { ok: false, code: "GRID_SHAPE", message: `row count ${layer.rows.length} differs from the declared ${rows}` };
@@ -359,6 +425,7 @@ export function resolveGrid(decl: GridDecl, defines: Map<string, number>): Resol
 
   return {
     ok: true,
+    unresolved,
     grid: {
       name: decl.name,
       elementType: decl.elementType,
@@ -430,8 +497,8 @@ export interface EntryTable {
   badRows: { line: number; text: string }[];
 }
 
-const ENTRY_TABLE_RE = /\bRegionMapLocation\s+([A-Za-z_]\w*)\s*\[\s*\]\s*=\s*\{/g;
-const ENTRY_ROW_RE = /\[\s*([A-Za-z_]\w*)\s*\]\s*=\s*\{([^{}]*)\}/g;
+const ENTRY_TABLE_RE = /\bRegionMapLocation\s+([A-Za-z_]\w*)\s*\[(?:[^[\]]|\[[^[\]]*\])*\]\s*=\s*\{/g;
+const ENTRY_ROW_RE = /^\[\s*([A-Za-z_]\w*)\s*\]\s*=\s*\{((?:[^{}"]|"(?:[^"\\\r\n]|\\.)*")*)\}$/;
 const INT_RE = /^-?\d+$/;
 
 function parseEntryFields(section: string, fieldsText: string, line: number): EntryRow | null {
@@ -450,10 +517,37 @@ function parseEntryFields(section: string, fieldsText: string, line: number): En
 function matchingBrace(text: string, open: number): number {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
-    if (text[i] === "{") depth++;
-    else if (text[i] === "}" && --depth === 0) return i;
+    const ch = text[i]!;
+    // A brace inside a literal, such as COMPOUND_STRING("}"), does not end the table.
+    if (ch === '"' || ch === "'") {
+      for (i++; i < text.length && text[i] !== ch && text[i] !== "\n"; i++) if (text[i] === "\\") i++;
+    } else if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) return i;
   }
   return text.length;
+}
+
+/** The initialiser's top-level items: split at commas outside brackets and string literals. */
+function topLevelItems(body: string): { at: number; text: string }[] {
+  const items: { at: number; text: string }[] = [];
+  let depth = 0;
+  let begin = 0;
+  const push = (end: number): void => {
+    const raw = body.slice(begin, end);
+    const text = raw.trim();
+    if (text !== "") items.push({ at: begin + raw.indexOf(text), text });
+    begin = end + 1;
+  };
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]!;
+    if (ch === '"' || ch === "'") {
+      for (i++; i < body.length && body[i] !== ch && body[i] !== "\n"; i++) if (body[i] === "\\") i++;
+    } else if ("([{".includes(ch)) depth++;
+    else if (")]}".includes(ch)) depth--;
+    else if (ch === "," && depth === 0) push(i);
+  }
+  push(body.length);
+  return items;
 }
 
 export function parseEntryTables(text: string): EntryTable[] {
@@ -465,15 +559,18 @@ export function parseEntryTables(text: string): EntryTable[] {
     if (name === undefined) continue;
     const open = m.index + m[0].length - 1;
     const close = matchingBrace(clean, open);
-    const body = clean.slice(open + 1, close);
+    // A preprocessor directive (with its continuation lines) is not a row, but it does end one. Offsets stay.
+    const body = clean.slice(open + 1, close).replace(/^[ \t]*#(?:[^\r\n]*\\\r?\n)*[^\r\n]*/gm, d => "," + d.slice(1).replace(/[^\r\n]/g, " "));
     const rows: EntryRow[] = [];
     const badRows: { line: number; text: string }[] = [];
-    for (const r of body.matchAll(ENTRY_ROW_RE)) {
-      const offset = open + 1 + r.index;
+    // An item that is not `[SECTION] = {...}` names no section: a bad row, never dropped.
+    for (const item of topLevelItems(body)) {
+      const offset = open + 1 + item.at;
       const line = lineOf(clean, offset);
-      const row = parseEntryFields(r[1] ?? "", r[2] ?? "", line);
+      const r = ENTRY_ROW_RE.exec(item.text);
+      const row = r ? parseEntryFields(r[1] ?? "", r[2] ?? "", line) : null;
       if (row) rows.push(row);
-      else badRows.push({ line, text: text.slice(offset, offset + r[0].length).trim() });
+      else badRows.push({ line, text: text.slice(offset, offset + item.text.length).trim() });
     }
     tables.push({ name, line: lineOf(clean, m.index + m[0].indexOf(name)), rows, badRows });
     ENTRY_TABLE_RE.lastIndex = Math.max(close, m.index + m[0].length);
