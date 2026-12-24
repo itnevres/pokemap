@@ -308,3 +308,38 @@ describe("gridParse: mutation survivors (15-1b)", () => {
     expect(parseOneDimLists(`u8 sMySectionList[] = {1};\n`)).toEqual([{ name: "sMySectionList", line: 1 }]);
   });
 });
+
+describe("gridParse: designators (15-1c)", () => {
+  it("A22 entry rows split by preprocessor lines need no comma; a continued #define is not a row", () => {
+    const table = parseEntryTables(
+      `const struct RegionMapLocation t[] = {\n#define R(a) \\\n  { 0, 0, 1, 1, a }\n#ifdef X\n  [A] = { 0, 0, 1, 1, sA }\n#else\n  [A] = { 5, 0, 1, 1, sB }\n#endif\n};\n`,
+    )[0]!;
+    expect(table.badRows).toEqual([]);
+    expect(table.rows.map(r => [r.nameRef, r.line])).toEqual([["sA", 5], ["sB", 7]]);
+  });
+
+  const resolve = (text: string, defines = "") => resolveGrid(parseGridDecls(text)[0]!, parseDefines(defines));
+
+  it("A20 a row designator that is not its position refuses the grid; a matching one is accepted", () => {
+    const swapped = resolve(`u16 sG[2][1] = { [1] = {B}, [0] = {A} };`);
+    expect(swapped.ok ? null : swapped.code).toBe("GRID_SHAPE");
+    const unknown = resolve(`u16 sG[1][1] = { [ROW] = {A} };`);
+    expect(unknown.ok ? null : unknown.code).toBe("GRID_SHAPE");
+    const good = resolve(`u16 sG[2][1] = { [0] = {A}, [ROW_B] = {B} };`, "#define ROW_B 1\n");
+    if (!good.ok) throw new Error(good.message);
+    expect(good.grid.layers[0]!.cells).toEqual([["A"], ["B"]]);
+  });
+
+  it("A21 layer designators in a 3-D grid: numbers must match positions, enum names are accepted", () => {
+    const swapped = resolve(`u8 sG[2][1][1] = { [1] = {{B}}, [0] = {{A}} };`);
+    expect(swapped.ok ? null : swapped.code).toBe("GRID_SHAPE");
+    const inner = resolve(`u8 sG[1][2][1] = { [LAYER_MAP] = { [1] = {B}, [0] = {A} } };`);
+    expect(inner.ok ? null : inner.code).toBe("GRID_SHAPE");
+    for (const bad of [`{ [0 ... 1] = {{A}} }`, `{ [LAYER_MAP] = {{B}}, [LAYER_MAP] = {{A}} }`]) {
+      const res = resolve(`u8 sG[LAYER_COUNT][1][1] = ${bad};`);
+      expect(res.ok ? null : res.code, bad).toBe("GRID_SHAPE");
+    }
+    expect(resolve(`u8 sG[2][1][1] = { [0] = {{A}}, [1] = {{B}} };`).ok).toBe(true);
+    expect(resolve(`u8 sG[2][1][1] = { [LAYER_MAP] = {{A}}, [LAYER_DUNGEON] = {{B}} };`).ok).toBe(true);
+  });
+});

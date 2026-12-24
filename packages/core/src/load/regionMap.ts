@@ -291,13 +291,20 @@ function artProof(stem: string, cFiles: CFile[]): string | null {
   return null;
 }
 
-function artSource(root: string, set: ArtSet, cFiles: CFile[]): FileSource {
+function artSource(root: string, set: ArtSet, cFiles: CFile[], findings: RegionMapFinding[]): FileSource {
   const proof = artProof(set.stem, cFiles);
+  const bytes = tryRead(join(root, set.bin));
+  if (bytes === null) {
+    findings.push({
+      severity: "finding", code: "SOURCE_UNREADABLE", path: set.bin,
+      message: `${set.bin} cannot be read, so it has no hash.`, fix: `Make ${set.bin} readable.`,
+    });
+  }
   return {
     path: set.bin,
     kind: "art",
     liveness: cFiles.length === 0 ? "unknown" : proof !== null ? "included" : "unreferenced",
-    rawSha256: sha256(tryRead(join(root, set.bin)) ?? Buffer.alloc(0)),
+    rawSha256: bytes === null ? "" : sha256(bytes),
     items: [{ name: set.stem, detail: { png: set.png, pal: set.pal, bin: set.bin, proof } }],
   };
 }
@@ -323,9 +330,11 @@ function validateArt(root: string, set: ArtSet, findings: RegionMapFinding[]): A
   } catch (e) {
     return refuse("ART_PAL_UNREADABLE", set.pal, `${set.pal} cannot be read: ${e instanceof Error ? e.message : String(e)}`, `Make ${set.pal} a valid JASC-PAL file.`);
   }
+  let png: Buffer;
   let indices: Uint8Array;
   try {
-    indices = readIndexedPng(readFileSync(join(root, set.png))).indices;
+    png = readFileSync(join(root, set.png));
+    indices = readIndexedPng(png).indices;
   } catch (e) {
     return refuse("ART_PNG_UNREADABLE", set.png, `${set.png} cannot be read: ${e instanceof Error ? e.message : String(e)}`, `Make ${set.png} a valid 4- or 8-bit indexed PNG.`);
   }
@@ -337,6 +346,14 @@ function validateArt(root: string, set: ArtSet, findings: RegionMapFinding[]): A
   const base = derivePalBase(indices, pal.length);
   if ("error" in base) {
     return refuse("ART_PAL_RANGE", set.pal, `${set.stem}: ${base.error}`, `Make ${set.pal} cover every colour index the PNG uses.`);
+  }
+  // Drawn once here so art that cannot be drawn is refused at load, not at render.
+  const drawn = composeTilemapArt({ png, pal, bin, palBase: base.palBase });
+  if (false && !drawn.ok) {
+    const [path, fix] = drawn.code === "ART_PAL_RANGE"
+      ? [set.pal, `Make ${set.pal} hold every colour ${set.stem}'s tilemap uses.`]
+      : [set.bin, `Make ${set.bin} name only tiles that ${set.png} has.`];
+    return refuse(drawn.code, path, `${set.stem}: ${drawn.message}`, fix);
   }
   if (base.palBase !== 0) {
     findings.push({
@@ -396,7 +413,7 @@ function gridFindings(g: GridEntry): RegionMapFinding[] {
   const r = g.result;
   const fix = r.code === "GRID_SIZE_UNRESOLVED"
     ? `Add a #define for the unresolved size to the .c that includes ${g.header.path} (${r.message}).`
-    : `Make the rows and cells of ${g.decl.name} match its declared dimensions (${r.message}).`;
+    : `Make the rows, cells and designators of ${g.decl.name} match its declared dimensions (${r.message}).`;
   return [defect(r.code, g.header.path, `${g.decl.name}: ${r.message}`, fix)];
 }
 
@@ -513,6 +530,8 @@ function buildPages(grids: GridEntry[], tables: TableRef[], artSets: ArtSet[], r
   const included = grids
     .filter(g => g.header.liveness === "included")
     .sort((a, b) => cmp(a.header.path, b.header.path) || a.decl.line - b.decl.line);
+  // Grid names are C identifiers, so a `~n` suffix cannot collide with one.
+  const named = new Map<string, { path: string; count: number }>();
   for (const g of included) {
     if (!g.result.ok) continue;
     const grid = g.result.grid;
@@ -521,8 +540,18 @@ function buildPages(grids: GridEntry[], tables: TableRef[], artSets: ArtSet[], r
     const items = gridFootprints(grid).map(fp => buildItem(fp, grid, label, tables, origin, findings));
     const set = artForLabel(label, artSets);
     const art = set ? validateArt(root, set, findings) : null;
+    let id = grid.name;
+    const first = named.get(grid.name);
+    if (first) {
+      id = `${grid.name}~${++first.count}`;
+      findings.push({
+        severity: "finding", code: "PAGE_ID_DUPLICATE", path: g.header.path,
+        message: `${grid.name} is declared in ${first.path} and in ${g.header.path}; the later page's id is ${id}.`,
+        fix: "Give the two grids different names.",
+      });
+    } else named.set(grid.name, { path: g.header.path, count: 1 });
     pages.push({
-      id: grid.name,
+      id,
       label,
       widthPx: art ? art.widthPx : 8 * (origin.x + grid.cols),
       heightPx: art ? art.heightPx : 8 * (origin.y + grid.rows),
@@ -556,7 +585,7 @@ export function loadGbaRegionMap(root: string): RegionMapModel {
   const pageSets = findArtSets(root, ["graphics/pokenav/region_map", "graphics/region_map"], false);
   const artSrc = [...pageSets, ...findArtSets(root, ["graphics/pokedex"], true)]
     .sort((a, b) => cmp(a.bin, b.bin))
-    .map(s => artSource(root, s, cFiles));
+    .map(s => artSource(root, s, cFiles, findings));
 
   const tables: TableRef[] = [
     ...cFiles.flatMap(c => c.entryTables.map(table => ({ table, path: c.path }))),

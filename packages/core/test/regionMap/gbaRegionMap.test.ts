@@ -57,6 +57,14 @@ const artPng = () => {
 const palBuf = (pal: RGB[]): Buffer => Buffer.from(pal.flatMap(c => [c.r, c.g, c.b]));
 const palText = (pal: RGB[]): string => `JASC-PAL\r\n0100\r\n${pal.length}\r\n` + pal.map(c => `${c.r} ${c.g} ${c.b}`).join("\r\n") + "\r\n";
 
+const png4bit = (width: number, height: number, byte: number): Buffer => {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 4; ihdr[9] = 3;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width / 2, byte)]);
+  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("PLTE", palBuf(pal8())), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+};
+
 // 32x32 text map, all tile 0 except map position (0,0) = tile 1 (little-endian u16 0x0001).
 const mainBin = (): Buffer => { const b = Buffer.alloc(2048, 0); b.writeUInt16LE(1, 0); return b; };
 
@@ -612,5 +620,82 @@ describe("gbaRegionMap: mutation survivors (15-1b)", () => {
     const ids = (code: string): string[] => r.findings.filter(f => f.code === code).map(f => /MAPSEC_[A-Z]/.exec(f.message)![0]);
     expect(ids("SECTION_NO_GRID")).toEqual(["MAPSEC_X"]);
     expect(ids("GRID_ID_NOT_IN_JSON")).toEqual(["MAPSEC_B", "MAPSEC_C", "MAPSEC_D"]);
+  });
+});
+
+describe("gbaRegionMap: what the loader cannot use is reported (15-1c)", () => {
+  const H = "src/data/region_map/region_map_layout.h";
+  const H2 = "src/data/region_map/region_map_layout_two.h";
+  const base = (art: Record<string, string | Buffer> = artFiles()): Record<string, string | Buffer> =>
+    ({ "src/region_map.c": miniC, [H]: miniH(), ...art });
+  const two = (name: string): string => tree({
+    "src/region_map.c": miniC + `#include "data/region_map/region_map_layout_two.h"\n`,
+    [H]: miniH(), [H2]: miniH(name, "MAPSEC_B"),
+  });
+  const binNaming = (tile: number): Buffer => { const b = Buffer.alloc(2048, 0); b.writeUInt16LE(tile, 0); return b; };
+  // artPng() is 3 tiles of 8 colours (indices 0..7).
+  const codes = (r: ReturnType<typeof loadGbaRegionMap>) => r.findings.map(f => [f.severity, f.code, f.path]);
+
+  it("S1 a tile the PNG lacks refuses the art with a defect naming the tilemap; the last tile is accepted", () => {
+    const bad = loadGbaRegionMap(tree(base({ ...artFiles(), [`${ART}/map.bin`]: binNaming(3) })));
+    expect(bad.pages[0]!.art).toBeNull();
+    expect(codes(bad)).toEqual([["defect", "ART_SHAPE", `${ART}/map.bin`]]);
+    const good = loadGbaRegionMap(tree(base({ ...artFiles(), [`${ART}/map.bin`]: binNaming(2) })));
+    expect(good.pages[0]!.art).not.toBeNull();
+    expect(codes(good)).toEqual([]);
+  });
+
+  it("S2 a colour outside the palette refuses the art with a defect naming the palette; the last colour is accepted", () => {
+    // 4-bit tile bank 1 reads palette index 16 + 7 = 23 at most.
+    const bank1 = binNaming(0x1001);
+    const png = png4bit(24, 8, 0x77);
+    const pal = (n: number): string => palText(Array.from({ length: n }, () => ({ r: 1, g: 2, b: 3 })));
+    const load = (n: number) => loadGbaRegionMap(tree(base({
+      ...artFiles(), [`${ART}/map.png`]: png, [`${ART}/map.bin`]: bank1, [`${ART}/map.pal`]: pal(n),
+    })));
+    const bad = load(23);
+    expect(bad.pages[0]!.art).toBeNull();
+    expect(codes(bad)).toEqual([["defect", "ART_PAL_RANGE", `${ART}/map.pal`]]);
+    const good = load(24);
+    expect(good.pages[0]!.art).not.toBeNull();
+    expect(codes(good)).toEqual([]);
+  });
+
+  it("S3 one grid name in two headers: both pages, unique ids that repeat, a finding naming both", () => {
+    const root = two("sRegionMap_MapSectionLayout");
+    const r = loadGbaRegionMap(root);
+    const ids = ["sRegionMap_MapSectionLayout", "sRegionMap_MapSectionLayout~2"];
+    expect(r.pages.map(p => p.id)).toEqual(ids);
+    expect(loadGbaRegionMap(root).pages.map(p => p.id)).toEqual(ids);
+    expect(codes(r)).toEqual([["finding", "PAGE_ID_DUPLICATE", H2]]);
+    expect(r.findings[0]!.message).toContain(H);
+    expect(r.findings[0]!.message).toContain(H2);
+    const distinct = loadGbaRegionMap(two("sRegionMap_MapSectionLayout_Two"));
+    expect(distinct.pages.map(p => p.id)).toEqual(["sRegionMap_MapSectionLayout", "sRegionMap_MapSectionLayout_Two"]);
+    expect(codes(distinct)).toEqual([]);
+  });
+
+  it("S4 entry tables: a sized table is read; positional rows are reported with file and first line", () => {
+    const load = (table: string) => loadGbaRegionMap(tree({ "src/region_map.c": miniC + table, [H]: miniH() }));
+    const sized = load(`const struct RegionMapLocation gRegionMapEntries[MAPSEC_COUNT] = {\n#ifdef X\n    [MAPSEC_A] = { 0, 0, 1, 1, sA},\n#endif\n};\n`);
+    expect(sized.pages[0]!.items[0]!.detail.nameRef).toBe("sA");
+    expect(codes(sized)).toEqual([]);
+    const ordinary = load(`const struct RegionMapLocation gRegionMapEntries[] = {\n    [MAPSEC_A] = { 0, 0, 1, 1, COMPOUND_STRING("A B")},\n};\n`);
+    expect(codes(ordinary)).toEqual([]);
+    expect(ordinary.pages[0]!.items[0]!.detail.nameRef).toBe(`COMPOUND_STRING("A B")`);
+    // miniC is 3 lines, so the first positional row is on line 6.
+    const positional = load(`const struct RegionMapLocation gRegionMapEntries[] = {\n    [MAPSEC_A] = { 0, 0, 1, 1, sA},\n    { 0, 0, 1, 1, sB},\n    ENTRY(MAPSEC_C),\n};\n`);
+    expect(codes(positional)).toEqual([["defect", "ENTRY_TABLE_SHAPE", "src/region_map.c"]]);
+    expect(positional.findings[0]!.message).toContain("2 malformed");
+    expect(positional.findings[0]!.message).toContain("line 6");
+    expect(positional.pages[0]!.items[0]!.detail.nameRef).toBe("sA");
+  });
+
+  it("S5 an unreadable .bin has no hash and a finding; a readable one keeps its hash", () => {
+    const root = tree(base({ [`${ART}/map.png`]: artPng(), [`${ART}/map.pal`]: palText(pal8()), [`${ART}/ok.png`]: artPng(), [`${ART}/ok.bin`]: mainBin() }));
+    symlinkSync(join(root, "no-such-target"), join(root, `${ART}/map.bin`), "junction");
+    const r = loadGbaRegionMap(root);
+    expect(kindOf(r, "art").map(s => [s.path, s.rawSha256])).toEqual([[`${ART}/map.bin`, ""], [`${ART}/ok.bin`, sha256(mainBin())]]);
+    expect(r.findings.filter(f => f.code === "SOURCE_UNREADABLE").map(f => [f.severity, f.path])).toEqual([["finding", `${ART}/map.bin`]]);
   });
 });

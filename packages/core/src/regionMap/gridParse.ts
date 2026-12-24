@@ -178,7 +178,8 @@ export interface GridDecl {
   name: string;
   elementType: string;
   dims: string[];
-  layers: { label: string | null; rows: string[][] }[];
+  /** `rowDesignators[i]` is the `[...]` written before row `i`, checked against `i` by `resolveGrid`. */
+  layers: { label: string | null; rows: string[][]; rowDesignators: (string | null)[] }[];
   line: number;
   error: string | null;
 }
@@ -255,13 +256,13 @@ function rowsOf(node: InitNode): string[][] | null {
   return rows;
 }
 
-function layersOf(node: InitNode): { label: string | null; rows: string[][] }[] | null {
-  const layers: { label: string | null; rows: string[][] }[] = [];
+function layersOf(node: InitNode): GridDecl["layers"] | null {
+  const layers: GridDecl["layers"] = [];
   for (const item of node.items) {
     if (typeof item.value === "string") return null;
     const rows = rowsOf(item.value);
     if (!rows) return null;
-    layers.push({ label: item.designator, rows });
+    layers.push({ label: item.designator, rows, rowDesignators: item.value.items.map(i => i.designator) });
   }
   return layers;
 }
@@ -295,7 +296,7 @@ export function parseGridDecls(text: string): GridDecl[] {
       const rows = rowsOf(parsed.node);
       result.push(
         rows
-          ? { name, elementType, dims, layers: [{ label: null, rows }], line, error: null }
+          ? { name, elementType, dims, layers: [{ label: null, rows, rowDesignators: parsed.node.items.map(i => i.designator) }], line, error: null }
           : fail("a layer or a cell was found where a row of cells was expected"),
       );
     } else {
@@ -343,6 +344,22 @@ export function resolveGrid(decl: GridDecl, defines: Map<string, number>): Resol
     const layerCount = evalIntExpr(layersTok, defines);
     if (layerCount !== null && layerCount !== decl.layers.length) {
       return { ok: false, code: "GRID_SHAPE", message: `layer count ${layerCount} differs from the ${decl.layers.length} layers in the body` };
+    }
+  }
+
+  // Rows and layers are read in source order, so a designator must not say otherwise.
+  // A layer name such as LAYER_MAP is an enum constant these defines do not hold: one plain name, used once, is accepted unchecked.
+  for (const [li, layer] of decl.layers.entries()) {
+    const layerAt = layer.label === null ? null : evalIntExpr(layer.label, defines);
+    const badName = layer.label !== null && layerAt === null
+      && (!/^[A-Za-z_]\w*$/.test(layer.label) || decl.layers.findIndex(l => l.label === layer.label) !== li);
+    if (badName || (layerAt !== null && layerAt !== li)) {
+      return { ok: false, code: "GRID_SHAPE", message: `layer designator [${layer.label}] is at position ${li}` };
+    }
+    for (const [ri, d] of layer.rowDesignators.entries()) {
+      if (d !== null && evalIntExpr(d, defines) !== ri) {
+        return { ok: false, code: "GRID_SHAPE", message: `row designator [${d}] is at position ${ri}` };
+      }
     }
   }
 
@@ -430,8 +447,8 @@ export interface EntryTable {
   badRows: { line: number; text: string }[];
 }
 
-const ENTRY_TABLE_RE = /\bRegionMapLocation\s+([A-Za-z_]\w*)\s*\[\s*\]\s*=\s*\{/g;
-const ENTRY_ROW_RE = /\[\s*([A-Za-z_]\w*)\s*\]\s*=\s*\{([^{}]*)\}/g;
+const ENTRY_TABLE_RE = /\bRegionMapLocation\s+([A-Za-z_]\w*)\s*\[[^[\]]*\]\s*=\s*\{/g;
+const ENTRY_ROW_RE = /^\[\s*([A-Za-z_]\w*)\s*\]\s*=\s*\{([^{}]*)\}$/;
 const INT_RE = /^-?\d+$/;
 
 function parseEntryFields(section: string, fieldsText: string, line: number): EntryRow | null {
@@ -456,6 +473,29 @@ function matchingBrace(text: string, open: number): number {
   return text.length;
 }
 
+/** The initialiser's top-level items: split at commas outside brackets and string literals. */
+function topLevelItems(body: string): { at: number; text: string }[] {
+  const items: { at: number; text: string }[] = [];
+  let depth = 0;
+  let begin = 0;
+  const push = (end: number): void => {
+    const raw = body.slice(begin, end);
+    const text = raw.trim();
+    if (text !== "") items.push({ at: begin + raw.indexOf(text), text });
+    begin = end + 1;
+  };
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]!;
+    if (ch === '"' || ch === "'") {
+      for (i++; i < body.length && body[i] !== ch && body[i] !== "\n"; i++) if (body[i] === "\\") i++;
+    } else if ("([{".includes(ch)) depth++;
+    else if (")]}".includes(ch)) depth--;
+    else if (ch === "," && depth === 0) push(i);
+  }
+  push(body.length);
+  return items;
+}
+
 export function parseEntryTables(text: string): EntryTable[] {
   const clean = stripComments(text);
   const tables: EntryTable[] = [];
@@ -465,15 +505,18 @@ export function parseEntryTables(text: string): EntryTable[] {
     if (name === undefined) continue;
     const open = m.index + m[0].length - 1;
     const close = matchingBrace(clean, open);
-    const body = clean.slice(open + 1, close);
+    // A preprocessor directive (with its continuation lines) is not a row, but it does end one. Offsets stay.
+    const body = clean.slice(open + 1, close).replace(/^[ \t]*#(?:[^\r\n]*\\\r?\n)*[^\r\n]*/gm, d => "," + d.slice(1).replace(/[^\r\n]/g, " "));
     const rows: EntryRow[] = [];
     const badRows: { line: number; text: string }[] = [];
-    for (const r of body.matchAll(ENTRY_ROW_RE)) {
-      const offset = open + 1 + r.index;
+    // An item that is not `[SECTION] = {...}` names no section: a bad row, never dropped.
+    for (const item of topLevelItems(body)) {
+      const offset = open + 1 + item.at;
       const line = lineOf(clean, offset);
-      const row = parseEntryFields(r[1] ?? "", r[2] ?? "", line);
+      const r = ENTRY_ROW_RE.exec(item.text);
+      const row = r ? parseEntryFields(r[1] ?? "", r[2] ?? "", line) : null;
       if (row) rows.push(row);
-      else badRows.push({ line, text: text.slice(offset, offset + r[0].length).trim() });
+      else badRows.push({ line, text: text.slice(offset, offset + item.text.length).trim() });
     }
     tables.push({ name, line: lineOf(clean, m.index + m[0].indexOf(name)), rows, badRows });
     ENTRY_TABLE_RE.lastIndex = Math.max(close, m.index + m[0].length);
