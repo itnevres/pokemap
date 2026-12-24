@@ -4,8 +4,8 @@ Tier: High (the result is the evidence that terrain painting writes correct game
 
 Date: 2026-12-24. Branch: `card/14b-7b-gba-acceptance`. No code changed.
 
-**Result: every painting, save and build step passed. No defect found.** One limit applies to the path tileset survey
-(see "Path tileset").
+**Result: every painting, save and build step passed, and no defect was found. One step is only partly done: the
+survey that chooses the path tileset.** The subject's tilesets were not all compared (see "Path tileset").
 
 ## How it was run
 
@@ -29,7 +29,7 @@ Screenshots are in `live-acceptance-gba/`.
 | Erase its middle cell (20,17) | The cell takes the erase block, neighbours reshape | Passed. (20,17) is `0x001` 0/3 again; (19,17), (21,17) and the row below took edge and inner-corner roles | `05-erase-middle` |
 | Undo | The full pond returns | Passed. All 25 cells equal the painted pond | `06-undo` |
 | Redo | The erase returns | Passed. All 25 cells equal the erased pond | `07-redo` |
-| Survey and choose the path metatiles | Tileset and ids recorded | Passed. Fence pieces of `gTileset_General`, see "Path tileset" | n/a (measured from files) |
+| Survey and choose the path metatiles | Tileset and ids recorded | **Partly done.** Fence pieces of `gTileset_General` chosen by eye and their use measured; the tilesets were not all compared, see "Path tileset" | n/a (measured from files) |
 | Path straight, (10,22) to (14,22) | Straight blocks | Passed. `0x149` | `08-straight` |
 | Path corner and end, down from (14,22) to (14,24) | Corner, straight, end | Passed. `0x13A`, `0x142`, `0x142` | `09-corner-end` |
 | Path T, down from (12,22) to (12,24) | No T role, so the nearest | Passed. (12,22) is `0x138`; the fence shows a visible gap on its west side | `10-t` |
@@ -84,11 +84,12 @@ The nearest mapped role wins (an edge neighbour counts 4, a diagonal 1); a tie g
 | Pond bottom-left corner | 7 | 31 (`0x125`) |
 | Pond bottom edge | 199 | 255 (`0x170`) |
 | Pond bottom-right corner | 193 | 241 (`0x123`) |
+| Cell directly above the erased cell, (20,16) | 199 | 255 (`0x170`) |
 | Cells diagonally above the erased cell | 247, 223 | 255 (`0x170`) |
 | Single water cell (the event test) | 0 | 28 (`0x146`) |
 | Fence T at (12,22) | 84 | 20 (`0x138`) |
 
-The bottom edge therefore has no shore. In the maps surveyed, the most common block for shape 199 is plain ocean
+The bottom edge, and the top side of the erased hole at (20,16), therefore have no shore. In the maps surveyed, the most common block for shape 199 is plain ocean
 `0x170`, so no bottom-shore metatile was assigned.
 
 ## Path tileset
