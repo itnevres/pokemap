@@ -63,6 +63,9 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
     return () => el.removeEventListener("wheel", wheel);
   }, [canvasRef]);
 
+  // The host may re-pick mid-gesture: that drag is over, even if the old side is picked again.
+  useEffect(() => { drag.current = null; }, [ghost?.state?.map, ghost?.state?.side]);
+
   const owner = handles ? placement(handles.map) : undefined;
   const state = ghost?.state ?? null;
   const map = state ? placement(state.map) : undefined;
@@ -75,11 +78,8 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
     const screen = rectOf(rect, view);
     const invalidText = valid ? "" : a.start < b.end && b.start < a.end ? "invalid" : "invalid: shares no edge";
     const along = (e: PointerEvent) => (horizontal(state.side) ? e.clientX : e.clientY);
-    // A drag dies with its outline: the host may re-pick a side, or drop and restore the outline, mid-gesture.
-    const current = (el: Element) => {
-      const d = drag.current;
-      return d && d.el === el && d.state.map === state.map && d.state.side === state.side ? d : null;
-    };
+    // A restored outline is a new element, so a drag begun on the removed one does not match it.
+    const current = (el: Element) => (drag.current?.el === el ? drag.current : null);
     const move = (e: PointerEvent) => {
       const d = current(e.currentTarget);
       if (!d || d.pointer !== e.pointerId) return;
@@ -94,8 +94,6 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
     outline = (
       <>
         <div
-          // A new element per pick, so a drag begun on an earlier one can never resume.
-          key={`${state.side} ${state.map}`}
           role="slider"
           tabIndex={0}
           className={`world-canvas__ghost${valid ? "" : " world-canvas__ghost--invalid"}`}

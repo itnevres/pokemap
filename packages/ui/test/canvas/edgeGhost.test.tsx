@@ -257,12 +257,15 @@ it("drops a drag when the host picks another side mid-gesture", async () => {
   render(<Host />);
   await clickMap(25);
   fireEvent.click(screen.getByRole("button", { name: "Add a map to the north of M" }));
+  ghostEl().focus();
   finger(ghostEl(), "pointerdown", 1, 100);
   fireEvent.click(screen.getByRole("button", { name: "Add a map to the east of M" }));
   finger(ghostEl(), "pointermove", 1, 130);
   fireEvent.click(screen.getByRole("button", { name: "Add a map to the north of M" }));
   finger(ghostEl(), "pointermove", 1, 130);
   expect(offsets).not.toHaveBeenCalled();
+  // A re-pick keeps the same element, so focus (and with it Escape) stays on the outline.
+  expect(document.activeElement).toBe(ghostEl());
 });
 
 it("keeps a wheel over the overlay from also scrolling the page", () => {
