@@ -4,8 +4,8 @@ Tier: High (the result is the evidence that terrain painting writes correct game
 
 Date: 2026-12-24. Branch: `card/14b-7b-gba-acceptance`. No code changed.
 
-**Result: every painting, save and build step passed, and no defect was found. One step is only partly done: the
-survey that chooses the path tileset.** The subject's tilesets were not all compared (see "Path tileset").
+**Result: every step passed, and no defect was found.** The survey for the path tileset was done by looking at
+rendered metatiles (see "Path tileset").
 
 ## How it was run
 
@@ -29,7 +29,7 @@ Screenshots are in `live-acceptance-gba/`.
 | Erase its middle cell (20,17) | The cell takes the erase block, neighbours reshape | Passed. (20,17) is `0x001` 0/3 again; (19,17), (21,17) and the row below took edge and inner-corner roles | `05-erase-middle` |
 | Undo | The full pond returns | Passed. All 25 cells equal the painted pond | `06-undo` |
 | Redo | The erase returns | Passed. All 25 cells equal the erased pond | `07-redo` |
-| Survey and choose the path metatiles | Tileset and ids recorded | **Partly done.** Fence pieces of `gTileset_General` chosen by eye and their use measured; the tilesets were not all compared, see "Path tileset" | n/a (measured from files) |
+| Survey and choose the path metatiles | Tileset and ids recorded | Passed. All 242 tilesets rendered and compared by eye. Fence pieces of `gTileset_General`; no T piece seen in any tileset | n/a (read from files) |
 | Path straight, (10,22) to (14,22) | Straight blocks | Passed. `0x149` | `08-straight` |
 | Path corner and end, down from (14,22) to (14,24) | Corner, straight, end | Passed. `0x13A`, `0x142`, `0x142` | `09-corner-end` |
 | Path T, down from (12,22) to (12,24) | No T role, so the nearest | Passed. (12,22) is `0x138`; the fence shows a visible gap on its west side | `10-t` |
@@ -64,13 +64,22 @@ Path brush (all collision 1, elevation 0):
 
 | Role (mask) | Metatile | Source cell |
 | --- | --- | --- |
-| 4, 64, 68, 255 | `0x149` | `SlateportCity` (13,8), (7,8), (4,8) |
-| 1, 17 | `0x142` | `SlateportCity` (15,4) |
+| 4 | `0x149` | `SlateportCity` (13,8) |
+| 64 | `0x149` | `SlateportCity` (7,8) |
+| 68 | `0x149` | `SlateportCity` (4,8) |
+| 255 | `0x149` | no cell of its own, see below |
+| 1 | `0x142` | no cell of its own, see below |
+| 17 | `0x142` | `SlateportCity` (15,4) |
 | 16 | `0x139` | `SlateportCity` (21,3) |
 | 20 | `0x138` | `Route110` (18,2) |
 | 80 | `0x13A` | `SlateportCity` (14,32) |
 | 5 | `0x148` | `SlateportCity` (21,8) |
 | 65 | `0x14A` | `SlateportCity` (15,8) |
+
+Each path source cell was read again: its fence neighbours (north, east, south, west) give exactly the mask of the
+role it is listed for. Two roles have no such cell. Role 1 (north only) took the value of (15,4), which has the same
+metatile. Role 255 (all neighbours) took the value of the three `0x149` cells, which are all collision 1, elevation 0;
+no map cell of shape 255 was used.
 
 The erase block `0x001` with collision 0 and elevation 3 is the plain ground of the painted map.
 
@@ -100,8 +109,24 @@ Chosen: the fence pieces of the primary tileset `gTileset_General`, ids `0x132`-
 Measured: the neighbour shape of every use of these ids in maps with this primary tileset. `0x149` sits in an E-W run
 (89 uses with both sides) and `0x142` in a N-S run (78 uses).
 
-Limit: the choice of tileset was made by looking at rendered metatiles. The subject's tilesets were not all compared,
-so this does not show that no other tileset has better path pieces. The fences have no T block.
+### Comparison of the subject's tilesets
+
+All 242 tileset symbols of the subject were rendered read-only with the project's own renderer (`renderMetatile`,
+none skipped) into contact sheets, and the sheets were looked at. Likely candidates were enlarged.
+
+| Tileset | Path-like narrow pieces seen | T piece |
+| --- | --- | --- |
+| `gTileset_General` (and its Frontier variants) | Post and white fences: straights, corners, ends | No |
+| `gTileset_Johto_General` | Post and white fences | None seen |
+| `gTileset_Route38_Farmland` | White fences; a water channel with straights (`0x328`), an end (`0x32A`) and a junction (`0x329`) | No. `0x329` is open on all four sides, a cross |
+| `gTileset_BattleFactory` | Wall pipes with bends, drawn as larger pictures | None seen |
+
+**No tileset with a real T piece was found.** The choice of the `gTileset_General` fences stands: they give ends,
+corners and straights on a tileset that many maps use.
+
+Limits: this is a judgement by eye, mostly at 1x scale, so a small piece could have been missed. A secondary tileset
+was drawn with the primary of one layout that uses it (an unused one with `gTileset_General`), and some sheets show
+broken graphics where that pairing is wrong. The subject's `git status --porcelain` printed nothing after the survey.
 
 ## Changed files
 
