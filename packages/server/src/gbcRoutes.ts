@@ -74,6 +74,8 @@ import { warmEach, type WarmResult } from "./warmUp.js";
 import { createGbcEditRoutes } from "./gbcEditRoutes.js";
 import { sidecarRoutes } from "./sidecarRoutes.js";
 import { patternRoutes } from "./patternRoutes.js";
+import { mapCreateRoutes } from "./mapCreateRoutes.js";
+import { planNewGbcMap } from "@pokemap/core/gbc/edit/newMap";
 import { terrainRoutes } from "./terrainRoutes.js";
 import { scriptLocationRoute } from "./scriptLocationRoute.js";
 import { trainerPartyRoutes } from "./trainerPartyRoutes.js";
@@ -406,6 +408,15 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
   // (`pokemap/terrain-brushes.json`), mounted once next to `patternRoute`.
   const terrainRoute = terrainRoutes({ root: proj.root, family: "gbc" });
   const scriptLocation = scriptLocationRoute(proj.root, symbols);
+  // Plan 14C task 14C-7: the new-map plan/commit routes both families share.
+  const mapCreateRoute = mapCreateRoutes({
+    root: proj.root,
+    family: "gbc",
+    plan: (form: Parameters<typeof planNewGbcMap>[1]) => planNewGbcMap(proj, form),
+    dirtyMaps: () => edit.dirtyMaps(),
+    disposed: () => disposed,
+    reload: hooks.reload,
+  });
   // Plan 19-5: the copy-source party route, one module for both families.
   const trainerPartyRoute = trainerPartyRoutes({ root: proj.root, family: "gbc" });
 
@@ -569,6 +580,7 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
 
       // Plan 14A task 14A-3: the pattern LIBRARY routes (list/create/rename/delete).
       if (patternRoute(req, url, send)) return;
+      if (mapCreateRoute(req, url, send)) return;
       // Plan 14B task 14B-3: the terrain brush LIBRARY routes (list/create/replace/rename/delete).
       if (terrainRoute(req, url, send)) return;
       if (scriptLocation(req, url, send)) return;

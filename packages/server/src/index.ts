@@ -27,6 +27,8 @@ import { readSidecar } from "@pokemap/core/world/sidecar";
 import { warpConnectedMapsFrom } from "@pokemap/core/world/warpGraph";
 import { sidecarRoutes } from "./sidecarRoutes.js";
 import { patternRoutes } from "./patternRoutes.js";
+import { mapCreateRoutes } from "./mapCreateRoutes.js";
+import { planNewMap } from "@pokemap/core/edit/newMap";
 import { terrainRoutes } from "./terrainRoutes.js";
 import { trainerPartyRoutes } from "./trainerPartyRoutes.js";
 import { gbaReadRoutes } from "./gbaReadRoutes.js";
@@ -132,6 +134,16 @@ export function createProjectHandler(root: string, hooks: HubHooks = {}): Projec
   const terrainRoute = terrainRoutes({ root: project.paths.root, family: "gba" });
   // Plan 19-5: the copy-source party route, one module for both families.
   const trainerPartyRoute = trainerPartyRoutes({ root: project.paths.root, family: "gba" });
+
+  // Plan 14C task 14C-7: the new-map plan/commit routes both families share. `disposed` is read per request.
+  const mapCreateRoute = mapCreateRoutes({
+    root: project.paths.root,
+    family: "gba",
+    plan: (form: Parameters<typeof planNewMap>[1]) => planNewMap(project, form),
+    dirtyMaps: () => editSessions.dirty(),
+    disposed: () => disposed,
+    reload: hooks.reload,
+  });
 
   // Shared render helper used by both the /api/render route and warmUp.
   // Returns the cached PNG for `${name}:${border}`, or resolves the layout,
@@ -445,6 +457,7 @@ export function createProjectHandler(root: string, hooks: HubHooks = {}): Projec
 
       // Plan 14A task 14A-3: the pattern LIBRARY routes (list/create/rename/delete).
       if (patternRoute(req, url, send)) return;
+      if (mapCreateRoute(req, url, send)) return;
       // Plan 14B task 14B-3: the terrain brush LIBRARY routes (list/create/replace/rename/delete).
       if (terrainRoute(req, url, send)) return;
       if (trainerPartyRoute(req, url, send)) return;

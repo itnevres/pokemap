@@ -12,14 +12,15 @@
  * truth. The store is unbounded, like the per-process caches in `index.ts`: a
  * session opened and never closed sits here for the life of the handler.
  */
-export interface SessionStore<E extends { session: { isDirty: boolean } }> {
+export interface SessionStore<E extends { session: { isDirty: boolean }; strokeStartBlocks?: unknown }> {
   /** Opens lazily on first use and returns the same entry until `close`. If
    *  `openEntry` throws (an unknown map), nothing is stored. */
   open(mapName: string): E;
   /** Forgets one map's session only -- never another's. Safe at any time (see the header). */
   close(mapName: string): void;
   has(mapName: string): boolean;
-  /** Names (sorted) of every open session whose `session.isDirty` is true --
+  /** Names (sorted) of every open session whose `session.isDirty` is true or that has an open
+   *  paint stroke (its command is pushed only at `/paint/end`) --
    *  the hub's `ProjectHandler.dirtyMaps()` (Plan 6c A1), which the `/api/hub/open`
    *  unsaved-edits 409 guard reads before swapping a handler out. `EditCommandStack` keeps
    *  `isDirty` current on every push/undo/redo, so this is a plain filter. */
@@ -32,7 +33,7 @@ export interface SessionStore<E extends { session: { isDirty: boolean } }> {
   readonly root: string;
 }
 
-export function createSessionStore<E extends { session: { isDirty: boolean } }>(
+export function createSessionStore<E extends { session: { isDirty: boolean }; strokeStartBlocks?: unknown }>(
   root: string,
   openEntry: (mapName: string) => E,
 ): SessionStore<E> {
@@ -51,7 +52,7 @@ export function createSessionStore<E extends { session: { isDirty: boolean } }>(
     open,
     close: (mapName) => { sessions.delete(mapName); },
     has: (mapName) => sessions.has(mapName),
-    dirty: () => [...sessions].filter(([, e]) => e.session.isDirty).map(([name]) => name).sort(),
+    dirty: () => [...sessions].filter(([, e]) => e.session.isDirty || !!e.strokeStartBlocks).map(([name]) => name).sort(),
     closeAll: () => { sessions.clear(); },
     entries: () => [...sessions.entries()],
     root,
