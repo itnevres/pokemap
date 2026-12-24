@@ -48,7 +48,8 @@ export type FindingCode =
   | "JSON_UNREADABLE" | "JSON_SHAPE" | "KEY_MIXED" | "KEY_TEMPLATE_MISMATCH" | "TEMPLATE_KEY_UNKNOWN" | "ENTRY_NO_ID"
   | "GRID_SIZE_UNRESOLVED" | "GRID_SHAPE" | "ENTRY_TABLE_SHAPE" | "SOURCE_UNREADABLE"
   | "ART_SHAPE" | "ART_PAL_MISSING" | "ART_PNG_UNREADABLE" | "ART_PAL_UNREADABLE" | "ART_PAL_RANGE" | "ART_PAL_OFFSET"
-  | "FOOTPRINT_MISMATCH" | "SECTION_NO_GRID" | "GRID_ID_NOT_IN_JSON" | "MAP_SECTION_NOT_IN_JSON" | "UNSUPPORTED_SHAPE";
+  | "FOOTPRINT_MISMATCH" | "SECTION_NO_GRID" | "GRID_ID_NOT_IN_JSON" | "MAP_SECTION_NOT_IN_JSON" | "UNSUPPORTED_SHAPE"
+  | "LANDMARK_NO_ROW" | "LANDMARK_NO_CONSTANT" | "LANDMARK_NAME_MISSING" | "FLYPOINT_UNKNOWN_LANDMARK" | "REGION_SPLIT_COMMENTS" | "REGION_SPLIT_UNRESOLVED";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -82,7 +83,8 @@ export interface RegionMapPage {
 
 export interface FileSource {
   path: string;
-  kind: "grid-header" | "entry-table" | "art" | "unsupported-shape";
+  kind: "grid-header" | "entry-table" | "art" | "unsupported-shape"
+    | "landmarks" | "landmark-constants" | "flypoints" | "flypoint-constants";
   liveness: Liveness;
   rawSha256: string;
   items: { name: string; detail: Record<string, string | number | null> }[];
