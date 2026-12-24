@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import { edgeSpan, offsetBetween, placeFromConnection, type PlanarDirection, type Rect } from "@pokemap/core/edit/connectionMaths";
 import type { View } from "./view.js";
 import { rectOf } from "./worldView.js";
@@ -64,7 +64,7 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
   }, [canvasRef]);
 
   // The host may re-pick mid-gesture: that drag is over, even if the old side is picked again.
-  useEffect(() => { drag.current = null; }, [ghost?.state?.map, ghost?.state?.side]);
+  useLayoutEffect(() => { drag.current = null; }, [ghost?.state?.map, ghost?.state?.side]);
 
   const owner = handles ? placement(handles.map) : undefined;
   const state = ghost?.state ?? null;
