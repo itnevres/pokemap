@@ -172,8 +172,13 @@ export function parseDefines(text: string): Map<string, number> {
   return defines;
 }
 
-/** Adds the constants of plain `enum {...}` blocks to `defines`; an existing name wins. A body with a preprocessor line is skipped. */
+/**
+ * Adds the constants of plain `enum {...}` blocks to `defines`; an existing name wins. A body with a preprocessor line is skipped.
+ * A name that two blocks give different values (`#if`/`#else` branches) is left out: which one is compiled is unknown.
+ */
 export function addEnumConstants(text: string, defines: Map<string, number>): void {
+  const added = new Map<string, number>();
+  const conflicting = new Set<string>();
   for (const m of stripComments(text).matchAll(/\benum\b(?:\s+[A-Za-z_]\w*)?\s*\{([^{}#]*)\}/g)) {
     let next = 0;
     for (const item of (m[1] ?? "").split(",")) {
@@ -182,10 +187,14 @@ export function addEnumConstants(text: string, defines: Map<string, number>): vo
       const value = e[2] === undefined ? next : evalIntExpr(e[2], defines);
       // The later constants count on from this one, so an unknown value ends the block.
       if (value === null) break;
-      if (!defines.has(e[1]!)) defines.set(e[1]!, value);
+      if (!defines.has(e[1]!)) {
+        defines.set(e[1]!, value);
+        added.set(e[1]!, value);
+      } else if (added.has(e[1]!) && added.get(e[1]!) !== value) conflicting.add(e[1]!);
       next = value + 1;
     }
   }
+  for (const name of conflicting) defines.delete(name);
 }
 
 // ---------------------------------------------------------------- grids
@@ -194,8 +203,8 @@ export interface GridDecl {
   name: string;
   elementType: string;
   dims: string[];
-  /** `rowDesignators[i]` is the `[...]` written before row `i`, checked against `i` by `resolveGrid`. */
-  layers: { label: string | null; rows: string[][]; rowDesignators: (string | null)[] }[];
+  /** The `[...]` written before row `i` and before its cell `j`, checked against `i` and `j` by `resolveGrid`. */
+  layers: { label: string | null; rows: string[][]; rowDesignators: (string | null)[]; cellDesignators: (string | null)[][] }[];
   line: number;
   error: string | null;
 }
@@ -272,13 +281,19 @@ function rowsOf(node: InitNode): string[][] | null {
   return rows;
 }
 
+/** Only for a node `rowsOf` accepted. */
+const designatorsOf = (node: InitNode) => ({
+  rowDesignators: node.items.map(i => i.designator),
+  cellDesignators: node.items.map(i => (i.value as InitNode).items.map(c => c.designator)),
+});
+
 function layersOf(node: InitNode): GridDecl["layers"] | null {
   const layers: GridDecl["layers"] = [];
   for (const item of node.items) {
     if (typeof item.value === "string") return null;
     const rows = rowsOf(item.value);
     if (!rows) return null;
-    layers.push({ label: item.designator, rows, rowDesignators: item.value.items.map(i => i.designator) });
+    layers.push({ label: item.designator, rows, ...designatorsOf(item.value) });
   }
   return layers;
 }
@@ -312,7 +327,7 @@ export function parseGridDecls(text: string): GridDecl[] {
       const rows = rowsOf(parsed.node);
       result.push(
         rows
-          ? { name, elementType, dims, layers: [{ label: null, rows, rowDesignators: parsed.node.items.map(i => i.designator) }], line, error: null }
+          ? { name, elementType, dims, layers: [{ label: null, rows, ...designatorsOf(parsed.node) }], line, error: null }
           : fail("a layer or a cell was found where a row of cells was expected"),
       );
     } else {
@@ -364,7 +379,7 @@ export function resolveGrid(decl: GridDecl, defines: Map<string, number>): Resol
     }
   }
 
-  // Rows and layers are read in source order, so a designator must not say otherwise.
+  // Cells, rows and layers are read in source order, so a designator must not say otherwise.
   // A layer name such as LAYER_MAP may be an enum constant these defines do not hold: one plain name, used once, is accepted and listed as unresolved.
   const unresolved: string[] = [];
   for (const [li, layer] of decl.layers.entries()) {
@@ -378,6 +393,13 @@ export function resolveGrid(decl: GridDecl, defines: Map<string, number>): Resol
     for (const [ri, d] of layer.rowDesignators.entries()) {
       if (d !== null && evalIntExpr(d, defines) !== ri) {
         return { ok: false, code: "GRID_SHAPE", message: `row designator [${d}] is at position ${ri}` };
+      }
+    }
+    for (const row of layer.cellDesignators) {
+      for (const [ci, d] of row.entries()) {
+        if (d !== null && evalIntExpr(d, defines) !== ci) {
+          return { ok: false, code: "GRID_SHAPE", message: `cell designator [${d}] is at position ${ci}` };
+        }
       }
     }
   }

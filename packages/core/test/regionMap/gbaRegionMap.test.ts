@@ -427,6 +427,18 @@ describe("gbaRegionMap: refusal cases", () => {
     expect(unknown.findings[0]!.message).toContain("LAYER_MAP, LAYER_DUNGEON");
   });
 
+  it("S7 #if/#else enums in different orders leave the layer names unresolved; the same order resolves them", () => {
+    const load = (second: string) => loadGbaRegionMap(tree({
+      "src/region_map.c": `#define MAP_HEIGHT 1\n#define MAP_WIDTH 1\n`
+        + `#ifdef X\nenum { LAYER_MAP, LAYER_DUNGEON, LAYER_COUNT };\n#else\nenum { ${second}, LAYER_COUNT };\n#endif\n`
+        + `#include "data/region_map/region_map_layout_l.h"\n`,
+      "src/data/region_map/region_map_layout_l.h":
+        `static const u8 sRegionMap_L[LAYER_COUNT][MAP_HEIGHT][MAP_WIDTH] = {\n    [LAYER_MAP] = {{MAPSEC_A}},\n    [LAYER_DUNGEON] = {{MAPSEC_A}},\n};\n`,
+    }));
+    expect(load("LAYER_DUNGEON, LAYER_MAP").findings.map(f => f.code)).toEqual(["LAYER_NAME_UNRESOLVED"]);
+    expect(load("LAYER_MAP, LAYER_DUNGEON").findings.map(f => f.code)).toEqual([]);
+  });
+
   it("never throws on bad input", () => {
     expect(() => loadGbaRegionMap("/nonexistent/path/15a-1b")).not.toThrow();
     expect(() => renderGbaRegionMapPage("/nonexistent", { id: "x", label: "x", widthPx: 8, heightPx: 8, art: null, items: [] } as RegionMapPage)).not.toThrow();
@@ -659,6 +671,15 @@ describe("gbaRegionMap: what the loader cannot use is reported (15-1c)", () => {
   const binNaming = (tile: number): Buffer => { const b = Buffer.alloc(2048, 0); b.writeUInt16LE(tile, 0); return b; };
   // artPng() is 3 tiles of 8 colours (indices 0..7).
   const codes = (r: ReturnType<typeof loadGbaRegionMap>) => r.findings.map(f => [f.severity, f.code, f.path]);
+
+  it("S8 one grid name twice in one header: the finding gives both lines", () => {
+    const second = miniH("sRegionMap_MapSectionLayout", "MAPSEC_B");
+    const r = loadGbaRegionMap(tree({ ...base(), [H]: miniH() + second }));
+    const lines = (miniH() + second).split("\n").flatMap((l, i) => (l.includes("sRegionMap_MapSectionLayout[") ? [i + 1] : []));
+    expect(lines).toHaveLength(2);
+    expect(codes(r)).toEqual([["finding", "PAGE_ID_DUPLICATE", H]]);
+    for (const line of lines) expect(r.findings[0]!.message).toContain(`${H}:${line}`);
+  });
 
   it("S1 a tile the PNG lacks refuses the art with a defect naming the tilemap; the last tile is accepted", () => {
     const bad = loadGbaRegionMap(tree(base({ ...artFiles(), [`${ART}/map.bin`]: binNaming(3) })));

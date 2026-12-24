@@ -346,6 +346,20 @@ describe("gridParse: designators (15-1c)", () => {
   });
 });
 
+describe("gridParse: cell designators (15-1c)", () => {
+  const code = (text: string) => {
+    const res = resolveGrid(parseGridDecls(text)[0]!, parseDefines("#define COL_B 1\n"));
+    return res.ok ? "ok" : res.code;
+  };
+
+  it("A25 a cell designator that is not its position refuses the grid; a matching one is accepted", () => {
+    expect(code(`u16 sG[1][2] = { {[1] = B, [0] = A} };`)).toBe("GRID_SHAPE");
+    expect(code(`u8 sG[1][1][2] = { {{[1] = B, [0] = A}} };`)).toBe("GRID_SHAPE");
+    expect(code(`u16 sG[1][2] = { {[0] = A, [COL_B] = B} };`)).toBe("ok");
+    expect(code(`u8 sG[1][1][2] = { {{[0] = A, [COL_B] = B}} };`)).toBe("ok");
+  });
+});
+
 describe("gridParse: enum constants (15-1c)", () => {
   it("A24 counts on from explicit values, keeps defines, stops at an unknown value or a preprocessor line", () => {
     const defines = new Map([["KEPT", 9], ["BASE", 4]]);
@@ -354,6 +368,14 @@ describe("gridParse: enum constants (15-1c)", () => {
       defines,
     );
     expect(Object.fromEntries(defines)).toEqual({ KEPT: 9, BASE: 4, A: 0, B: 1, C: 4, D: 5, E: 1 });
+  });
+});
+
+describe("gridParse: conflicting enums (15-1c)", () => {
+  it("A26 a name two enum blocks give different values stays unknown; an agreeing one is kept", () => {
+    const defines = new Map<string, number>();
+    addEnumConstants(`#ifdef X\nenum { A, B, N };\n#else\nenum { B, A, N };\n#endif\n`, defines);
+    expect(Object.fromEntries(defines)).toEqual({ N: 2 });
   });
 });
 

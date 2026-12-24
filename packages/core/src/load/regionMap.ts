@@ -541,7 +541,7 @@ function buildPages(grids: GridEntry[], tables: TableRef[], artSets: ArtSet[], r
     .filter(g => g.header.liveness === "included")
     .sort((a, b) => cmp(a.header.path, b.header.path) || a.decl.line - b.decl.line);
   // Grid names are C identifiers, so a `~n` suffix cannot collide with one.
-  const named = new Map<string, { path: string; count: number }>();
+  const named = new Map<string, { at: string; count: number }>();
   for (const g of included) {
     if (!g.result.ok) continue;
     const grid = g.result.grid;
@@ -551,15 +551,16 @@ function buildPages(grids: GridEntry[], tables: TableRef[], artSets: ArtSet[], r
     const set = artForLabel(label, artSets);
     const art = set ? validateArt(root, set, findings) : null;
     let id = grid.name;
+    const at = `${g.header.path}:${g.decl.line}`;
     const first = named.get(grid.name);
     if (first) {
       id = `${grid.name}~${++first.count}`;
       findings.push({
         severity: "finding", code: "PAGE_ID_DUPLICATE", path: g.header.path,
-        message: `${grid.name} is declared in ${first.path} and in ${g.header.path}; the later page's id is ${id}.`,
+        message: `${grid.name} is declared at ${first.at} and at ${at}; the later page's id is ${id}.`,
         fix: "Give the two grids different names.",
       });
-    } else named.set(grid.name, { path: g.header.path, count: 1 });
+    } else named.set(grid.name, { at, count: 1 });
     pages.push({
       id,
       label,
