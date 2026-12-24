@@ -41,7 +41,9 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
   handles: { map: string; sides: readonly EdgeSide[] } | null;
   ghost?: EdgeGhostSlot;
 }) {
-  const drag = useRef<{ el: Element; pointer: number; at: number; travel: number; state: EdgeGhostState; last: number } | null>(null);
+  // `at` is the pointer's last client coordinate along the edge; `grab` is how far into the outline it holds, in blocks.
+  const drag = useRef<{ el: Element; pointer: number; at: number; grab: number; last: number } | null>(null);
+  const follow = useRef(() => {});
   const root = useRef<HTMLDivElement>(null);
   const cancel = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || !ghost) return false;
@@ -66,10 +68,14 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
   // The host may re-pick mid-gesture: that drag is over, even if the old side is picked again.
   useLayoutEffect(() => { drag.current = null; }, [ghost?.state?.map, ghost?.state?.side]);
 
+  // A keyboard pan moves the map under a still pointer: the grabbed block goes back under it.
+  useLayoutEffect(() => follow.current(), [view.pan.x, view.pan.y, view.zoom]);
+
   const owner = handles ? placement(handles.map) : undefined;
   const state = ghost?.state ?? null;
   const map = state ? placement(state.map) : undefined;
   let outline = null;
+  follow.current = () => {};
   if (ghost && state && map) {
     const rect: Rect = { ...placeFromConnection(map, state, state.side, state.offset), width: state.width, height: state.height };
     const a = edgeSpan(rect, state.side);
@@ -78,18 +84,27 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
     const screen = rectOf(rect, view);
     const invalidText = valid ? "" : a.start < b.end && b.start < a.end ? "invalid" : "invalid: shares no edge";
     const along = (e: PointerEvent) => (horizontal(state.side) ? e.clientX : e.clientY);
+    const axis = horizontal(state.side) ? "x" : "y";
+    // The block coordinate along the edge under a client coordinate, in the view as it is now.
+    const blockAt = (client: number) => {
+      const canvas = canvasRef.current?.getBoundingClientRect();
+      return (client - ((axis === "x" ? canvas?.left : canvas?.top) ?? 0) - view.pan[axis]) / view.zoom;
+    };
+    const step = (d: NonNullable<typeof drag.current>) => {
+      const to = { x: rect.x, y: rect.y, [axis]: Math.round(blockAt(d.at) - d.grab) };
+      const next = offsetBetween(map, state, state.side, to.x, to.y);
+      if (next === null || next === d.last) return;
+      d.last = next;
+      ghost.onOffset(next);
+    };
+    follow.current = () => { if (drag.current?.el.isConnected) step(drag.current); };
     // A restored outline is a new element, so a drag begun on the removed one does not match it.
     const current = (el: Element) => (drag.current?.el === el ? drag.current : null);
     const move = (e: PointerEvent) => {
       const d = current(e.currentTarget);
       if (!d || d.pointer !== e.pointerId) return;
-      // Each step counts at the zoom it was made in: a wheel zoom mid-drag must not rescale the travel so far.
-      d.travel += (along(e) - d.at) / view.zoom;
       d.at = along(e);
-      const next = slid(map, d.state, Math.round(d.travel));
-      if (next === null || next === d.last) return;
-      d.last = next;
-      ghost.onOffset(next);
+      step(d);
     };
     const end = (e: PointerEvent) => { if (drag.current?.pointer === e.pointerId) drag.current = null; };
     const size = horizontal(state.side) ? map.width : map.height;
@@ -113,7 +128,7 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
             e.preventDefault();
             e.currentTarget.focus();
             e.currentTarget.setPointerCapture?.(e.pointerId);
-            drag.current = { el: e.currentTarget, pointer: e.pointerId, at: along(e), travel: 0, state, last: state.offset };
+            drag.current = { el: e.currentTarget, pointer: e.pointerId, at: along(e), grab: blockAt(along(e)) - rect[axis], last: state.offset };
           }}
           onPointerMove={move}
           onPointerUp={end}
@@ -124,8 +139,12 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
             e.preventDefault();
             const keys = horizontal(state.side) ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
             const at = keys.indexOf(e.key);
-            const next = at < 0 ? null : slid(map, state, at === 0 ? -1 : 1);
-            if (next !== null) ghost.onOffset(next);
+            const blocks = at === 0 ? -1 : 1;
+            const next = at < 0 ? null : slid(map, state, blocks);
+            if (next === null) return;
+            // A drag under way carries on from the block the key moved to.
+            if (drag.current) { drag.current.grab -= blocks; drag.current.last = next; }
+            ghost.onOffset(next);
           }}
         />
         <span className="world-canvas__ghost-status" role="status">

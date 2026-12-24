@@ -44,6 +44,8 @@ Kept as is:
 
 Live Enter check (GBC, `MountMortar2FInside`, temporary uncommitted wiring): Enter on a handle picks the side, an arrow key moves one block, the wheel over the outline zooms the view, and Escape cancels.
 
+Later review nits: an arrow press during a pointer drag was undone by the next pointer step, and a keyboard pan moved the outline off the pointer. The drag now keeps the grabbed block, not a start offset. Both new tests fail on the previous `EdgeGhost.tsx`. No new live check: nothing in the app sets the ghost.
+
 ## Gate
 
 See the pull request description.

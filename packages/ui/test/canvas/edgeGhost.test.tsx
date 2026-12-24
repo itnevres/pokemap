@@ -273,6 +273,34 @@ it("keeps a wheel over the overlay from also scrolling the page", () => {
   expect(fireEvent.wheel(ghostEl(), { deltaY: -1 })).toBe(false);
 });
 
+it("builds the next pointer step on an arrow press made mid-drag", () => {
+  render(<Host initial={at("up")} />);
+  const el = ghostEl();
+  pointer(el, "pointerdown", 100, 100);
+  pointer(el, "pointermove", 110, 100);
+  fireEvent.keyDown(el, { key: "ArrowRight" });
+  pointer(el, "pointermove", 115, 100);
+  expect(offsets.mock.calls).toEqual([[2], [3], [4]]);
+});
+
+it("keeps the grabbed block under the pointer when the keyboard pans mid-drag", () => {
+  render(<Host initial={at("up")} />);
+  const el = ghostEl();
+  const grabbed = (x: number) => (x - box(el)[0]!) / (box(el)[2]! / 4);
+  pointer(el, "pointerdown", 10, 100);
+  pointer(el, "pointermove", 50, 100);
+  const before = grabbed(50);
+  const left = box(el)[0];
+  fireEvent.keyDown(canvas(), { key: "ArrowRight", ctrlKey: true });
+  // Whole blocks only, so the grab point can be off by up to half a block.
+  expect(Math.abs(grabbed(50) - before)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(box(el)[0]! - left!)).toBeLessThanOrEqual(2.5);
+  const calls = offsets.mock.calls.length;
+  expect(calls).toBeGreaterThan(1);
+  pointer(el, "pointermove", 50, 100);
+  expect(offsets).toHaveBeenCalledTimes(calls);
+});
+
 it("keeps the grabbed block under the pointer when the wheel zooms mid-drag", () => {
   render(<Host initial={at("up")} />);
   const el = ghostEl();
