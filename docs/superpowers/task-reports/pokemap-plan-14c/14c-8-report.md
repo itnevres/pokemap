@@ -11,7 +11,7 @@ Tier: High, because it changes the canvas core and a wrong offset sign looks rig
 
 ## Mutation checks
 
-Each ran against `packages/ui/test/canvas/edgeGhost.test.tsx` (27 tests) in one lock hold. The source was restored afterwards.
+Each ran against `packages/ui/test/canvas/edgeGhost.test.tsx` (27 tests at the time) in one lock hold. The source was restored afterwards.
 
 | Mutation | Result | A named test that failed |
 |---|---|---|
@@ -23,6 +23,24 @@ Each ran against `packages/ui/test/canvas/edgeGhost.test.tsx` (27 tests) in one 
 
 - Screenshots of all four sides at two zoom levels, for both families, are in `14c-8-shots/`. They were taken with a temporary local change that set the ghost, which is not committed. Some were taken before the final outline contrast change in `world.css`.
 - Regression check in the real app, GBA (`Route9`) and GBC (`MountMortar2FInside`): a click selects one map, Shift-drag sends one placement request, a Ctrl-drag marquee selects many maps, and no handle or outline appears. The placement requests were intercepted in the browser, so neither subject was written.
+
+## Review
+
+Two separate Codex `gpt-6.3-astra` passes (spec and quality). The agy Claude pool was out of quota.
+
+Fixed, each with a test except the `ghost` gate:
+
+- A drag survived a side change by the host, and a second pointer could take it over.
+- The wheel over the overlay also scrolled or zoomed the page. The listener is now non-passive.
+- A synchronous throw from `edgeHandles` skipped the error alert.
+- Sides were fetched for an adapter without `ghost`, which shows no handles.
+
+Kept as is:
+
+- GBC reads `GET /api/map/:name` to learn the taken sides. The client holds no connection data, and nothing sets the ghost yet. The card's "not any request to the server" is read as not asking the server to create or plan anything.
+- Handles need `ghost`, because the pick is reported through it.
+
+Live Enter check (GBC, `MountMortar2FInside`, temporary uncommitted wiring): Enter on a handle picks the side, an arrow key moves one block, the wheel over the outline zooms the view, and Escape cancels.
 
 ## Gate
 

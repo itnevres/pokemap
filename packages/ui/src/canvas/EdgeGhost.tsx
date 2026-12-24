@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent, type RefObject, type WheelEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import { edgeSpan, offsetBetween, placeFromConnection, type PlanarDirection, type Rect } from "@pokemap/core/edit/connectionMaths";
 import type { View } from "./view.js";
 import { rectOf } from "./worldView.js";
@@ -41,7 +41,8 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
   handles: { map: string; sides: readonly EdgeSide[] } | null;
   ghost?: EdgeGhostSlot;
 }) {
-  const drag = useRef<{ pointer: number; from: number; state: EdgeGhostState; last: number } | null>(null);
+  const drag = useRef<{ el: Element; pointer: number; from: number; state: EdgeGhostState; last: number } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const cancel = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || !ghost) return false;
     e.preventDefault();
@@ -50,8 +51,17 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
     canvasRef.current?.focus();
     return true;
   };
-  // The overlay sits above the canvas, which owns the wheel listener.
-  const wheel = (e: WheelEvent) => { canvasRef.current?.dispatchEvent(new window.WheelEvent("wheel", e.nativeEvent)); };
+  // The overlay sits above the canvas, which owns the wheel listener. React's own is passive, so it could not
+  // stop the browser from scrolling or zooming the page as well.
+  useEffect(() => {
+    const el = root.current!;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      canvasRef.current?.dispatchEvent(new window.WheelEvent("wheel", e));
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, [canvasRef]);
 
   const owner = handles ? placement(handles.map) : undefined;
   const state = ghost?.state ?? null;
@@ -65,15 +75,20 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
     const screen = rectOf(rect, view);
     const invalidText = valid ? "" : a.start < b.end && b.start < a.end ? "invalid" : "invalid: shares no edge";
     const along = (e: PointerEvent) => (horizontal(state.side) ? e.clientX : e.clientY);
-    const move = (e: PointerEvent) => {
+    // A drag dies with its outline: the host may re-pick a side, or drop and restore the outline, mid-gesture.
+    const current = (el: Element) => {
       const d = drag.current;
+      return d && d.el === el && d.state.map === state.map && d.state.side === state.side ? d : null;
+    };
+    const move = (e: PointerEvent) => {
+      const d = current(e.currentTarget);
       if (!d || d.pointer !== e.pointerId) return;
       const next = slid(map, d.state, Math.round((along(e) - d.from) / view.zoom));
       if (next === null || next === d.last) return;
       d.last = next;
       ghost.onOffset(next);
     };
-    const end = () => { drag.current = null; };
+    const end = (e: PointerEvent) => { if (drag.current?.pointer === e.pointerId) drag.current = null; };
     const size = horizontal(state.side) ? map.width : map.height;
     const length = horizontal(state.side) ? state.width : state.height;
     outline = (
@@ -90,13 +105,12 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
           aria-valuemax={Math.max(state.offset, size - 1)}
           aria-valuetext={`Offset ${state.offset}${invalidText && `, ${invalidText}`}`}
           style={{ left: screen.x, top: screen.y, width: screen.w, height: screen.h }}
-          onWheel={wheel}
           onPointerDown={(e) => {
-            if (e.button !== 0) return;
+            if (e.button !== 0 || current(e.currentTarget)) return;
             e.preventDefault();
             e.currentTarget.focus();
             e.currentTarget.setPointerCapture?.(e.pointerId);
-            drag.current = { pointer: e.pointerId, from: along(e), state, last: state.offset };
+            drag.current = { el: e.currentTarget, pointer: e.pointerId, from: along(e), state, last: state.offset };
           }}
           onPointerMove={move}
           onPointerUp={end}
@@ -119,7 +133,7 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
   }
 
   return (
-    <div className="world-canvas__edges">
+    <div ref={root} className="world-canvas__edges">
       {ghost && owner && handles!.sides.map((side) => {
         const r = rectOf(owner, view);
         const x = side === "left" ? r.x : side === "right" ? r.x + r.w : r.x + r.w / 2;
@@ -135,7 +149,6 @@ export function EdgeGhost({ view, canvasRef, placement, handles, ghost }: {
             aria-label={label}
             title={label}
             style={{ left: x, top: y }}
-            onWheel={wheel}
             onClick={() => ghost.onPick(owner.map, side)}
             onKeyDown={cancel}
           >

@@ -231,9 +231,39 @@ it("shows only the offered sides, and says why when they cannot be read", async 
   await clickMap(25);
   expect(handleNames()).toEqual(["Add a map to the south of M"]);
   host.unmount();
-  const fail = () => { throw new Error("boom"); };
-  render(<WorldSurface adapter={{ ...base, edgeHandles: async () => fail(), ghost: { state: null,
+  const fail = (): never => { throw new Error("boom"); };
+  render(<WorldSurface adapter={{ ...base, edgeHandles: fail, ghost: { state: null,
     onPick: picked, onOffset: offsets, onCancel: cancelled } }} />);
   await clickMap(25);
   expect(screen.getByRole("alert").textContent).toContain("boom");
+});
+
+/** jsdom has no `pointerId` on a MouseEvent. */
+const finger = (el: Element, type: string, pointerId: number, x: number) => {
+  const e = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 100 });
+  fireEvent(el, Object.defineProperty(e, "pointerId", { value: pointerId }));
+};
+
+it("ignores a second pointer while one is dragging", () => {
+  render(<Host initial={at("up")} />);
+  finger(ghostEl(), "pointerdown", 1, 100);
+  finger(ghostEl(), "pointerdown", 2, 300);
+  finger(ghostEl(), "pointerup", 2, 300);
+  finger(ghostEl(), "pointermove", 1, 110);
+  expect(offsets.mock.calls).toEqual([[2]]);
+});
+
+it("drops a drag when the host picks another side mid-gesture", async () => {
+  render(<Host />);
+  await clickMap(25);
+  fireEvent.click(screen.getByRole("button", { name: "Add a map to the north of M" }));
+  finger(ghostEl(), "pointerdown", 1, 100);
+  fireEvent.click(screen.getByRole("button", { name: "Add a map to the east of M" }));
+  finger(ghostEl(), "pointermove", 1, 130);
+  expect(offsets).not.toHaveBeenCalled();
+});
+
+it("keeps a wheel over the overlay from also scrolling the page", () => {
+  render(<Host initial={at("up")} />);
+  expect(fireEvent.wheel(ghostEl(), { deltaY: -1 })).toBe(false);
 });

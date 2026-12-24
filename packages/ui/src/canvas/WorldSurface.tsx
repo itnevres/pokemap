@@ -386,7 +386,8 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
 
   // Edge handles (14C-8): one selected, drawn map only. Refetched after a reload, since connections can change.
   const only = selected.size === 1 ? [...selected][0]! : null;
-  const handleMap = adapter.edgeHandles && only && drawn.some((p) => p.map === only) ? only : null;
+  // A pick is reported through `ghost`, so without it there is nothing to offer (or fetch).
+  const handleMap = adapter.edgeHandles && adapter.ghost && only && drawn.some((p) => p.map === only) ? only : null;
   const [offered, setOffered] = useState<{ map: string; sides: readonly EdgeSide[] } | null>(null);
   const [handleError, setHandleError] = useState<string | null>(null);
   const { edgeHandles } = adapter;
@@ -395,7 +396,7 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
     setHandleError(null);
     if (!handleMap || !edgeHandles) return;
     let live = true;
-    void Promise.resolve(edgeHandles(handleMap)).then(
+    void Promise.resolve().then(() => edgeHandles(handleMap)).then(
       (sides) => { if (live) setOffered({ map: handleMap, sides }); },
       (cause) => { if (live) setHandleError(errorMessage(cause)); },
     );
