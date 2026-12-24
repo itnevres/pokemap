@@ -1125,6 +1125,53 @@
   z-index: 7;
 }
 
+/* New-map edge handles and outline (14C-8): above the selection (6), only the controls take the pointer. */
+.world-canvas__edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+}
+
+.world-canvas__edge-handle {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--overlay-selection);
+  border-radius: 50%;
+  background: var(--surface-raised, #1f2937);
+  color: var(--text-primary);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.world-canvas__ghost {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px dashed var(--overlay-selection);
+  background: rgba(34, 211, 238, 0.35);
+  box-shadow: 0 0 0 2px #000;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.world-canvas__ghost--invalid {
+  border-color: var(--danger, #ef4444);
+  background: rgba(239, 68, 68, 0.18);
+}
+
+.world-canvas__ghost-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .world-canvas__spotlight-hit {
   position: absolute;
   outline: 2px solid var(--accent-strong);

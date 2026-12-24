@@ -4,6 +4,7 @@ import type { PlacementLedger } from "../shared/placementLedger.js";
 import type { SpeciesSummary } from "../encounters/summary.js";
 import type { EncounterBorderProps } from "../shared/EncounterBorder.js";
 import type { WorldLensLegend } from "../shared/WorldLensControls.js";
+import type { EdgeGhostSlot, EdgeSide } from "./EdgeGhost.js";
 import type { View } from "./view.js";
 import type { Point } from "./view.js";
 
@@ -166,4 +167,8 @@ export interface WorldSurfaceAdapter<
   legendExtras?: ReactNode;
   /** Fit leads the toolbar (no zoom readout) instead of sharing the trailing zoom group. */
   fitFirst?: boolean;
+  /** Sides of `map` on which a new map may be attached; absent offers no handles. Keep the identity stable. */
+  edgeHandles?(map: string): readonly EdgeSide[] | Promise<readonly EdgeSide[]>;
+  /** The new map's outline and what the user does to it; absent draws none. */
+  ghost?: EdgeGhostSlot;
 }

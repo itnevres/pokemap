@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { EdgeGhostSlot } from "../canvas/EdgeGhost.js";
 import type { Placement, Component as WorldComponentInfo, VerticalLink } from "@pokemap/core/world/connections";
 import type { WireConflict } from "@pokemap/core/world/conflictAcceptance";
 import type { WarpEvent } from "@pokemap/core/load/maps";
@@ -167,10 +168,13 @@ function useGbaSurfaceCoverage() {
 // Stable while coverage loads or fails, so the level-colour memo does not rerun on every frame.
 const NO_LEVELS: never[] = [];
 
-export function createGbaWorldSurface(): WorldSurfaceAdapter<GbaWorldPlacement, WireConflict, GbaSurfaceWorld> {
+const ALL_SIDES = () => ["up", "down", "left", "right"] as const;
+
+export function createGbaWorldSurface(newMap?: EdgeGhostSlot): WorldSurfaceAdapter<GbaWorldPlacement, WireConflict, GbaSurfaceWorld> {
   return {
     nativePx: TILE_PX,
     useWorld: useGbaWorld,
+    ...(newMap && { edgeHandles: ALL_SIDES, ghost: newMap }),
     postPlacement: async ({ map, x, y }) => {
       // fetch rejects only network failures; HTTP 400/500 must also surface as dismissible save errors.
       const response = await postJson("/api/world/placement", { map, x, y });
