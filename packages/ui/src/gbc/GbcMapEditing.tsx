@@ -13,6 +13,7 @@ import { PatternPanel } from "../shared/PatternPanel.js";
 import type { PatternLibrary } from "../shared/patternApi.js";
 import { TerrainPanel } from "../shared/TerrainPanel.js";
 import type { TerrainLibrary } from "../shared/terrainApi.js";
+import type { TerrainBrush } from "@pokemap/core/terrain/model";
 import { useVisit } from "../shared/useVisit.js";
 import { GBC_CAPABILITIES, toolsFor, type BlockEditorSpec } from "../shell/adapter.js";
 import type { IndicatorBlock } from "@pokemap/core/indicator/gba";
@@ -88,6 +89,7 @@ export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId,
   // Plan 14B-5a: the brush in hand and paint/erase mode for the Terrain tool; reset when the map changes.
   const [terrainSel, setTerrainSel] = useState<{ brushId: string | null; mode: "paint" | "erase" }>({ brushId: null, mode: "paint" });
   useEffect(() => { setTerrainSel({ brushId: null, mode: "paint" }); }, [mapName]);
+  const [terrainBrush, setTerrainBrush] = useState<TerrainBrush | null>(null);
   const placement = useEventPlacement(mapName, toolKind, active);
   // Plan 14.2 (Task 14a/14b): a map cell (`from: "map"`, canvas or Edit block tool) or a palette block
   // (`from: "palette"`, right-click). Retired on a map visit change below.
@@ -158,12 +160,11 @@ export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId,
 
   const activeTool = useMemo<GbcActiveTool | null>(() => {
     if (toolKind === null) return null;
-    // Plan 14B-5a: "terrain" is wired to the canvas by task 14B-6 (map painting); here it falls through to null.
-    if (toolKind === "terrain") return null;
+    if (toolKind === "terrain") return terrainBrush ? { kind: "terrain", brush: terrainBrush, mode: terrainSel.mode } : null;
     if (toolKind === "shift" || toolKind === "dropper" || toolKind === "sign" || toolKind === "editBlock") return { kind: toolKind };
     if (toolKind === "pencil" || toolKind === "rect" || toolKind === "bucket") return stamp ? { kind: toolKind, stamp } : null; // inert until a cell is picked
     return null;
-  }, [toolKind, stamp]);
+  }, [toolKind, stamp, terrainBrush, terrainSel.mode]);
 
   const pickedId = stamp && stamp.cells.length === 1 ? stamp.cells[0]!.metatileId : null;
 
@@ -285,7 +286,7 @@ export function GbcMapEditing({ mapName, data, time, session, hoveredMetatileId,
         onEditBlock={blockEditorSpec && "blockCheck" in session ? onPaletteEditBlock : undefined}
       />
       {patterns && <PatternPanel key={`patterns:${mapName ?? ""}`} family="gbc" library={patterns} brush={stamp} onLoad={setStamp} tilesetFiles={data.tilesetFiles} />}
-      {terrain && data && <TerrainPanel key={`terrain:${mapName ?? ""}`} family="gbc" library={terrain} tilesetFiles={data.tilesetFiles} selectedId={terrainSel.brushId} mode={terrainSel.mode} thumbnailSrc={(id) => `/api/metatile/${encodeURIComponent(mapName ?? "")}/${id}.png?time=${time}`} onSelect={(id) => { setTerrainSel((s) => ({ ...s, brushId: id })); if (id !== null) { placement.clear(); setToolKind("terrain"); } }} onMode={(mode) => setTerrainSel((s) => ({ ...s, mode }))} editorContext={{ stamp, gbcCollision: { byBlock: data.collision, info: Object.fromEntries(Object.entries(data.collisionInfo).map(([k, v]) => [k, { name: v.name ?? k }])) } }} />}
+      {terrain && data && <TerrainPanel key={`terrain:${mapName ?? ""}`} family="gbc" library={terrain} tilesetFiles={data.tilesetFiles} selectedId={terrainSel.brushId} mode={terrainSel.mode} onBrush={setTerrainBrush} thumbnailSrc={(id) => `/api/metatile/${encodeURIComponent(mapName ?? "")}/${id}.png?time=${time}`} onSelect={(id) => { setTerrainSel((s) => ({ ...s, brushId: id })); if (id !== null) { placement.clear(); setToolKind("terrain"); } }} onMode={(mode) => setTerrainSel((s) => ({ ...s, mode }))} editorContext={{ stamp, gbcCollision: { byBlock: data.collision, info: Object.fromEntries(Object.entries(data.collisionInfo).map(([k, v]) => [k, { name: v.name ?? k }])) } }} />}
       <AddEventBar ref={placement.barRef} placing={placement.placing} onToggle={placement.onToggle} disabled={busy ? {
         object: "An edit request is in flight", warp: "An edit request is in flight", coord: "An edit request is in flight", bg: "An edit request is in flight",
       } : {

@@ -7,6 +7,7 @@ import type { CollisionElevation } from "./CollisionPalette.js";
 import type { MapView } from "./mapView.js";
 import { MapSurface, type EventPlacementProps } from "../canvas/MapSurface.js";
 import { useGbaMapSurface } from "../gba/mapSurface.js";
+import type { TerrainTool } from "../canvas/terrain.js";
 export { compositeOrigin } from "../gba/mapSurface.js";
 
 /** A bare {kind,index} pointer at one event, the unit MapCanvas's own
@@ -39,6 +40,7 @@ export interface MapCanvasProps extends EventPlacementProps {
     | { kind: "dropper" }
     | { kind: "sign" }
     | { kind: "editBlock" }
+    | TerrainTool
     | null;
   onEditBlock?: (cell: { x: number; y: number }) => void;
   editBlockDisabledReason?: () => string | null;

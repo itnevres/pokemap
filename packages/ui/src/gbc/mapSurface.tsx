@@ -11,6 +11,7 @@ import type { GbcTimeOfDay } from "./time.js";
 import type { MapSurfaceAdapter } from "../canvas/mapSurfaceAdapter.js";
 import { captureRectStamp, footprintTargets } from "../canvas/cells.js";
 import { eventAt, firstEventAt, type EventLists } from "../canvas/events.js";
+import { terrainSlots } from "../canvas/terrain.js";
 import { EventsLegendItems } from "../shared/LegendBar.js";
 import { useTilesetVersion } from "../shared/tilesetVersion.js";
 import { BORDER_BAND, borderSideFromConnections } from "../encounters/borderSide.js";
@@ -164,6 +165,10 @@ export function useGbcMapSurface(payload: GbcMapPayload, time: GbcTimeOfDay, edi
     const text = formatQuadrant(label, info);
     return hovered ? <strong key={key}>{text}</strong> : <span key={key}>{text}</span>;
   };
+  // One 32px block covers four 16px event steps.
+  const eventNames = (cells: readonly { x: number; y: number }[]) => cells.flatMap(({ x, y }) =>
+    [[0, 0], [1, 0], [0, 1], [1, 1]].flatMap(([dx, dy]) =>
+      gbcStepInfo(data, 2 * x + dx!, 2 * y + dy!)?.events.map((e) => `${e.kind} #${e.index} ${e.label}`) ?? []));
   return {
     className: "gbc-map-canvas",
     // GBC paints 32px blocks, but collision quadrants, events and signs use a separate 16px step grid.
@@ -216,7 +221,9 @@ export function useGbcMapSurface(payload: GbcMapPayload, time: GbcTimeOfDay, edi
       </> : <>Hover the map&hellip;</> },
     ],
     /** The apply body a pencil/bucket stroke sends at a block; null when there is nothing to send. rect/shift are applied once, at mouseup. */
+    ...terrainSlots(data.blocks, layout.width, layout.height, eventNames, data.events),
     paintBody: (tool, cell) => {
+      if (tool.kind === "terrain") return { tool: "terrain", brushId: tool.brush.id, mode: tool.mode, targets: [cell] };
       if (!tool.stamp) return null;
       if (tool.kind === "pencil") return { tool: "pencil", targets: footprintTargets(cell, tool.stamp, layout.width, layout.height), stamp: tool.stamp, origin: cell };
       if (tool.kind === "bucket") {

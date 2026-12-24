@@ -42,6 +42,8 @@ export interface UseGbcEditSessionResult {
   /** `SaveDialog` commits with a plain fetch, and a commit closes the server session; this tells the client.
    *  Blocks/events stay as they are -- they ARE what is on disk now (`useEditSession.ts` `markClean`, lines 41-54). */
   markClean(): void;
+  /** See `EditSessionCore.revision`. */
+  revision?(): number;
   /** Coordinates are STEPS (16 px), the `.asm` event grid. */
   moveEvent(kind: GbcEventKind, index: number, x: number, y: number): Promise<void>;
   /** `args` are the macro's arguments as source text, in macro order. */
@@ -123,7 +125,7 @@ const stateFrom = (d: SessionBody, events: GbcMapEvents, prev: GbcSessionState):
  */
 export function useGbcEditSession(mapName: string | null, initialBlocks?: Block[], initialEvents?: GbcMapEvents): UseGbcEditSessionResult & EventCreateSession & BlockEditSession {
   const seed = useMemo<GbcSessionState>(() => ({ blocks: initialBlocks ?? [], events: initialEvents ?? NO_EVENTS }), [initialBlocks, initialEvents]);
-  const { state, isDirty, canUndo, canRedo, post: corePost, load, apply, barrier, discard, markClean } = useEditSessionCore("/api/edit", mapName, seed, { readServerError: true });
+  const { state, isDirty, canUndo, canRedo, post: corePost, load, apply, barrier, discard, markClean, revision } = useEditSessionCore("/api/edit", mapName, seed, { readServerError: true });
   const { blocks, events, metatileCount } = state;
 
   // Shared hydration tail for both reads below (mount/seed change and a tileset-version change).
@@ -206,6 +208,6 @@ export function useGbcEditSession(mapName: string | null, initialBlocks?: Block[
 
   return {
     blocks, events, metatileCount, isDirty, canUndo, canRedo,
-    beginStroke, applyPaint, endStroke, undo, redo, discard, markClean, createEvent, barrier, blockCheck, blockPreview, blockApply, moveEvent, addEvent, deleteEvent, applyExternalSession, applyFlags,
+    beginStroke, applyPaint, endStroke, undo, redo, discard, markClean, revision, createEvent, barrier, blockCheck, blockPreview, blockApply, moveEvent, addEvent, deleteEvent, applyExternalSession, applyFlags,
   };
 }

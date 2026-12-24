@@ -4,6 +4,7 @@
 .add-event-bar [aria-pressed="true"] { background: var(--bg-selected); border-color: var(--accent); }
 .map-canvas--placing .map-canvas__stage { cursor: crosshair; }
 .map-canvas__placement-hint { position: absolute; top: var(--space-2); left: var(--space-2); padding: var(--space-1) var(--space-2); background: var(--bg-panel-raised); color: var(--text-primary); border: 1px solid var(--border); pointer-events: none; z-index: 1; }
+.map-canvas__terrain-notice { position: absolute; bottom: var(--space-2); left: var(--space-2); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); max-width: calc(100% - 2 * var(--space-2)); padding: var(--space-1) var(--space-2); background: var(--bg-panel-raised); color: var(--text-primary); border: 1px solid var(--warn); z-index: 1; }
 
 /* Shared Add Event form: existing dense editor tokens, scroll inside the modal. */
 .add-event-dialog { width: min(620px, calc(100vw - 48px)); max-height: calc(100vh - 48px); overflow: auto; }

@@ -242,8 +242,7 @@ export function useMapEditing({ editSession, layoutData, mapName }: UseMapEditin
   //   - "shift" (whole-grid torus-wrap shift) and "dropper" (read-only
   //     block pick) need no Stamp/value at all, so they resolve
   //     unconditionally, same as "collision".
-  // Plan 14B-5a: the Terrain tool is wired to the canvas by task 14B-6 (map painting); here it falls through to
-  // null, so selecting Terrain changes no canvas behaviour (activeTool stays null).
+  // "terrain" falls through to null here: its brush and mode live in MapEditingWorkspace, which builds that tool.
   const activeTool = useMemo(() => {
     if (activeToolKind === "editBlock") return { kind: "editBlock" as const };
     if (activeToolKind === "sign") return { kind: "sign" as const };

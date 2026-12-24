@@ -7,6 +7,7 @@ import type { GbcTimeOfDay } from "./time.js";
 import type { MapView } from "../components/mapView.js";
 import { MapSurface, type EventPlacementProps } from "../canvas/MapSurface.js";
 import { useGbcMapSurface } from "./mapSurface.js";
+import type { TerrainTool } from "../canvas/terrain.js";
 export { GBC_COMPOSITE_ORIGIN, clientToStep, formatQuadrant, parseColorToken } from "./mapSurface.js";
 export { zoomAboutPivot } from "../components/mapView.js";
 
@@ -19,7 +20,7 @@ export interface GbcEventRef {
   index: number;
 }
 
-export type GbcActiveTool = { kind: "pencil" | "rect" | "bucket" | "shift" | "dropper" | "sign" | "editBlock"; stamp?: GbcStamp };
+export type GbcActiveTool = { kind: "pencil" | "rect" | "bucket" | "shift" | "dropper" | "sign" | "editBlock"; stamp?: GbcStamp } | TerrainTool;
 
 export interface GbcMapCanvasProps extends EventPlacementProps {
   onStrokeChain?: (chain: SettledChain, mounted: boolean) => void;

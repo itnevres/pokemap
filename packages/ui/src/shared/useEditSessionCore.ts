@@ -95,6 +95,9 @@ export interface EditSessionCore<State> extends EditFlags {
   barrier(): Promise<void>;
   discard(): Promise<void>;
   markClean(): void;
+  /** Counts the changes to the session's undo stack made through this client: edit POSTs, externally applied edits,
+   *  Discard and commit. Reads do not count. Stable identity, read at call time. */
+  revision(): number;
 }
 
 interface Stored<State> extends EditFlags {
@@ -109,6 +112,8 @@ export function useEditSessionCore<State>(base: string, mapName: string | null, 
   const latest = useRef({ mapName, seed });
   latest.current = { mapName, seed };
   const seq = useRef({ issued: 0, applied: 0 });
+  const edits = useRef(0);
+  const revision = useCallback(() => edits.current, []);
   const readServerError = opts?.readServerError ?? false;
   const visit = useVisit(mapName);
   const visitRef = useRef(visit);
@@ -152,6 +157,8 @@ export function useEditSessionCore<State>(base: string, mapName: string | null, 
         }
         noteTilesetStamp(data, generation);
         if (owner.isCurrent() && (path === "/undo" || path === "/redo" || path === "/event/create")) invalidateEventOptions();
+        // A check or preview changes nothing, so it is not an edit.
+        if (path !== "/block/check" && path !== "/block/preview") edits.current++;
         return { data: data as R, ticket };
       } catch (error) {
         if (error instanceof EditSessionError) throw error;
@@ -193,6 +200,8 @@ export function useEditSessionCore<State>(base: string, mapName: string | null, 
     if (ticket) {
       if (ticket.isCurrent?.() === false || current.mapName !== ticket.map || current.seed !== ticket.seed || ticket.seq <= seq.current.applied) return false;
       seq.current.applied = ticket.seq;
+    } else {
+      edits.current++; // no ticket: an edit applied from outside `post` (header, encounters, indicator)
     }
     setStored((prev) => {
       const start = prev !== null && prev.forMap === current.mapName && prev.seed === current.seed
@@ -222,15 +231,17 @@ export function useEditSessionCore<State>(base: string, mapName: string | null, 
     noteTilesetStamp(data, generation);
     if (!owner.isCurrent()) return;
     invalidateEventOptions();
+    edits.current++;
     seq.current.applied = seq.current.issued; // in-flight edits cannot resurrect a discarded session
     setStored((prev) => (prev?.forMap === mapName ? null : prev)); // a switch during the await keeps the new map's record
   }, [base, mapName, barrier]);
 
   const markClean = useCallback(() => {
     invalidateEventOptions();
+    edits.current++;
     seq.current.applied = seq.current.issued; // a commit closed the session: a read or reply issued before it cannot re-dirty the view
     setStored((prev) => prev === null ? prev : { ...prev, isDirty: false, canUndo: false, canRedo: false });
   }, []);
 
-  return { state: live ? live.state : seed, isDirty: live?.isDirty ?? false, canUndo: live?.canUndo ?? false, canRedo: live?.canRedo ?? false, post, load, apply, barrier, discard, markClean };
+  return { state: live ? live.state : seed, isDirty: live?.isDirty ?? false, canUndo: live?.canUndo ?? false, canRedo: live?.canRedo ?? false, post, load, apply, barrier, discard, markClean, revision };
 }

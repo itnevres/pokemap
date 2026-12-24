@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MapCanvas, type MapCanvasProps } from "./MapCanvas.js";
 import { Toolbar } from "./Toolbar.js";
 import { CollisionPalette } from "./CollisionPalette.js";
@@ -17,6 +17,7 @@ import { PatternPanel } from "../shared/PatternPanel.js";
 import type { PatternLibrary } from "../shared/patternApi.js";
 import { TerrainPanel } from "../shared/TerrainPanel.js";
 import type { TerrainLibrary } from "../shared/terrainApi.js";
+import type { TerrainBrush } from "@pokemap/core/terrain/model";
 import type { EventPlacementProps } from "../canvas/MapSurface.js";
 import { AddEventDialog, registerReturnWarpSource } from "../shared/AddEventDialog.js";
 import * as addEventAdapter from "../gba/addEventFields.js";
@@ -93,6 +94,11 @@ export function MapEditingWorkspace({ active = true, mapName, data, editSession,
     onDeleteEvent, isVisitCurrent,
   } = editing;
   const placement = useEventPlacement(mapName, activeToolKind, active);
+  const [terrainBrush, setTerrainBrush] = useState<TerrainBrush | null>(null);
+  // Terrain's state lives here, so this overrides the hook's null for it.
+  const canvasTool = useMemo(() => activeToolKind === "terrain" && terrainBrush
+    ? { kind: "terrain" as const, brush: terrainBrush, mode: terrainSel.mode } : activeTool,
+  [activeToolKind, terrainBrush, terrainSel.mode, activeTool]);
   const visit = useVisit(active ? mapName : null);
   const options = useEventOptions(mapName, visit);
   const [creating, setCreating] = useState(false);
@@ -184,7 +190,7 @@ export function MapEditingWorkspace({ active = true, mapName, data, editSession,
             // the registry is read live because a `/block/apply` can land without a workspace render.
             editBlockDisabledReason: () => busyRef.current || hasPendingSessionMutations(mapName) ? "Wait for the current change to finish" : null,
           } : {}),
-          activeTool,
+          activeTool: canvasTool,
           placing: placement.placing,
           onEventPick: placement.onEventPick,
           onSelectEvent,
@@ -280,7 +286,7 @@ export function MapEditingWorkspace({ active = true, mapName, data, editSession,
         />
       )}
       {patterns && data && <PatternPanel key={`patterns:${mapName ?? ""}`} family="gba" library={patterns} brush={currentStamp} onLoad={setCurrentStamp} tilesetFiles={data.tilesetFiles} split={data.split} />}
-      {terrain && data && <TerrainPanel key={`terrain:${mapName ?? ""}`} family="gba" library={terrain} tilesetFiles={data.tilesetFiles} split={data.split} selectedId={terrainSel.brushId} mode={terrainSel.mode} thumbnailSrc={(id) => `/api/metatile/${encodeURIComponent(data.layout.name)}/${id}.png`} onSelect={(id) => { setTerrainSel((s) => ({ ...s, brushId: id })); if (id !== null) { placement.clear(); setActiveToolKind("terrain"); } }} onMode={(mode) => setTerrainSel((s) => ({ ...s, mode }))} editorContext={{ stamp: currentStamp }} />}
+      {terrain && data && <TerrainPanel key={`terrain:${mapName ?? ""}`} family="gba" library={terrain} tilesetFiles={data.tilesetFiles} split={data.split} selectedId={terrainSel.brushId} mode={terrainSel.mode} onBrush={setTerrainBrush} thumbnailSrc={(id) => `/api/metatile/${encodeURIComponent(data.layout.name)}/${id}.png`} onSelect={(id) => { setTerrainSel((s) => ({ ...s, brushId: id })); if (id !== null) { placement.clear(); setActiveToolKind("terrain"); } }} onMode={(mode) => setTerrainSel((s) => ({ ...s, mode }))} editorContext={{ stamp: currentStamp }} />}
       <AddEventBar ref={placement.barRef} placing={placement.placing} onToggle={placement.onToggle}
         disabled={addDisabled} />
       <EventInspector indicatorSource={currentMap} mapName={mapName ?? undefined} onEditIndicator={(edit) => { editing.setIndicatorEdit(edit); setIndicatorOpen(true); }} selected={selectedEvent} onMove={"createEvent" in editSession ? onTrackedMove : onMoveEventFromInspector} onDelete={ref => trackEdit(() => onDeleteEvent(ref))} onDuplicate={onDuplicate} duplicateDisabledReason={duplicateDisabledReason} />

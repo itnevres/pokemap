@@ -13,6 +13,7 @@ import { boundedCell, cellRect, clampedRect, clipFootprint, rawCell, sparseCells
 import { screenToSource, type Point } from "./view.js";
 import { useStage, useStageAutoFit } from "./useStage.js";
 import { useRasterComposite } from "./useRasterComposite.js";
+import { useTerrainNotice } from "./useTerrainNotice.js";
 import type { MapHover, MapSurfaceAdapter, MapTool } from "./mapSurfaceAdapter.js";
 import type { EventKind } from "@pokemap/core/addEvent/types";
 import { adoptFocusReturn, armFocusReturn, arrowStep, claimEscape, disarmIdleFocusReturn, isTwoCornerTool, keyPanned, modalAbove, moveCursor, releaseFocusReturn, revealRect } from "./mapKeyboard.js";
@@ -31,7 +32,8 @@ const ZOOM_POLICY = { kind: "stepped", levels: ZOOM_LEVELS } as const;
 export interface MapSurfaceProps<Tool extends MapTool, Body, Event, Stamp, Hover extends MapHover> extends EventPlacementProps {
   mapName: string;
   adapter: MapSurfaceAdapter<Tool, Body, Event, Stamp, Hover>;
-  editSession?: StrokeSession<Body>;
+  /** `undo`, `canUndo` and `revision` drive the terrain notice; every real edit session has all three. */
+  editSession?: StrokeSession<Body> & { undo?(): Promise<unknown>; canUndo?: boolean; revision?(): number };
   activeTool?: Tool | null;
   selectedEvent?: Event | null;
   onSelectEvent?: (event: Event | null) => void;
@@ -61,6 +63,9 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     onStrokeChain?.(chain, true);
     return () => onStrokeChain?.(chain, false);
   }, [chain, onStrokeChain]);
+  const terrainNotice = useTerrainNotice(mapName, adapter.blocks, adapter.terrain, () => editSession?.revision?.() ?? 0);
+  const startStroke = (session: StrokeSession<Body>, tool: Tool, cell: Point) =>
+    chain.start(terrainNotice.track(session, tool), adapter.paintBody(tool, cell));
   // Rect/shift capture one start and apply once after all queued work (they need just start/end, never a
   // per-cell trail). Pencil/collision remember only the last cell: repeated mousemoves within it must not
   // enqueue duplicate requests (GbcMapCanvas).
@@ -238,6 +243,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
   useStageAutoFit(raster.imgLoaded, mapName, stage.controlled, stage.fit);
   // Real map switches clear local overlays/hover/drags; useStrokeChain retires the stroke itself.
   useLayoutEffect(() => {
+    terrainNotice.clear();
     strokeStart.current = null;
     captureDrag.current = null;
     setCapture(null);
@@ -345,7 +351,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
       if (!cell) return;
       strokeStart.current = cell;
       lastCell.current = `${cell.x},${cell.y}`;
-      chain.start(editSession, adapter.paintBody(activeTool, cell));
+      startStroke(editSession, activeTool, cell);
       return;
     }
     panning.current = true;
@@ -375,7 +381,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     if (eventDrag.current) { setDragPreview(eventAt(event)); return; }
     // Collision dragging follows pencil's trail. Synthetic mouse events must explicitly supply buttons;
     // a hover (buttons:0) must never paint, even if a chain is still open.
-    if (editSession && (activeTool?.kind === "pencil" || activeTool?.kind === "collision") && chain.isOpen() && event.buttons === 1) {
+    if (editSession && (activeTool?.kind === "pencil" || activeTool?.kind === "collision" || activeTool?.kind === "terrain") && chain.isOpen() && event.buttons === 1) {
       const cell = paintAt(event);
       if (cell && lastCell.current !== `${cell.x},${cell.y}`) {
         lastCell.current = `${cell.x},${cell.y}`;
@@ -450,7 +456,7 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
     setAnchor(null);
     strokeStart.current = start ?? at;
     lastCell.current = null;
-    chain.start(editSession, adapter.paintBody(activeTool, start ?? at));
+    startStroke(editSession, activeTool, start ?? at);
     finishStroke(at);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLCanvasElement>) => {
@@ -511,6 +517,14 @@ export function MapSurface<Tool extends MapTool, Body, Event, Stamp, Hover exten
       onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={onMouseLeave}
       ariaLabel={`Map canvas, cell ${cursor.x},${cursor.y}`} onKeyDown={onKeyDown} onFocus={onFocus} onBlur={() => setFocused(false)}>
       {onEditBlock && contextMenu.element}
+      {terrainNotice.notice && <div className="map-canvas__terrain-notice" role="status">
+        <span>Terrain painted over {terrainNotice.notice.length} event(s): {terrainNotice.notice.join(", ")}</span>
+        <button type="button" onClick={() => {
+          terrainNotice.clear();
+          canvasOf()?.focus();
+          if (editSession?.canUndo) editSession.undo?.().catch((e: unknown) => onEditError?.(e instanceof Error ? e.message : "Undo failed."));
+        }}>Undo</button>
+      </div>}
       {placing && <div className="map-canvas__placement-hint" role="status">Click a tile to place the event. Esc to cancel.</div>}
       <EncounterBorder enabled={encountersOn} entries={entries} zoom={zoom * encounter.unitPx} lodZoom={0}
         band={encounter.band} time={encounter.time} />
