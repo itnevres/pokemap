@@ -230,7 +230,7 @@ A request that changes nothing returns no files, no refusals and no items; Confi
 
 **Files.** `core/edit/layouts.ts`: `planGbaBorderSize` **(new)**.
 
-**What it writes.** `border_width` and `border_height` of the layout's entry, and `border.bin` at exactly `width * height` words. Nothing else: events, offsets and `map.bin` do not depend on the border size.
+**What it writes.** `border_width` and `border_height` of the layout's entry, and `border.bin` at exactly `width * height` words. Nothing else: events, offsets and `map.bin` do not depend on the border size. The report always carries `BORDER_SIZE_CHANGED`, which names both files.
 
 **Rules** (writer's calls):
 
@@ -259,7 +259,7 @@ The route commits a write to the game, so this row is High tier. The planner may
 
 The reload replaces the project handler, so every cache the standing rule asks about (map list, layouts, tilesets, tile images, usage relations) is rebuilt. It also drops the undo history of open sessions that are clean; the report says so.
 
-**Dialog.** One component for both families, opened from a "Layout" button beside the map header panel (`ui/shared/HeaderPanel.tsx`).
+**Dialog.** One component for both families, opened from a "Layout" button beside the map header panel (`ui/shared/HeaderPanel.tsx`). Both `adapter.tsx` files already build that panel and pass it on as `headerPanel`, so they add the button there.
 
 - It opens on the warning (row 8h's opening report), above the controls.
 - Sections: Size (width, height, a 3x3 anchor grid as a radio group with a text label per cell, default top-left), Border size (GBA), Tilesets (two lists on GBA, one on GBC), Switch layout (GBA), Delete a layout (GBA). A section the family lacks is absent, not disabled.
@@ -283,7 +283,7 @@ The reload replaces the project handler, so every cache the standing rule asks a
 - `IN_USE`: any map uses the layout; names them all (`gbaMapsByLayout`).
 - `REFERENCED`: game source names the layout's constant or its data labels (`<name>`, `<name>_Border`, `<name>_Blockdata`); lists file and line. Search `.c`, `.h`, `.inc` and `.s` under `src`, `data`, `include` and `asm`, whole words only, skipping what `mapjson` generates: `include/constants/layouts.h`, `data/layouts/*.inc` and `data/maps/*/header.inc`. Without this check, 14 of the subject's 36 unused layouts could be deleted and the game would no longer build.
 
-**Report.** Deleting an entry renumbers every later layout (`LAYOUT_IDS_SHIFT`). The game builds correctly, but a saved game made before the change can load the wrong layout. The report gives the number of layouts that move; it is absent when the entry is the last one. It also says the two files cannot be brought back by PokeMap (D33).
+**Report.** `LAYOUT_DELETED` is always present. It names `layouts.json` and each removed file, says PokeMap cannot bring those files back (D33), and names a `.bin` that is kept because another layout uses it. `LAYOUT_IDS_SHIFT` is added when the entry is not the last one: deleting it renumbers every later layout. The game builds correctly, but a saved game made before the change can load the wrong layout. The item gives the number of layouts that move.
 
 **Atomic removal.** `writeFilesAtomically` keeps its order: check every baseline first, then swap. A removal is a rename to an owned temporary name during the swap and an unlink after every swap succeeded. On failure the rename is reversed. An unlink that fails after success is reported as a leftover file, not as a failed save. `planFingerprint` must encode "removed" differently from "empty file". Every other caller passes a `Buffer` and behaves as before.
 
@@ -314,7 +314,7 @@ The reload replaces the project handler, so every cache the standing rule asks a
 
 **Files.** `core/edit/layouts.ts`: `planGbaSwitchLayout` **(new)**. `core/edit/header.ts` and `core/write/save.ts` are not touched: with L4 the switch does not go through a session, so the session's `layout`, `blocks` and `border` (trap 3) are never exchanged under a person's edits.
 
-**What it writes.** The `layout` value in the map's `map.json`. Nothing else: the old and the new layout both stay as they are.
+**What it writes.** The `layout` value in the map's `map.json`. Nothing else: the old and the new layout both stay as they are. The report always carries `LAYOUT_SWITCHED`, which names that file, so a switch between layouts of equal size is explained too.
 
 **Rules** (writer's calls):
 
@@ -338,24 +338,33 @@ Each planner returns the items it knows. This row adds the opening report and th
 
 **Opening report**, before any change is chosen: the other maps on this layout or `.blk`, the maps with unsaved changes, the connected maps, one sentence per section on what that change alters, and that a layout change is written at once and not undoable.
 
-**Items for a planned change:**
+**Items for a planned change.** Every kind of change has one item that is always present and names the files the change itself writes: `SIZE_CHANGE` for a resize, `BORDER_SIZE_CHANGED`, `GRAPHICS_CHANGE` for tilesets, `LAYOUT_SWITCHED` and `LAYOUT_DELETED`. The others appear only when they apply. The files of `EVENT_MOVED` and `OFFSET_CHANGED` are the ones that hold those events and connections.
 
 | Item | Says | Change |
 |---|---|---|
+| `SIZE_CHANGE` | the size changes from one to the other; on a resize it names `layouts.json` and `map.bin`, or `map_constants.asm` and the `.blk` | resize (always), switch (when the sizes differ) |
+| `BORDER_SIZE_CHANGED` | the border's old and new size; names `layouts.json` and `border.bin` (row 8c) | border (always) |
+| `LAYOUT_SWITCHED` | the map's old and new layout; names its `map.json` (row 8g) | switch (always) |
+| `LAYOUT_DELETED` | the deleted layout; names `layouts.json` and the removed files, which cannot be brought back (row 8e) | delete (always) |
 | `SHARED_WITH` | every other map that changes with this one | resize, border, tilesets |
 | `CELLS_CUT` | how many cells are cut, and how many of them differ from the border fill | resize |
 | `CELLS_ADDED` | how many cells are filled, on which sides | resize |
+| `TAIL_DROPPED` | how many blocks past the declared size are dropped from the `map.bin` or `.blk` (rows 8a, 8b) | resize |
 | `EVENT_MOVED` | per map, how many events move and by how much | resize |
 | `EVENT_ALREADY_OUTSIDE` | each event that was already outside (L11) | resize, switch |
 | `OFFSET_CHANGED` | each connection with its old and new offset | resize |
-| `BORDER_PHASE` | the border pattern shifts against the content | resize |
+| `BORDER_PHASE` | the border pattern shifts against the content | resize (GBA) |
+| `BORDER_PATTERN_CHANGED` | the pattern drawn around the map changes; absent when the new border only repeats the old one whole, as from 2x2 to 4x4 (row 8c) | border |
+| `BORDER_DIFFERS` | the maps on the `.blk` whose border block is not the one used as fill (row 8b) | resize (GBC) that adds cells |
+| `SIDE_UNDER_PADDING` | a connected side drops below 3 blocks, so the connection strip runs past the map (row 8b) | resize (GBC) |
 | `COORDS_NOT_MOVED` | script, heal and spawn coordinates to check (below) | resize with a shift |
 | `CLONE_CHECK` | objects with `"type": "clone"` on this map or a neighbour, which mirror a neighbour's object | resize |
 | `DIVE_PARTNER` | the map above or below, which the game enters at the same x and y | resize with a shift |
 | `WORLD_CONFLICT` | placements that newly overlap or disagree in the world view | resize, switch |
-| `GRAPHICS_CHANGE`, `VERSION_MIX`, `BLK_SHARED_OTHER_TILESET` | row 8f | tilesets |
-| `SIZE_CHANGE` | the map's size changes from one to the other | switch |
-| `LAYOUT_IDS_SHIFT` | row 8e | delete |
+| `GRAPHICS_CHANGE` | the map will look different, and collision and behaviour change with the tileset; names `layouts.json`, or `maps.asm` on GBC (row 8f) | tilesets (always) |
+| `VERSION_MIX` | no other layout with this `layout_version` uses the tileset (row 8f) | tilesets (GBA) |
+| `BLK_SHARED_OTHER_TILESET` | the maps on the `.blk` that keep their tileset (row 8f) | tilesets (GBC) |
+| `LAYOUT_IDS_SHIFT` | how many later layouts are renumbered (row 8e) | delete, unless the entry is the last |
 
 `CELLS_CUT` is a warning, not a refusal: only events refuse a shrink (L2).
 
@@ -372,8 +381,8 @@ The item says plainly that the list may not be complete: C code, assembly and sh
 
 **Tests.** A missing item fails nothing by itself, so the tests look for gaps:
 
-- For every planner fixture, each file in the plan is named by at least one item's `files`, and each number that differs between the old and new JSON or assembly is explained by an item.
-- One fixture per row of the table above in which the item must appear, and one in which it must not.
+- For every planner fixture, each file in the plan is named by at least one item's `files`, and each number that differs between the old and new JSON or assembly is explained by an item. The fixtures cover every planner (rows 8a, 8b, 8c, 8e, 8f and 8g) and include three where only the always-present item names the files: a 2x2 to 4x4 border on a layout with one map, deleting the last layout, and a switch to a layout of equal size.
+- One fixture per row of the table above in which the item must appear, and one in which it must not. For an item that is always present, the second is a fixture of another kind of change.
 - Mutation check: removing any one producer turns a test red.
 
 ## Row 6a: indexed PNG and palette writers
@@ -427,7 +436,7 @@ Both writers are pure: bytes in, bytes out. The caller turns the result into an 
 
 ## Order
 
-8a first: it fixes the contracts. 8b, 8c, 8e, 8f and 8g follow in any order; those that share `core/edit/layouts.ts` (8c, 8e, 8f, 8g) run one after another. 8h comes after 8a, 8b, 8f and 8g. 8d is last. 6a and 7c depend on none of these.
+8a first: it fixes the contracts. 8b, 8c, 8e, 8f and 8g follow in any order; those that share `core/edit/layouts.ts` (8c, 8e, 8f, 8g) run one after another. 8h comes after all of them (8a, 8b, 8c, 8e, 8f and 8g), because it joins and tests every planner's items. 8d is last. 6a and 7c depend on none of these.
 
 ## Left for the planner
 
