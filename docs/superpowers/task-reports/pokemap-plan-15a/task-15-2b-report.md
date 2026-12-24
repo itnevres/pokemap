@@ -55,3 +55,10 @@ Cell = (column, row) of the tilemap, so its id is byte `row * 20 + column`. The 
 - Private GBA-corpus tests: GBA code paths are unchanged.
 - `EXPECTED_SKIPPED` is unchanged: CI has both GBC corpora, so the new corpus test runs there.
 - The three subject repositories were clean afterwards.
+
+## Fix round after the user read PR 170
+
+- When both colour files are bad, each one now gets its own finding. The palette-count range check runs only when `pokegear.pal` was read.
+- An `INCLUDE` or `INCBIN` on the same line as its label now counts as referenced. A commented-out one still does not.
+- The 4 new cases failed before the change. The town map art, corpus and compose tests then passed (42 of 42).
+- Local gate before the commit: eslint pass, typecheck pass, affected tests 51 pass and 0 fail in 4 files.

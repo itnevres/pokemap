@@ -91,6 +91,24 @@ describe("Crystal town map art", () => {
     expect(live).toEqual(["included", "unreferenced", "included", "unreferenced", "unreferenced"]);
   });
 
+  it("counts an INCBIN on its label's own line as included, but not a commented-out one", () => {
+    const { root } = project();
+    mkdirSync(join(root, "gfx"), { recursive: true });
+    writeFileSync(join(root, "gfx/font.asm"), `TownMapGFX: INCBIN "gfx/pokegear/town_map.2bpp.lz"\nJohtoMap::INCBIN "${JOHTO}"\n; KantoMap: INCBIN "${KANTO}"\n`);
+    const live = loadGbcRegionMap(root).sources.filter(s => s.kind === "art").map(s => s.liveness);
+    expect(live).toEqual(["included", "unreferenced", "included", "unreferenced", "unreferenced"]);
+  });
+
+  it.each([
+    [{ [PALFILE]: null, [PALMAP]: null }, [`finding:ART_PAL_MISSING:${PALFILE}`, `finding:ART_PAL_MISSING:${PALMAP}`]],
+    [{ [PALFILE]: "; nothing\n", [PALMAP]: "\ttownmappals NOPE, NOPE\n" }, [`finding:ART_PAL_UNREADABLE:${PALFILE}`, `finding:ART_PAL_UNREADABLE:${PALMAP}`]],
+    [{ [PALFILE]: "; nothing\n", [PALMAP]: null }, [`finding:ART_PAL_UNREADABLE:${PALFILE}`, `finding:ART_PAL_MISSING:${PALMAP}`]],
+  ])("reports each of two bad colour files (%#)", (edit, expected) => {
+    const { root, art } = project(edit);
+    expect(art).toEqual(expected);
+    expect(cell(draw(root, 0), 0, 0).map(c => c[0])).toEqual([255, 170, 85, 0]);
+  });
+
   it.each([
     ["360 bytes", tilemap().subarray(0, 360)],
     ["362 bytes", Buffer.concat([tilemap(), Buffer.from([0xff])])],

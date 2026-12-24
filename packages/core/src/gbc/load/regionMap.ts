@@ -32,7 +32,7 @@ const tryRead = (path: string): Buffer | null => {
   try { return readFileSync(path); } catch { return null; }
 };
 
-/** Every `INCLUDE`/`INCBIN "..."` path in the root, `gfx/` and `engine/` .asm files; null when there are none to scan. */
+/** Every `INCLUDE`/`INCBIN "..."` path (alone or after a label on its line) in the root, `gfx/` and `engine/` .asm files; null when there are none to scan. */
 function includedPaths(root: string): Set<string> | null {
   const names: string[] = [];
   for (const [dir, recursive] of [["", false], ["gfx", false], ["engine", true]] as const) {
@@ -46,7 +46,7 @@ function includedPaths(root: string): Set<string> | null {
   const out = new Set<string>();
   for (const name of names) {
     const text = tryRead(join(root, name))?.toString("utf8") ?? "";
-    for (const m of text.matchAll(/^[ \t]*(?:INCLUDE|INCBIN)[ \t]+"([^"]+)"/gm)) out.add(m[1]!);
+    for (const m of text.matchAll(/^[ \t]*(?:[\w.]+::?[ \t]*)?(?:INCLUDE|INCBIN)[ \t]+"([^"]+)"/gm)) out.add(m[1]!);
   }
   return out;
 }
@@ -146,19 +146,29 @@ function regionPicker(
   };
 }
 
-type Colours = TownMapColours | { code: "ART_PAL_MISSING" | "ART_PAL_UNREADABLE"; path: string; message: string };
+interface BadColourFile { code: "ART_PAL_MISSING" | "ART_PAL_UNREADABLE"; path: string; message: string }
 
-/** The male palettes and the palette number of each tile id, or why one of the two files cannot give them. */
-function townMapColours(root: string): Colours {
-  let path = PALETTES;
+const badColourFile = (path: string, e: unknown): BadColourFile => ({
+  code: (e as NodeJS.ErrnoException).code === "ENOENT" ? "ART_PAL_MISSING" : "ART_PAL_UNREADABLE",
+  path,
+  message: `${path} cannot be read: ${e instanceof Error ? e.message : String(e)}`,
+});
+
+/** The male palettes and the palette number of each tile id; null colours, and why, for each file that cannot give them. */
+function townMapColours(root: string): { colours: TownMapColours | null; bad: BadColourFile[] } {
+  const bad: BadColourFile[] = [];
+  let palettes: ReturnType<typeof parsePalColors>[] | null = null;
   try {
-    const colors = parsePalColors(readFileSync(join(root, path), "utf8"), path);
+    const colors = parsePalColors(readFileSync(join(root, PALETTES), "utf8"), PALETTES);
     if (colors.length === 0 || colors.length % 4 !== 0) throw new Error(`${colors.length} colours is not a multiple of 4`);
     // A 5-bit value outside 0-31 converts to something outside 0-255.
     if (colors.some(c => [c.r, c.g, c.b].some(v => v < 0 || v > 255))) throw new Error("a colour value is not 0 to 31");
-    const palettes = Array.from({ length: colors.length / 4 }, (_, i) => colors.slice(i * 4, i * 4 + 4));
-
-    path = PALETTE_MAP;
+    palettes = Array.from({ length: colors.length / 4 }, (_, i) => colors.slice(i * 4, i * 4 + 4));
+  } catch (e) {
+    bad.push(badColourFile(PALETTES, e));
+  }
+  let path = PALETTE_MAP;
+  try {
     const text = readFileSync(join(root, path), "utf8");
     const numbers = new Map(constCounter(text, path).map(c => [c.name, c.value]));
     const tilePalettes: number[] = [];
@@ -168,7 +178,7 @@ function townMapColours(root: string): Colours {
       for (const name of args.slice(0, args.length - (args.length % 2))) {
         const n = numbers.get(`PAL_TOWNMAP_${name}`);
         if (n === undefined || n < 0) throw new Error(`line ${l.lineIndex + 1}: ${name} is not a palette`);
-        if (n >= palettes.length) {
+        if (palettes && n >= palettes.length) {
           path = PALETTES;
           throw new Error(`it has ${palettes.length} palettes, and ${PALETTE_MAP} names ${name} (${n})`);
         }
@@ -176,11 +186,11 @@ function townMapColours(root: string): Colours {
       }
     }
     if (tilePalettes.length < 0x60) throw new Error(`${tilePalettes.length} tiles listed, the game reads 96`);
-    return { palettes, tilePalettes };
+    if (palettes) return { colours: { palettes, tilePalettes }, bad };
   } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code === "ENOENT" ? "ART_PAL_MISSING" : "ART_PAL_UNREADABLE";
-    return { code, path, message: `${path} cannot be read: ${e instanceof Error ? e.message : String(e)}` };
+    bad.push(badColourFile(path, e));
   }
+  return { colours: null, bad };
 }
 
 /** The page's tilemap and the PNG drawn once in grey, so a shape the renderer would refuse is found at load. */
@@ -213,8 +223,7 @@ export function renderGbcRegionMapPage(root: string, page: RegionMapPage): Compo
   const bin = tryRead(join(root, art.bin));
   if (png === null) return { ok: false, code: "ART_PNG_UNREADABLE", message: `${art.png} cannot be read` };
   if (bin === null) return { ok: false, code: "ART_SHAPE", message: `${art.bin} cannot be read` };
-  const colours = townMapColours(root);
-  return composeGbcTownMap({ png, bin, colours: "code" in colours ? null : colours });
+  return composeGbcTownMap({ png, bin, colours: townMapColours(root).colours });
 }
 
 /** Reads Crystal's landmarks and fly points. Never writes, never throws on a bad file. */
@@ -325,9 +334,8 @@ export function loadGbcRegionMap(root: string): RegionMapModel {
     });
   }
   const artPages = (["Johto", "Kanto"] as const).map(id => ({ id, label: id, widthPx: 160, heightPx: 144, art: townMapArt(root, id, report), items: pages[id] }));
-  const colours = townMapColours(root);
-  if ("code" in colours) {
-    report("finding", colours.code, colours.path, `${colours.message}. The town map is drawn in the PNG's four grey levels.`, `Restore ${colours.path}.`);
+  for (const { code, path, message } of townMapColours(root).bad) {
+    report("finding", code, path, `${message}. The town map is drawn in the PNG's four grey levels.`, `Restore ${path}.`);
   }
 
   return {
