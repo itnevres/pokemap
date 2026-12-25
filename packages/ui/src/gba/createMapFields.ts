@@ -35,6 +35,6 @@ export const gbaCreateMap: CreateMapSpec = {
       : { kind: "blank", width: Number(v.width), height: Number(v.height), primary: v.primary!, secondary: v.secondary! },
     ...(v.layoutVersion && { layoutVersion: v.layoutVersion }),
     ...changedHeader(v, o, (key, value) => (FLAGS.some(([flag]) => flag === key) ? value === "true" : value)),
-    connection: { neighbour, direction: side, offset: -offset },
+    connection: { neighbour, direction: side, offset },
   }),
 };
