@@ -22,3 +22,7 @@ Tier: Medium. These are two read-only routes over existing loaders, and a wrong 
 | GBC | `Kanto` | 160 x 144 | 61 | 200, the Kanto town map in colour |
 
 The GBA model took 962 ms on the first call and 222 ms on the second, which is the cost of reading the file times. GBC took 65 ms and 15 ms.
+
+## Gate
+
+Gate at 36faa04f: lint pass, typecheck pass, affected 1099 pass/0 fail/39 files, corpus run with 257 pass across the new test and the region map tests (subjects unchanged). No new test skips in CI, so `EXPECTED_SKIPPED` is unchanged. Combined review (Gemini): approve.
