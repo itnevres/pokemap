@@ -160,6 +160,30 @@ describe("CreateMapDialog", () => {
     expect(screen.queryByRole("region", { name: "Planned files" })).toBeNull();
   });
 
+  it("GBC: a cleared header field blocks the review instead of being silently replaced", async () => {
+    server(gbcOptions);
+    await open(gbcCreateMap);
+    change("Name", "NewTown");
+    change("Border block", "");
+    expect(button("Review files").disabled).toBe(true);
+    screen.getByText("Fill in Border block: it cannot be left empty.");
+    change("Border block", "7");
+    expect(button("Review files").disabled).toBe(false);
+  });
+
+  it.each([
+    ["options", "/api/map-create/options"],
+    ["plan", "/api/map-create/plan"],
+  ])("shows the server's message when the %s request fails", async (name, path) => {
+    server(gbaOptions, { plan: [{ error: "tileset is broken" }, 500] });
+    if (name === "options") vi.mocked(fetch).mockImplementationOnce(() => reply({ error: "tileset is broken" }, 500));
+    if (name === "options") render(<Harness spec={gbaCreateMap} />);
+    else { await gbaReady(); fireEvent.click(button("Review files")); }
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(path);
+    expect(alert.textContent).toContain("500: tileset is broken");
+  });
+
   it("clears the review on any edit, and refusals block Create", async () => {
     server(gbaOptions, { plan: [{ ...plan, refusals: [{ code: "NAME_TAKEN", message: "name is taken" }] }] });
     await gbaReady();
@@ -216,35 +240,49 @@ describe("CreateMapDialog", () => {
   });
 });
 
+/** The whole app in World view with Town selected. */
+async function openWorld() {
+  stubViewport(800, 600);
+  let reads = 0;
+  const world = {
+    placements: { Town: { map: "Town", x: 0, y: 0, width: 10, height: 9, component: 0, mapType: "MAP_TYPE_TOWN", manual: false } },
+    components: [{ index: 0, maps: ["Town"], bounds: { x: 0, y: 0, width: 10, height: 9 } }],
+    conflicts: [], verticalLinks: [], sidecar: { version: 1, dungeonAutoLayout: true, manualPlacements: {}, view: { x: 0, y: 0, zoom: 1 } },
+  };
+  vi.stubGlobal("fetch", vi.fn((url: string) => {
+    if (url === "/api/hub") return reply({ current: { family: "gba", root: "/p", name: "p" }, recent: [] });
+    if (url === "/api/groups") { reads++; return reply({ groupOrder: ["All"], groups: { All: ["Town"] } }); }
+    if (url === "/api/world") return reply(world);
+    if (url.startsWith("/api/map-create/options")) return reply(gbaOptions);
+    if (url === "/api/map-create/plan") return reply(plan);
+    if (url === "/api/map-create/commit") return reply({ ok: true, files: ["data/new.blk"] });
+    return reply({}, 404);
+  }));
+  render(<Root />);
+  fireEvent.click(await screen.findByRole("button", { name: "World" }));
+  const add = await screen.findByRole("button", { name: "Add adjacent map" }) as HTMLButtonElement;
+  expect(add.disabled).toBe(true);
+  // The sidecar's view puts the world origin at the canvas corner; retried until the placements have loaded.
+  await waitFor(() => {
+    fireEvent.click(document.querySelector("canvas.world-canvas__stage")!, { clientX: 5, clientY: 5 });
+    expect(add.disabled).toBe(false);
+  });
+  return { add, groupReads: () => reads };
+}
+
 describe("the app", () => {
   afterEach(restoreViewport);
 
+  it("closes the create panel when the view changes", async () => {
+    const { add } = await openWorld();
+    fireEvent.click(add);
+    await screen.findByLabelText("Name");
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a map next to Town" })).toBeNull());
+  });
+
   it("opens from the handle and the button, keeps ghost and offset in step, and reloads after a create", async () => {
-    stubViewport(800, 600);
-    let groupReads = 0;
-    const world = {
-      placements: { Town: { map: "Town", x: 0, y: 0, width: 10, height: 9, component: 0, mapType: "MAP_TYPE_TOWN", manual: false } },
-      components: [{ index: 0, maps: ["Town"], bounds: { x: 0, y: 0, width: 10, height: 9 } }],
-      conflicts: [], verticalLinks: [], sidecar: { version: 1, dungeonAutoLayout: true, manualPlacements: {}, view: { x: 0, y: 0, zoom: 1 } },
-    };
-    vi.stubGlobal("fetch", vi.fn((url: string) => {
-      if (url === "/api/hub") return reply({ current: { family: "gba", root: "/p", name: "p" }, recent: [] });
-      if (url === "/api/groups") { groupReads++; return reply({ groupOrder: ["All"], groups: { All: ["Town"] } }); }
-      if (url === "/api/world") return reply(world);
-      if (url.startsWith("/api/map-create/options")) return reply(gbaOptions);
-      if (url === "/api/map-create/plan") return reply(plan);
-      if (url === "/api/map-create/commit") return reply({ ok: true, files: ["data/new.blk"] });
-      return reply({}, 404);
-    }));
-    render(<Root />);
-    fireEvent.click(await screen.findByRole("button", { name: "World" }));
-    const add = await screen.findByRole("button", { name: "Add adjacent map" }) as HTMLButtonElement;
-    expect(add.disabled).toBe(true);
-    // The sidecar's view puts the world origin at the canvas corner; retried until the placements have loaded.
-    await waitFor(() => {
-      fireEvent.click(document.querySelector("canvas.world-canvas__stage")!, { clientX: 5, clientY: 5 });
-      expect(add.disabled).toBe(false);
-    });
+    const { add, groupReads } = await openWorld();
 
     fireEvent.click(await screen.findByRole("button", { name: "Add a map to the east of Town" }));
     await screen.findByLabelText("Name");
@@ -262,10 +300,10 @@ describe("the app", () => {
     change("Name", "NewTown");
     change("layout_version", "emerald");
     await reviewed();
-    const before = groupReads;
+    const before = groupReads();
     fireEvent.click(button("Create map"));
     await screen.findByRole("dialog", { name: "Map created" });
-    await waitFor(() => expect(groupReads).toBeGreaterThan(before));
+    await waitFor(() => expect(groupReads()).toBeGreaterThan(before));
     screen.getByText("data/new.blk");
     fireEvent.click(button("Close"));
     expect(screen.queryByRole("dialog", { name: "Map created" })).toBeNull();

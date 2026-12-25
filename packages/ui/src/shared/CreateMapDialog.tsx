@@ -157,7 +157,9 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
   // The constants follow the name until the person writes their own.
   const all: Record<string, string> = { ...spec.constants(values.name ?? ""), ...values, side, offset };
   const fields = loaded ? createMapFields(spec, shown!, all, loaded.sides) : [];
-  const valid = loaded !== null && width !== null && height !== null && loaded.sides.includes(side as EdgeSide) && fields.every((f) => complete(f, all[f.key] ?? ""));
+  // A cleared header field looks empty, but the planner would write the neighbour's or copy source's value.
+  const cleared = fields.filter((f) => f.key.startsWith("header.") && all[f.key] === "" && String(shown!.header[f.key.slice("header.".length)] ?? "") !== "");
+  const valid = cleared.length === 0 && loaded !== null && width !== null && height !== null && loaded.sides.includes(side as EdgeSide) && fields.every((f) => complete(f, all[f.key] ?? ""));
   const form = valid ? spec.form(all, shown!, { neighbour: map, side: side as EdgeSide, offset: Number(offset) }) : null;
   const key = JSON.stringify(form);
 
@@ -263,6 +265,7 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
       {!loaded && !error && <p className="save-dialog__loading">Loading...</p>}
       {loaded && loaded.sides.length === 0 && <p role="status">Every side of {map} already has a connection.</p>}
       {fields.map((f) => <label key={f.key} className="create-map-dialog__field">{f.label}{control(f)}</label>)}
+      {cleared.map((f) => <p key={f.key} className="save-dialog__refusal" role="alert">Fill in {f.label}: it cannot be left empty.</p>)}
       {reviewed && <section aria-label="Planned files">
         {reviewed.refusals.length > 0 && <ul className="save-dialog__refusal" role="alert">
           {reviewed.refusals.map((r) => <li key={r.code + r.message}>{r.message}</li>)}

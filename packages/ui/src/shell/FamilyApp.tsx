@@ -266,6 +266,8 @@ export function FamilyApp({ adapter, switcher, onMapCreated }: FamilyAppProps) {
   const addMap = useCallback((map: string) => { if (!committing.current) setCreating({ map, side: "", offset: "0" }); }, []);
   const setSide = useCallback((side: EdgeSide) => setCreating((c) => c && { ...c, side }), []);
   const setOffset = useCallback((offset: string) => setCreating((c) => c && { ...c, offset }), []);
+  // The ghost is on the world canvas only, so the panel goes with the view. A running request keeps it, for its answer.
+  useEffect(() => { if (!committing.current) setCreating(null); }, [mode]);
   const newMap = useMemo((): EdgeGhostSlot => ({
     state: creating?.side && newSize
       ? { map: creating.map, side: creating.side, offset: Math.trunc(Number(creating.offset)) || 0, ...newSize }
