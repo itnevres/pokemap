@@ -54,7 +54,14 @@ How a border pattern is tiled and where an odd size change puts the old content 
 - Tileset sheets keep their size. No new tiles.
 - Tools and undo are those of Plan 15b's ruling W16. Its "no palette editor" for GBC sheets does not apply to tilesets.
 
-**Open:** three small questions with recommended answers, at the end of the [pixel and palette spec](../specs/2026-12-24-pokemap-plan-3-pixel-palette-editor-design.md). None blocks a row.
+**Pixel and palette decisions (user, in review of the [spec](../specs/2026-12-24-pokemap-plan-3-pixel-palette-editor-design.md), 2026-12-24):**
+- `port.png` (PerfPlus), the one RGBA sheet, is converted to 2-bit grey by its first saved pixel edit, with a warning in the save dialog and a build check (row 7a-3).
+- The block editor keeps its "All" palette choice beside the new palette editor.
+- Animation frames and GBC roof images: the window only warns. Opening those files is left to issue #54.
+- Plan 15b's W12e (rewriting a PNG's `PLTE`) stays for town-map art only. A tileset's `PLTE` is never changed.
+- Row 6a's `encodeIndexedPng` covers depth 4 and 8 only. Plan 15b's row 15-5a extends it to 2-bit indexed PNGs; no row here needs that.
+
+**Open:** nothing for rows 7a and 7b.
 
 ## Subtasks
 
@@ -65,7 +72,7 @@ Rows 6a, 7c and 8a-8h are specified in the [layout editor spec](../specs/2026-12
 | 6a | Indexed PNG writer at the source depth (tile sheets are 4-bit or 8-bit; also the 8-bit town-map art for Plan 15b) and JASC `.pal` writer; rule per trap 11. GBA formats only: GBC sheets have a writer (`encodeGrayPng`) and GBC palettes are assembly text (rows 7a, 7b) | new `packages/core/src/write/{indexedPng,pal}.ts` and tests; `packages/core/src/blockEdit/gbcSheet.ts` (shares its PNG chunk code) | High (subject writes) | `packages/core/test/write packages/core/test/blockEdit` | - |
 | 7a-1 | Pixel editor and its tools, generic, shared with Plan 15b's row 15-7a | new `packages/ui/src/shared/{pixelTools.ts,PixelEditor.tsx}`; `packages/ui/src/styles/editors.css` | Medium | `packages/ui/test/shared/{pixelTools.test.ts,PixelEditor.test.tsx}` | - |
 | 7a-2 | Which maps, blocks and orientations use a sheet and a tile, both families | new `packages/core/src/blockEdit/artUsage.ts`; `packages/core/src/blockEdit/usage.ts` | High (a missing map would not fail a check) | `packages/core/test/blockEdit` | - |
-| 7a-3 | Pixel planner, both families: GBA through row 6a's writer, GBC's 2-bit grey sheets through `gbcSheet.ts` | new `packages/core/src/edit/tilesetArt.ts`, new `packages/core/src/gbc/edit/tilesetArt.ts`; `packages/core/src/blockEdit/gbcSheet.ts`, `packages/core/src/load/tilesets.ts` | High (subject writes) | `packages/core/test/edit packages/core/test/gbc/edit packages/core/test/blockEdit packages/core/test/load` | 6a, 7a-2 |
+| 7a-3 | Pixel planner, both families: GBA through row 6a's writer, GBC's 2-bit grey sheets through `gbcSheet.ts`, which also converts an RGBA sheet (`port.png`) to 2-bit grey on its first edit | new `packages/core/src/edit/tilesetArt.ts`, new `packages/core/src/gbc/edit/tilesetArt.ts`; `packages/core/src/blockEdit/gbcSheet.ts`, `packages/core/src/load/tilesets.ts` | High (subject writes) | `packages/core/test/edit packages/core/test/gbc/edit packages/core/test/blockEdit packages/core/test/load`; `build-check` on a scratch clone with `port.png` converted | 6a, 7a-2 |
 | 7a-4 | Plan and commit routes, both families: owner check against staged block edits, cache refresh without a reload | new `packages/server/src/tilesetArtRoutes.ts`; `packages/server/src/{tilesetOverlay,index,gbcRoutes,gbcEditRoutes}.ts` | High (subject writes, save ownership) | `packages/server/test/tilesetArtRoutes.test.ts packages/server/test/tilesetOverlay.test.ts` | 7a-3 |
 | 7a-5 | The window, its save dialog and "Edit pixels" in the block editor, both families | new `packages/ui/src/shared/{TilesetArtDialog.tsx,TilesetSaveDialog.tsx,useTilesetArt.ts}`; `packages/ui/src/shared/BlockEditorDialog.tsx`, `packages/ui/src/shared/blockEditor/useBlockEditor.ts` | High (save and discard) | `packages/ui/test/shared` | 7a-1, 7a-4 |
 | 7b-1 | Palette editor with 5-bit quantising, generic, shared with Plan 15b's row 15-7a | new `packages/ui/src/shared/{rgb5.ts,PaletteEditor.tsx}`; `packages/ui/src/styles/editors.css` | Medium | `packages/ui/test/shared/{rgb5.test.ts,PaletteEditor.test.tsx}` | - |
@@ -146,4 +153,5 @@ Demonstrated, not asserted:
 - [ ] Task 8 (rows 8a-8h) ends with a live check on scratch clones in both families
 - [ ] Row 6a: an unchanged `tiles.png` or `.pal` is not written; a written one decodes to exactly the intended pixels and palette at the source depth (trap 11)
 - [ ] Rows 7a, 7b: edit a tile's pixels or a palette colour; every map using that tileset updates, and the save dialog named them beforehand
+- [ ] Row 7a-3: with `port.png` converted and no pixel changed, a scratch clone of PerfPlus builds the same ROM as an untouched one
 - [ ] Row 7c: the FireRed fields' acceptance passes on a scratch copy of the pokefirered reference

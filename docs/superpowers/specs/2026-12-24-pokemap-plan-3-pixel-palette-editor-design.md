@@ -4,7 +4,7 @@ Design spec for the tile-pixel editor (row 7a) and the palette editor (row 7b) o
 
 Measurements are read-only, taken 2026-12-24 at master `41882865` on the two subjects in `pokemap.config.json` (`game` for GBA, PerfPlus for GBC) and some reference checkouts. Paths are repo-relative; `core/`, `server/` and `ui/` mean `packages/<name>/src/`. Anything that does not exist yet is marked **(new)**.
 
-Each ruling says whose it is: **user** (interview of 2026-12-24), **earlier** (a decision already on record, named), or **writer** (this spec's own call, open to change without a new interview).
+Each ruling says whose it is: **user** (interview of 2026-12-24, or the answers given in review of this spec the same day), **earlier** (a decision already on record, named), or **writer** (this spec's own call, open to change without a new interview).
 
 ## How an edit works
 
@@ -31,7 +31,10 @@ Each ruling says whose it is: **user** (interview of 2026-12-24), **earlier** (a
 | P11 | A save is allowed while maps have unsaved changes. It is refused only for a file that a staged block edit also holds. | writer |
 | P12 | A commit does not reload the project. It refreshes the caches in place, so open map sessions and their undo history survive. | writer |
 | P13 | A tile that the game replaces at run time can be edited, with a warning. | writer |
-| P14 | The PNG's own palette (`PLTE`) is never changed, by a pixel edit or a palette edit. | writer |
+| P14 | A tileset PNG's own palette (`PLTE`) is never changed, by a pixel edit or a palette edit. Plan 15b's W12e, which rewrites a `PLTE` that equalled its `.pal`, stays for town-map art only. | writer; the limit on W12e is the user's (review) |
+| P15 | `port.png`, the one RGBA sheet, is converted to 2-bit grey by its first saved pixel edit. The save dialog says so first, and a build check covers it. | user (review), against the spec's recommendation of read-only |
+| P16 | The block editor keeps its "All" palette choice beside the new palette editor. | user (review) |
+| P17 | Animation frames and GBC roof images are not edited here. The window only warns; opening those files is left to issue #54. | user (review) |
 
 ### Where W16 and the interview disagree
 
@@ -95,7 +98,8 @@ In the pokeemerald checkout `core/load/tilesets.ts` resolves no palettes for its
 - **One entry reaches many maps.** An entry of `bg_tiles.pal` can be seen on 116 maps in the median case and on 237 at most (entry 7). Entry 39 is seen on none. Editing the "house" colours is local; editing a colour of an ordinary tileset is not.
 - **Roof colours sit on top.** On TOWN and ROUTE maps, colours 1 and 2 of ROOF come from the map group's lines in `roofs.pal`, one pair for morning and day and one for night. Editing the `bg_tiles.pal` value there would change nothing on that map.
 - `MansionPalette1` holds entries that the game replaces: YELLOW comes from `mansion_2.pal`, WATER from entry 6 and ROOF from entry 8.
-- 29 of PerfPlus's 30 sheets are 2-bit grey PNGs. `port.png`, used by 3 maps, is 8-bit RGBA.
+- 29 of PerfPlus's 30 sheets are 2-bit grey PNGs. `port.png`, used by 3 maps, is 8-bit RGBA, holds only the four greys, and has two extra chunks, `gAMA` and `sRGB`. In pokecrystal the same sheet is 2-bit grey, with other pixels.
+- **Converting `port.png` does not change what the game gets.** On a scratch copy, `encodeGrayPng(readShadesPng(...))` gave the same 6,144 shades, and `rgbgfx` 0.6.1, called as the Makefile calls it for this file, gave the same 1,536 bytes of `.2bpp` for both files.
 - Reuse: 3,447 tiles are drawn by some block, 1,988 of them by two or more.
 - **856 of those 3,447 tiles cannot be picked in the block editor today.** `loadGbcReservedTiles` (`core/blockEdit/gbcSheet.ts`) marks 32 tile ids that roofs and animations write to, and applies them to every tileset. That is right for choosing a free slot, and too strict for editing pixels: each tileset has its own animation list, and roofs are swapped only on some tilesets, so an id replaced in one tileset can be ordinary art in another. `engine/tilesets/tileset_anims.asm` replaces water with frames from another image and scrolls some other tiles from the sheet's own pixels.
 - **Nothing drops the colour tables from memory.** `GbcProject.paletteTables()` (`core/gbc/project.ts`) is read once and not cleared by `setTilesetOverlay` or by a commit.
@@ -134,7 +138,7 @@ In the pokeemerald checkout `core/load/tilesets.ts` resolves no palettes for its
 1. **Every map that uses the tileset**, in full, in a scrolling list with a count. It is never shortened to "and N more". The maps that draw a changed tile or colour come first and are marked. A shared file adds the maps of the other tilesets on it, and the dialog names those tilesets. For a GBC colour, the list also holds every map that can show the colour at any time of day, with or without Flash, on whatever tileset.
 2. **Each changed tile**, before and after, in every orientation the blocks use. A tile used only flipped is labelled so.
 3. **Every block that draws a changed tile**, before and after, drawn by the hub as the game draws it, flips and palettes included, with the number of blocks. The images load a page at a time; the count is always complete.
-4. **Warnings**, see "Tiles the game replaces".
+4. **Warnings**, see "Tiles the game replaces", and the format change when `port.png` is converted (P15).
 5. **The files** that will be written, and one sentence: saving writes them at once, and the map's Undo does not cover it.
 
 While editing, the pixel tab already shows how many blocks and maps draw the tile, and a small preview in the orientations in use, so that a person drawing a flipped tile sees it.
@@ -143,7 +147,7 @@ While editing, the pixel tab already shows how many blocks and maps draw the til
 
 - GBC: a tile id in `loadGbcReservedTiles` gets "The game may replace this tile while it runs". On the tilesets that swap roofs, PokeMap draws the roof tiles from the map group's roof image (`roofSwappedTiles`, `core/gbc/render/map.ts`), so an edit of the sheet's roof tiles does not show on those maps.
 - GBA: a tileset with a `.callback` in `headers.h` gets "This tileset has animated tiles; the game overwrites some of them". PokeMap does not know which ones.
-- The animation frames and roof images are other PNG files and are not edited by these rows (question 3).
+- The animation frames and roof images are other PNG files and are not edited by these rows (P17).
 
 ### What a commit clears (P12, the standing rule on caches)
 
@@ -180,7 +184,7 @@ interface TilesetArtPlan {
 - The change holds the **result**, not the strokes. The hub needs no drawing code, and undo stays in the browser.
 - `index` is the tile's position in the sheet. `colour` is the colour's position in its file, counted from 0 over the whole file. `tile` is a GBC tile id.
 - `sheet` and `file` must be art files of the named map, as the project resolves them. Anything else is refused `UNKNOWN_FILE`, so a request can never name a path of its own (D25).
-- A planner is pure. It reads from disk, changes only the named tiles, colours and names, decodes its own output with the project's loaders, and refuses `GENERATED_UNREADABLE` unless the result is exactly the source plus the change.
+- A planner is pure. It reads from disk, changes only the named tiles, colours and names (and, for P15, the PNG format of the sheet), decodes its own output with the project's loaders, and refuses `GENERATED_UNREADABLE` unless the result is exactly the source plus the change.
 - A file whose bytes or decoded content come out equal is left out of the set (trap 11).
 
 | Refusal | When |
@@ -189,7 +193,7 @@ interface TilesetArtPlan {
 | `STALE` | a source file or the project folder is not the one the window opened on (exists) |
 | `PLAN_CHANGED` | the plan's fingerprint no longer matches at commit (exists in `server/mapCreateRoutes.ts`) |
 | `UNKNOWN_FILE` **(new)** | the file is not an art file of this map |
-| `SHEET_FORMAT` **(new)** | the sheet is not in a form PokeMap writes, or holds an index above 15 (GBA) |
+| `SHEET_FORMAT` **(new)** | the sheet is not in a form PokeMap writes: GBA, not an indexed PNG of depth 4 or 8, or an index above 15; GBC, neither 2-bit grey nor an RGBA image that `readShadesPng` accepts |
 | `BAD_VALUE` | a pixel, colour, tile or palette name out of range (exists) |
 | `broken-path` | the tileset's path leaves the project (D25; exists in `server/brokenComponents.ts`) |
 | `GENERATED_UNREADABLE` | the planner's own check failed (exists) |
@@ -222,14 +226,21 @@ Block and tile use is read through the overlay and the staged grids, so a block 
 ### GBA
 
 - 16 colours per tile. On an 8-bit sheet the same 16 indices are offered, since the build drops the rest. Indices past the end of the sheet's `PLTE` are not offered, because `encodeIndexedPng` refuses an index with no `PLTE` entry and P14 keeps the `PLTE` as it is; no sheet of the subject's tilesets is affected today.
-- Written by `encodeIndexedPng` (row 6a) at the source's depth, palette and extra chunks.
+- Written by `encodeIndexedPng` (row 6a), keeping the source's depth, palette and extra chunks.
+- **`encodeIndexedPng` covers depth 4 and 8 only**, and so does `readIndexedPng` (`core/load/png.ts`), which it reads with. That is enough here: every GBA tile sheet is one or the other. A 2-bit indexed PNG needs both functions extended. **Plan 15b's row 15-5a does that**, since 15b's W1 and its image tests already ask for depth 2. If row 6a is built first, 15-5a shrinks to this extension and is not dropped. No row of this spec needs it. GBC's 2-bit sheets are grey, not indexed, and have their own writer.
 - A tile past the part of the sheet that the layout loads has no tile number and is not offered.
 
 ### GBC
 
 - 4 colours per tile, shown in the map's real palette for the chosen time. The file stores shades, which `readShadesPng` (`core/gbc/load/png.ts`) reads with white as 0.
-- Written by `setSheetTiles` **(new)** in `core/blockEdit/gbcSheet.ts`: the loop `copySheetTile` already has, given pixels instead of a second tile. It re-encodes with `encodeGrayPng` and keeps every other chunk.
-- `port.png` is RGBA and is shown read-only with the reason (`SHEET_FORMAT`; question 1).
+- Written by `setSheetTiles` **(new)** in `core/blockEdit/gbcSheet.ts`: the loop `copySheetTile` already has, given pixels instead of a second tile. It re-encodes a 2-bit grey sheet with `encodeGrayPng` and keeps every other chunk.
+- **`port.png` is converted on its first edit (P15).** The rule goes by format, not by file name: a sheet that `readShadesPng` accepts as RGBA.
+  - `setSheetTiles` returns the plain output of `encodeGrayPng`, with the edited pixels in it. Size and all other pixels stay. The old `gAMA` and `sRGB` chunks are dropped, so the file has the same form as `encodeGrayPng` gives any sheet (writer).
+  - Only a save that changes a pixel of the sheet converts it. Opening the window, a palette edit, or an edit that ends where it started leaves the file alone.
+  - The pixel tab and the save dialog say: "port.png is an RGBA image. Saving rewrites it as 2-bit grey, like the other tilesets." The planner puts it in the report's warnings.
+  - Undo followed by another save brings the old pixels back, not the old format. The dialog's sentence is shown before the first save for that reason.
+  - An RGBA sheet with a colour other than the four greys, or with transparency, is refused `SHEET_FORMAT` and shown read-only. It is never rounded.
+  - `copySheetTile` keeps refusing RGBA, so a block edit that needs a tile copy on this sheet works only after the conversion (writer).
 
 ## Row 7b: palettes
 
@@ -256,7 +267,7 @@ The pixel tab uses the edited colours at once, and the palette tab shows the cur
 
 **Who else shows it.** `gbcMapsShowingColour` **(new)** in the same file lists the maps that reach a colour at any clock time, with and without Flash. The warning stands beside the swatch before the edit, for example "Shown on 117 maps, on 18 tilesets", and the save dialog lists them all.
 
-**Each tile's palette choice.** A list of the eight names for the current tile. It is written by `patchGbcPaletteMap` (`core/blockEdit/gbcPatch.ts`), which changes one name and nothing else. The tile keeps its choice on every tileset that shares the palette-map file, and the editor names them. The block editor's own Palette control still exists and stages the same change with a map (question 2).
+**Each tile's palette choice.** A list of the eight names for the current tile. It is written by `patchGbcPaletteMap` (`core/blockEdit/gbcPatch.ts`), which changes one name and nothing else. The tile keeps its choice on every tileset that shares the palette-map file, and the editor names them. The block editor's own Palette control stays, "All" included (P16), and stages the same change with a map. The two cannot overwrite each other: a palette map held by a staged block edit is read-only here (P11).
 
 **Writing colours.** `patchGbcPalette` **(new)** in `core/gbc/write/palPatch.ts` finds the `RGB` calls with `scanCalls` (`core/gbc/load/asm.ts`) and replaces the changed arguments with `spliceArg` (`core/gbc/write/asmSplice.ts`). Files differ in shape: `bg_tiles.pal` has four colours on a line, `house.pal` one. Numbers keep two digits, since the files write `07`. Comments, spacing and line endings stay.
 
@@ -266,7 +277,8 @@ The pixel tab uses the edited colours at once, and the palette tab shows the cur
 
 | Part | File | Built by |
 |---|---|---|
-| Indexed PNG writer | `core/write/indexedPng.ts` **(new)** | row 6a |
+| Indexed PNG writer, depth 4 and 8 | `core/write/indexedPng.ts` **(new)** | row 6a |
+| Its extension to depth 2 | `core/write/indexedPng.ts`, `core/load/png.ts` | Plan 15b's row 15-5a |
 | JASC `.pal` writer | `core/write/pal.ts` **(new)** | row 6a |
 | Tools and their undo entries | `ui/shared/pixelTools.ts` **(new)** | row 7a-1 |
 | Pixel editor | `ui/shared/PixelEditor.tsx` **(new)** | row 7a-1 |
@@ -274,9 +286,11 @@ The pixel tab uses the edited colours at once, and the palette tab shows the cur
 
 Rows 7a-1 and 7b-1 are the same work as Plan 15b's row 15-7a, minus its PNG import. Whichever plan is cut into cards first builds them, and the planner drops them from the other. These files know nothing about tilesets, maps, town maps or the family.
 
+`encodeIndexedPng` takes the palette to write, so both rules fit the one writer: the tileset planner always passes the source's own `PLTE` (P14), and only 15b's town-map planner may pass a changed one (W12e).
+
 Not shared: the planners, routes, window and save dialog of this spec. Plan 15b stages its art in its own op list (W2) and saves through its own dialog.
 
-**What must not block issue #54** (opening other PNGs, later work): the pixel editor takes any width, height and region, and depths 2, 4 and 8; the writers take any indexed image; the 128-pixel width and 8x8 tile are values the tileset window passes in, not constants of the shared files. No file picker, search for PNGs or general route is built now.
+**What must not block issue #54** (opening other PNGs, later work): the pixel editor takes any width, height and region, and depths 2, 4 and 8; the writers take any indexed image of depth 4 or 8, and of depth 2 once 15-5a has extended them (the subject has 11 such files, all fonts); the 128-pixel width and 8x8 tile are values the tileset window passes in, not constants of the shared files. No file picker, search for PNGs or general route is built now.
 
 ## Rows
 
@@ -286,7 +300,7 @@ Every row is one change. High rows carry mutation checks. "After" lists what mus
 |---|---|---|---|---|---|
 | 7a-1 | Pixel editor and tools, generic | `ui/shared/pixelTools.ts`, `ui/shared/PixelEditor.tsx` **(new)**; `ui/styles/editors.css` | Medium | `packages/ui/test/shared/pixelTools.test.ts`, `packages/ui/test/shared/PixelEditor.test.tsx` **(new)** | - |
 | 7a-2 | Use of art files, both families: maps and tilesets per sheet, and blocks, orientations and maps per tile, through overlay and staged grids | `core/blockEdit/artUsage.ts` **(new)**; `core/blockEdit/usage.ts` (exports what it shares) | High (a missing map would fail no check) | `packages/core/test/blockEdit/artUsage.test.ts` **(new)**, `packages/core/test/blockEdit/usage.test.ts` | - |
-| 7a-3 | Pixel planner, both families | `core/edit/tilesetArt.ts`, `core/gbc/edit/tilesetArt.ts` **(new)**; `core/blockEdit/gbcSheet.ts`; `core/load/tilesets.ts` (reads whether a tileset has a `.callback`) | High (subject writes) | `packages/core/test/edit/tilesetArt.test.ts`, `packages/core/test/gbc/edit/tilesetArt.test.ts` **(new)**, `packages/core/test/blockEdit/gbcSheet.test.ts`, `packages/core/test/load` | 6a, 7a-2 |
+| 7a-3 | Pixel planner, both families, with the conversion of an RGBA GBC sheet | `core/edit/tilesetArt.ts`, `core/gbc/edit/tilesetArt.ts` **(new)**; `core/blockEdit/gbcSheet.ts`; `core/load/tilesets.ts` (reads whether a tileset has a `.callback`) | High (subject writes) | `packages/core/test/edit/tilesetArt.test.ts`, `packages/core/test/gbc/edit/tilesetArt.test.ts` **(new)**, `packages/core/test/blockEdit/gbcSheet.test.ts`, `packages/core/test/load` | 6a, 7a-2 |
 | 7a-4 | Routes (resolved colours only, palette changes refused), owner check and cache refresh | `server/tilesetArtRoutes.ts` **(new)**; `server/tilesetOverlay.ts`, `server/index.ts`, `server/gbcRoutes.ts`, `server/gbcEditRoutes.ts` | High (subject writes, ownership) | `packages/server/test/tilesetArtRoutes.test.ts` **(new)**, `packages/server/test/tilesetOverlay.test.ts` | 7a-3 |
 | 7a-5 | The window, its save dialog and "Edit pixels" in the block editor | `ui/shared/TilesetArtDialog.tsx`, `ui/shared/TilesetSaveDialog.tsx`, `ui/shared/useTilesetArt.ts` **(new)**; `ui/shared/BlockEditorDialog.tsx`, `ui/shared/blockEditor/useBlockEditor.ts` | High (save and discard) | `packages/ui/test/shared/TilesetArtDialog.test.tsx`, `packages/ui/test/shared/TilesetSaveDialog.test.tsx` **(new)**, `packages/ui/test/shared/BlockEditorDialog.test.tsx`, `packages/ui/test/shared/useBlockEditor.test.tsx` | 7a-1, 7a-4 |
 | 7b-1 | Palette editor and 5-bit conversion, generic | `ui/shared/rgb5.ts`, `ui/shared/PaletteEditor.tsx` **(new)**; `ui/styles/editors.css` | Medium | `packages/ui/test/shared/rgb5.test.ts`, `packages/ui/test/shared/PaletteEditor.test.tsx` **(new)** | - |
@@ -300,9 +314,11 @@ Every row is one change. High rows carry mutation checks. "After" lists what mus
 
 - 7a-1: each tool against a hand-written grid, at region edges and corners; every tool followed by undo gives the source; four rotations and two flips give the source; a drag is one entry; the keyboard path.
 - 7a-2: a primary tile drawn by a secondary's metatiles; a sheet shared by two tilesets; a GBC sheet whose tilesets have different palette maps; a tile used only flipped; a staged block edit that adds and one that removes a use; a border-only use. The totals above for the subject and PerfPlus are recounted by a separate, plain loop.
-- 7a-3 and 7b-3: the output decodes to exactly the change, at depth 2, 4 and 8; an unchanged file is absent; every refusal, including palette changes in 7a-3; a path that is not the map's.
+- 7a-3 and 7b-3: the output decodes to exactly the change, for indexed sheets at depth 4 and 8 and for 2-bit grey sheets; the `PLTE` keeps its bytes, also when it equals the `.pal`; an unchanged file is absent; every refusal, including palette changes in 7a-3; a path that is not the map's.
+- 7a-3, the conversion (P15): one changed pixel in an RGBA sheet gives a 2-bit grey PNG of the same size whose shades differ in that pixel only; the report carries the warning; no pixel change gives no file; a second edit of the converted sheet is an ordinary one, without the warning; a fifth grey, a colour and a transparent pixel are each refused. On PerfPlus, the real `port.png` is planned in memory. Mutation checks: the conversion skipped, the warning dropped, an unchanged RGBA sheet planned.
+- 7a-3, the build check (P15): on two scratch clones of PerfPlus, one untouched and one with `port.png` converted but no pixel changed, the `build-check` skill passes and the two ROMs are equal byte for byte. The row's report records it.
 - 7a-4: a plan that never writes; `plan`, `blocks` and `commit` each refuse a non-empty `colours` and a non-empty `tilePalettes`, with nothing written; `NOT_OWNER` for the same map and for another; a commit with dirty maps that keeps their sessions and undo; redo of a block edit after a commit is `FILE_CHANGED`; the next map image is new in both families, and after 7b-4 for a colour in `bg_tiles.pal`; a failed write still refreshes.
-- 7a-5: the three ways to leave; the block draft and its OK survive a save; a held file is read-only and names the map; the map list is complete with 230 maps; undo after a save.
+- 7a-5: the format warning shows in the pixel tab and the save dialog for an RGBA sheet, and is gone after the save; the three ways to leave; the block draft and its OK survive a save; a held file is read-only and names the map; the map list is complete with 230 maps; undo after a save.
 - 7b-1: all 32 values convert to 8 bits and back; one entry per slider drag; a read-only swatch.
 - 7b-2: for every map, time and Flash state, reading the colour at its source equals `resolveFromTables`. This is the oracle, and it covers roofs, Mansion and Ice Path. Changing one colour leaves every other byte equal, for both line shapes, with LF and CRLF.
 
@@ -311,12 +327,5 @@ Every row is one change. High rows carry mutation checks. "After" lists what mus
 - Every row's tests pass, with recorded mutation checks for the High rows.
 - The corpus gates (`packages/core/test/write/corpus.test.ts`, `packages/core/test/gbc/write/writeGate.test.ts`) cover tile sheets, both kinds of `.pal` and palette maps: planning no change writes nothing, and one change decodes to exactly that change.
 - Rows 7a-5 and 7b-4 each end with a live check on scratch clones of both subjects: edit a tile that some block flips (GBA), edit a pixel (GBC), see the save dialog name the maps, save, and see a second map on the tileset change without a page reload. 7b-4 adds a tile's palette choice (GBC), a GBA colour, a `bg_tiles.pal` colour at night and a roof colour.
+- Row 7a-5's live check also edits one pixel of `port.png` on the PerfPlus clone: the dialog announces the conversion, the file on disk is 2-bit grey afterwards, a map that uses it shows the edit, and the clone builds.
 - Both clones still build (D29): `make` for GBC, `make modern` for GBA.
-
-## Left for the user
-
-Nothing here blocks the first rows. The spec already follows each recommended answer.
-
-1. **`port.png` (PerfPlus, 3 maps) is an RGBA image, unlike the other 29 sheets.** Recommended: show it read-only. The other choice is to convert it to 2-bit grey on the first edit, which rewrites the file in another format and needs a build check.
-2. **The GBC block editor already changes a tile's palette for all blocks ("All"), saved with the map.** The new palette editor makes the same change with its own save dialog. Recommended: keep both; they cannot overwrite each other. The other choice is to remove "All" from the block editor, so that shared palette choices are only ever saved in the new dialog.
-3. **Animation frames and GBC roof images are separate PNG files.** Recommended: leave them to issue #54, and only warn here. The other choice is a further row that opens them from the tile they replace.
