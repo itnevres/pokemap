@@ -60,3 +60,34 @@ that file passes 24 of 24.
 
 Gate at b73aca9b: lint p, typecheck p, affected 1432 pass / 1 fail / 49 files (fixed as above), corpus n/a; CI
 https://github.com/itnevres/pokemap/actions/runs/51736357689 green.
+
+## Second round: PR 178 review fixes
+
+1. Escape stopped working after "Review files" or a failed "Create map", because the disabled button dropped focus to
+   the page. The panel now takes focus when a request starts.
+2. Escape on a dialog button also reached the world context's window listener. The panel now carries
+   `data-escape-local="true"`.
+
+Both have tests in `CreateMapDialog.test.tsx` (17 of 17 pass).
+
+Mutation checks against the final code (`bd72f71d`), each on the same test file:
+
+| Mutant | Result | Failing test |
+|---|---|---|
+| default `layout_version` | 1 failed | GBA: shows its spec's fields, with layout_version empty and blocking |
+| Create enabled without a review | 2 failed | the test above, and: clears the review on any edit, and refusals block Create |
+| offset sent with the wrong sign | 1 failed | GBA: sends the exact blank form, then commits the reviewed form and fingerprint |
+| no reload after a success | 1 failed | the app: opens from the handle and the button, ... and reloads after a create |
+| no focus on a request | 2 failed | Escape still closes after "Review files" / "Create map" |
+| no `data-escape-local` | 1 failed | marks its buttons as using Escape locally |
+
+Live check on the final code, headless Chromium, fresh scratch copies of `refs/pokeemerald` and `refs/pokecrystal`, both
+families: a create from the button and one from an edge handle, each placed next to its neighbour on the chosen side;
+`NAME_TAKEN` and `DIRTY_MAPS` shown; Escape closed the panel after a review, after a refused review and after a failed
+create; in in-context editing, Escape on Cancel closed the panel and the context stayed open. Screenshots are
+`14c-9b-screenshots/final-*.png`.
+
+Seen during the live check and not caused by this change: on an unmodified copy of `refs/pokecrystal`,
+`GET /api/coverage` answers 500 (`data/wild/treemons.asm: treemon list: ran out of lines before a "db -1" terminator`).
+
+Gate at bd72f71d: lint p, typecheck p, affected 707 pass / 0 fail / 33 files, corpus n/a.
