@@ -30,7 +30,8 @@ jobs:
       # 672 from Plan 19-5: trainerPartyRoutes.test.ts "mounted in the GBA handler" copies the private GBA subject (the GBC twin runs on the public PerfPlus corpus; every other new test is synthetic).
       # 724 from Plan 19-6: the GBA new-trainer tests copy the private GBA subject and skip here (21 in gbaTrainerBuild.test.ts, 31 in addEventRoutes.test.ts; estimated from vitest collection counts, confirm on the first CI run).
       # 830 from 14C-7: mapCreateRoutes.test.ts "mapCreateRoutes (gba)" copies the private GBA subject (the GBC twin and the made-up project run in CI).
-      EXPECTED_SKIPPED: "830"
+      # 831 from Plan 3 row 6a: indexedPng.test.ts re-encodes the private GBA subject's tilesets (the five public corpora run in CI).
+      EXPECTED_SKIPPED: "831"
     steps:
       - uses: actions/checkout@v4
         with:
