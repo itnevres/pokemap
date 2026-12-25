@@ -31,13 +31,16 @@ describe("encodeJascPal", () => {
   it("refuses with BAD_VALUE", () => {
     const source = file("\r\n", 10);
     const colours = parseJascPal(source);
-    const bad = (text: string, next: typeof colours) => {
+    const bad = (text: string, next: typeof colours, message: RegExp) => {
+      expect(() => encodeJascPal(text, next)).toThrow(message);
       expect(() => encodeJascPal(text, next)).toThrow(BlockEditRefusal);
       expect(() => encodeJascPal(text, next)).toThrow(expect.objectContaining({ code: "BAD_VALUE" }));
     };
-    bad(source, colours.slice(1));
-    bad(source, [...colours, colours[0]!]);
-    for (const r of [-1, 256, 1.5, NaN]) bad(source, [{ r, g: 0, b: 0 }, ...colours.slice(1)]);
-    bad("not a palette", colours);
+    bad(source, colours.slice(1), /expected 10 colours/);
+    bad(source, [...colours, colours[0]!], /expected 10 colours/);
+    for (const key of ["r", "g", "b"]) for (const n of [-1, 256, 1.5, NaN]) {
+      bad(source, [{ ...colours[0]!, [key]: n }, ...colours.slice(1)], /from 0 to 255/);
+    }
+    bad("not a palette", colours, /not a JASC-PAL/);
   });
 });

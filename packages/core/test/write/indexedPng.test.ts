@@ -103,7 +103,16 @@ describe("encodeIndexedPng", () => {
     bad(png, { indices: indices.subarray(1), palette }, /expected 35 pixels/);
     bad(png, { indices, palette: colours(15) }, /expected 16 colours/);
     bad(png, { indices: with0(16), palette }, /index 16/);
-    bad(png, { indices, palette: [{ r: 256, g: 0, b: 0 }, ...palette.slice(1)] }, /0 to 255/);
+    for (const key of ["r", "g", "b"]) for (const n of [-1, 256, 1.5, NaN]) {
+      bad(png, { indices, palette: [{ ...palette[0]!, [key]: n }, ...palette.slice(1)] }, /0 to 255/);
+    }
+    const withPalette = (bytes: (c: Buffer) => Buffer[]) => Buffer.concat([PNG_SIGNATURE, ...pngChunks(png).flatMap((c) =>
+      c.type === "PLTE" ? bytes(c.bytes) : [c.bytes])]);
+    // 17 entries at depth 4: index 16 has an entry but does not fit the depth.
+    const long = withPalette(() => [chunk("PLTE", Buffer.from(colours(17).flatMap((p) => [p.r, p.g, p.b])))]);
+    bad(long, { indices: with0(16), palette: colours(17) }, /index 16/);
+    const twice = withPalette((c) => [c, c]);
+    bad(twice, { indices: with0(5), palette: [...palette, ...palette] }, /more than one PLTE/);
 
     // Depth 8 with a short palette: the index fits the depth but has no entry.
     const short = sheet(8, 4, 1);
@@ -131,11 +140,13 @@ describe("corpus: re-encoding every GBA tileset", () => {
           const indices = image.indices.slice();
           const last = indices.length - 1;
           indices[last] = indices[last] === 0 ? 1 : 0;
-          const out = encodeIndexedPng(png, { indices, palette: image.palette });
+          const palette = image.palette.map((c, i) => (i === 0 ? { ...c, r: c.r ^ 1 } : c));
+          const out = encodeIndexedPng(png, { indices, palette });
+          expect(Buffer.concat(others(out, ["IDAT", "PLTE"])).equals(Buffer.concat(others(png, ["IDAT", "PLTE"]))), name).toBe(true);
           const decoded = readIndexedPng(out);
           expect(out[24], name).toBe(png[24]);
           expect(Buffer.from(decoded.indices).equals(indices), name).toBe(true);
-          expect(decoded.palette, name).toEqual(image.palette);
+          expect(decoded.palette, name).toEqual(palette);
           sheets++;
         } else if (name.endsWith(".pal")) {
           const text = readFileSync(`${dir}/${name}`, "utf8");

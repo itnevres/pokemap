@@ -86,6 +86,8 @@ export function encodeIndexedPng(source: Buffer, next: { indices: Uint8Array; pa
   } catch (e) {
     return refuse((e as Error).message, e);
   }
+  // The reader joins every PLTE into one list, so a second one would be written twice.
+  if (chunks.filter((c) => c.type === "PLTE").length > 1) refuse("more than one PLTE chunk");
 
   // Filter 0 on every row; at depth 4 the left pixel is the high half of the byte.
   const stride = Math.ceil((width * depth) / 8);
