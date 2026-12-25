@@ -13,7 +13,7 @@ import { editJson, type JsonEdit } from "../write/jsonEdit.js";
 import { edgeSpan, isPlanar, placeFromConnection, type Size } from "./connectionMaths.js";
 import type { ImpactItem, LayoutChange, LayoutChangePlan } from "./layoutChange.js";
 import { MAX_MAP_DATA_SIZE } from "./newMap.js";
-import { borderCellAt, isInside, resizeCells, resizeShift, shiftOffset, type Shift } from "./resizeGrid.js";
+import { borderCellAt, isAnchor, isInside, resizeCells, resizeShift, shiftOffset, type Shift } from "./resizeGrid.js";
 
 /**
  * Plan 3's GBA layout planners. Pure: they read the project's files from disk
@@ -101,6 +101,12 @@ function planResize(proj: Project, change: Extract<LayoutChange, { kind: "resize
   const mapFile = (name: string): string => `data/maps/${name}/map.json`;
 
   // ---------------------------------------------------------------- what the change names
+  if (!isAnchor(change.anchor)) {
+    return refused([{
+      code: "UNKNOWN_VALUE", message: `The anchor ${JSON.stringify(change.anchor)} is not one of the nine places a resize can keep the content.`,
+      fix: "Choose left, centre or right for the column, and top, middle or bottom for the row.", subject: change.map,
+    }]);
+  }
   // Every map is read: any of them may use the layout, connect to it or borrow its events.
   const names = [...new Set(parseMapGroups(readFileSync(proj.paths.mapGroupsJson, "utf8")).allMapNames())];
   if (!names.includes(change.map)) {

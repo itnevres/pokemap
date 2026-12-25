@@ -51,3 +51,18 @@ Planned (never applied) a centred, bottom-anchored growth of 3 columns and 1 row
 - Affected tests with `newMap.test.ts`: 156 passed, 0 failed, 3 files. Run as one call, not three shards, because only the two new test files import the new modules.
 - Private-corpus tests: n/a, no existing module changed. CI skip count: unchanged.
 - UI live check: n/a, no UI change.
+
+## Follow-up after the PR was read: unknown anchors
+
+The anchor was trusted at runtime, so an unknown value gave an undefined shift. `planGbaResize` now refuses it with `UNKNOWN_VALUE`, the planner's code for a value it does not know, and returns no files. The check is `isAnchor` in `resizeGrid.ts`, so row 8b can reuse it. It runs before the same-size return, so a wrong anchor is refused at any size. A missing or null anchor is refused the same way.
+
+The new test failed before the change. Mutation checks, run in one lock hold with `resizeGrid.test.ts` and `layouts.test.ts`, on a config without the global setup (83 passed on the unchanged code). Each mutant failed exactly one test, `UNKNOWN_VALUE for an anchor that is not one of the nine`:
+
+| Mutant | Tests failed |
+|---|---|
+| Anchor check removed | 1 |
+| Anchor check placed after the same-size return | 1 |
+| Row not checked | 1 |
+| Column not checked | 1 |
+
+Gate for this change: lint pass, typecheck pass, affected tests 83 passed, 0 failed, 2 files. Private-corpus tests: n/a. CI skip count: unchanged.

@@ -366,6 +366,26 @@ describe("planGbaResize refusals", () => {
     expectRefused(plan(root, 5, 3), ["UNKNOWN_VALUE"]);
   });
 
+  it("UNKNOWN_VALUE for an anchor that is not one of the nine", () => {
+    const { root } = build();
+    // "constructor" is on every object, so a plain lookup by name would find something.
+    const unknown = [
+      { col: "center", row: "top" }, { col: "left", row: "centre" }, { col: "constructor", row: "top" },
+      { col: "left" }, { row: "top" }, {}, null, undefined,
+    ];
+    for (const anchor of unknown) {
+      // 4x3 is the size the layout already has: a wrong anchor is refused there too.
+      for (const [w, h] of [[7, 4], [4, 3]] as const) {
+        const p = planGbaResize(openProject(root), { kind: "resize", map: "Town", width: w, height: h, anchor: anchor as Anchor });
+        expectRefused(p, ["UNKNOWN_VALUE"]);
+        expect(p.refusals[0]!.message).toContain("anchor");
+      }
+    }
+    for (const col of ["left", "centre", "right"] as const) {
+      for (const row of ["top", "middle", "bottom"] as const) expect(plan(root, 7, 4, { col, row }).refusals).toEqual([]);
+    }
+  });
+
   it("BROKEN_PATH when the layout's file leaves the project", () => {
     const { root } = build((s) => { s.layouts[1]!.blockdata_filepath = "../outside/map.bin"; });
     expectRefused(plan(root, 5, 3), ["BROKEN_PATH"]);

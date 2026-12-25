@@ -9,6 +9,15 @@ import type { Anchor } from "./layoutChange.js";
 /** Where the old cell (0,0) lands in the new map. */
 export interface Shift { dx: number; dy: number }
 
+const COLS: readonly unknown[] = ["left", "centre", "right"] satisfies Anchor["col"][];
+const ROWS: readonly unknown[] = ["top", "middle", "bottom"] satisfies Anchor["row"][];
+
+/** Whether a value from outside is one of the nine anchors. Check it before `resizeShift`, which has no shift for any other. */
+export function isAnchor(value: unknown): value is Anchor {
+  const anchor = value as Partial<Anchor> | null | undefined;
+  return COLS.includes(anchor?.col) && ROWS.includes(anchor?.row);
+}
+
 /**
  * A centred change rounds towards zero, so growing and then shrinking by the
  * same odd amount returns every cell to its place. `|| 0` turns -0 into 0.
