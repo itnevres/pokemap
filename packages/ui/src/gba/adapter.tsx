@@ -22,6 +22,7 @@ import { GBA_CAPABILITIES, type BlockEditorSpec, type EngineAdapter, type Family
 import { errorMessage } from "@pokemap/core/errorMessage";
 import { createPatternLibrary } from "../shared/patternApi.js";
 import { createTerrainLibrary } from "../shared/terrainApi.js";
+import { gbaCreateMap } from "./createMapFields.js";
 
 /** The GBA-only half of the shell (was App.tsx): data hooks, edit session, map editing state, switch policy, canvases. */
 export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): FamilyRuntime {
@@ -114,6 +115,8 @@ export function useGbaRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
       // a mode switch as a brand-new mount.
       <WorldCanvas
         key="world"
+        newMap={s.newMap}
+        onAddMap={s.addMap}
         jumpToMap={s.jumpTarget}
         jumpToken={s.jumpToken}
         onJumpToMap={s.selectMap}
@@ -240,6 +243,7 @@ const terrain = createTerrainLibrary();
 
 export const gbaAdapter = {
   blockEditorSpec,
+  createMap: gbaCreateMap,
   patterns,
   terrain,
   addEventFields, addEventDefaults,

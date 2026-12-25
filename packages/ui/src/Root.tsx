@@ -7,6 +7,7 @@ import { ProjectPicker } from "./hub/ProjectPicker.js";
 import { ProjectSwitcher } from "./hub/ProjectSwitcher.js";
 import { isHubState } from "./hub/guards.js";
 import { useGuardedFetch } from "./hooks/useGuardedFetch.js";
+import { CreatedMapDialog, type CreatedMap } from "./shared/CreateMapDialog.js";
 
 /**
  * Family bootstrap + project hub entry point (Plan 6b Task 3 / Plan 6c A2).
@@ -28,6 +29,7 @@ import { useGuardedFetch } from "./hooks/useGuardedFetch.js";
 export function Root() {
   const { data, error } = useGuardedFetch("/api/hub", isHubState);
   const [opened, setOpened] = useState<{ info: ProjectInfo; gen: number } | null>(null);
+  const [created, setCreated] = useState<CreatedMap | null>(null);
   const current = opened?.info ?? data?.current ?? null;
   const onOpened = (info: ProjectInfo) => setOpened((o) => ({ info, gen: (o?.gen ?? 0) + 1 }));
 
@@ -57,5 +59,16 @@ export function Root() {
   const key = `${family}:${root}:${opened?.gen ?? 0}`;
   const switcher = <ProjectSwitcher current={current} onOpened={onOpened} />;
 
-  return <FamilyApp key={key} adapter={family === "gbc" ? gbcAdapter : gbaAdapter} switcher={switcher} />;
+  // A written map reloads the shell as an open does; a server that could not reload has nothing new to serve.
+  const onMapCreated = (result: CreatedMap) => {
+    setCreated(result);
+    if (!result.reopenRequired) onOpened(current);
+  };
+
+  return (
+    <>
+      <FamilyApp key={key} adapter={family === "gbc" ? gbcAdapter : gbaAdapter} switcher={switcher} onMapCreated={onMapCreated} />
+      {created && <CreatedMapDialog result={created} onClose={() => setCreated(null)} />}
+    </>
+  );
 }
