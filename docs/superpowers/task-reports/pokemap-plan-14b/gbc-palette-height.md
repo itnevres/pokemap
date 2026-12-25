@@ -33,3 +33,13 @@ Screenshots of the reported case (brush editor open, 1500x950):
 - Before, scroll area 0 px: `gbc-palette-height-before.png`
 - After: `gbc-palette-height-after.png`
 - GBA after: `gbc-palette-height-gba-after.png`
+
+## Incident: the first GBC run wrote to the real subject
+
+`serve.ts --gbc <path>` ignores the path and opens `gbc.projectPath` from `pokemap.config.json`. The first GBC live check therefore ran against `C:/Programming Projects/pokecrystal-PerfPlus`, not a scratch copy.
+
+- It created `pokemap/patterns.json` and `pokemap/terrain-brushes.json` there, holding only the run's three patterns and one brush.
+- No map was saved, and `git status` showed only those two files.
+- Both files and the empty `pokemap/` folder were removed, and `git status` is clean.
+
+The GBC check and both GBC screenshots were then redone on a scratch copy, opened as a positional path without `--gbc`. The GBC numbers above come from that run and match the first one. Future live checks should not use `--gbc` with a scratch path.
