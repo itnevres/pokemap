@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { openGbcProject } from "../../../src/gbc/project.js";
 import { planNewGbcMap, type NewGbcMapForm, type NewGbcMapPlan } from "../../../src/gbc/edit/newMap.js";
+import { newGbcMapOptions } from "../../../src/gbc/edit/newMapOptions.js";
 import { parseIncbins, parseIncludes } from "../../../src/gbc/load/incbin.js";
 import { parseMapAttributes, parseMapConstants, parseMapHeaders } from "../../../src/gbc/load/map.js";
 import { parseMapEvents } from "../../../src/gbc/load/events.js";
@@ -115,6 +116,50 @@ const tree = (root: string): string[] =>
       return `${relative(root, p).split(sep).join("/")}:${readFileSync(p).toString("base64")}`;
     })
     .sort();
+
+describe("newGbcMapOptions", () => {
+  const edits = {
+    "constants/map_data_constants.asm": lines(
+      "\tconst_def 1", "\tconst TOWN", "\tconst INDOOR", "\tconst CAVE", "\tconst GATE", "DEF NUM_ENVIRONMENTS EQU 4",
+      "\tconst PALETTE_DAY", "\tconst FISHGROUP_A"),
+  };
+
+  it("answers with the neighbour's values and the option lists, and writes nothing", () => {
+    const root = fixture(edits);
+    const before = tree(root);
+    expect(newGbcMapOptions(openGbcProject(root), "Beta")).toEqual({
+      groups: ["TOWNS", "CAVES"], group: "TOWNS", maps: ["Alpha", "Beta", "Gamma"], size: { width: 2, height: 2 },
+      tilesets: ["TILESET_JOHTO", "TILESET_HOUSE"], tileset: "TILESET_HOUSE",
+      header: {
+        environment: "INDOOR", landmark: "LANDMARK_B", music: "MUSIC_B", phoneFlag: "TRUE",
+        palette: "PALETTE_DAY", fishGroup: "FISHGROUP_B", border: 7,
+      },
+      headerOptions: {
+        // GATE is defined but no map uses it, and the planner would refuse it.
+        environment: ["TOWN", "INDOOR", "CAVE"], landmark: [], music: ["MUSIC_Z"],
+        phoneFlag: ["FALSE", "TRUE"], palette: ["PALETTE_DAY"], fishGroup: ["FISHGROUP_A"],
+      },
+    });
+    expect(tree(root)).toEqual(before);
+  });
+
+  it("gives a form the planner takes", () => {
+    const proj = openGbcProject(fixture(edits));
+    const o = newGbcMapOptions(proj, "Alpha")!;
+    const p = planNewGbcMap(proj, {
+      name: "Delta", group: o.group, header: o.header,
+      source: { kind: "blank", width: 3, height: 2, tileset: o.tileset },
+      connection: { neighbour: "Alpha", direction: "south", offset: 1 },
+    });
+    expect(p.refusals).toEqual([]);
+  });
+
+  it("is undefined for an unknown map and names the file of a layout it cannot read", () => {
+    const proj = openGbcProject(fixture({ "maps/Beta.blk": "x" }));
+    expect(newGbcMapOptions(proj, "Nope")).toBeUndefined();
+    expect(() => newGbcMapOptions(proj, "Beta")).toThrow("maps/Beta.blk");
+  });
+});
 
 describe("planNewGbcMap", () => {
   it("plans seven files with the hand-written text, and writes nothing", () => {

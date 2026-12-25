@@ -161,7 +161,7 @@ const FIELD_CONSTANTS = {
 } as const;
 
 /** The `const` names of one field. `DEF`s such as `TILESET_LENGTH` are sizes, not values. */
-function constNames(root: string, field: keyof typeof FIELD_CONSTANTS): Set<string> {
+export function constNames(root: string, field: keyof typeof FIELD_CONSTANTS): Set<string> {
   const [file, prefix] = FIELD_CONSTANTS[field];
   const lines = codeLines(readFileSync(`${root}/constants/${file}`, "utf8"));
   const names = lines.flatMap((l) => /^\s*const\s+(\w+)/.exec(stripComment(l.text))?.[1] ?? []);

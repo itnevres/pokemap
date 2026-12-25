@@ -76,6 +76,7 @@ import { sidecarRoutes } from "./sidecarRoutes.js";
 import { patternRoutes } from "./patternRoutes.js";
 import { mapCreateRoutes } from "./mapCreateRoutes.js";
 import { planNewGbcMap } from "@pokemap/core/gbc/edit/newMap";
+import { newGbcMapOptions } from "@pokemap/core/gbc/edit/newMapOptions";
 import { terrainRoutes } from "./terrainRoutes.js";
 import { scriptLocationRoute } from "./scriptLocationRoute.js";
 import { trainerPartyRoutes } from "./trainerPartyRoutes.js";
@@ -413,6 +414,7 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
     root: proj.root,
     family: "gbc",
     plan: (form: Parameters<typeof planNewGbcMap>[1]) => planNewGbcMap(proj, form),
+    options: (map) => newGbcMapOptions(proj, map),
     dirtyMaps: () => edit.dirtyMaps(),
     disposed: () => disposed,
     reload: hooks.reload,

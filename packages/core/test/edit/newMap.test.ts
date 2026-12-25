@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { newMapOptions } from "../../src/edit/newMapOptions.js";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
@@ -998,3 +999,65 @@ describe("review gaps", () => {
   });
 });
 
+
+describe("newMapOptions", () => {
+  const headerOptions = () => ({
+    weather: ["WEATHER_RAIN"], mapType: ["MAP_TYPE_TOWN"], battleScene: ["MAP_BATTLE_SCENE_NORMAL"],
+    music: ["MUS_TOWN"], regionMapSection: ["MAPSEC_ALPHA"],
+  });
+  const SECONDARY = ["gTileset_Town", "gTileset_Cave"];
+  const withTilesets = (proj: Project): Project => ({
+    ...proj,
+    tilesetSymbols: () => ["gTileset_General", "gTileset_Town", "gTileset_Building", "gTileset_Cave"],
+    tilesetPathsUnchecked: (s) => ({ isSecondary: SECONDARY.includes(s) }) as ReturnType<Project["tilesetPathsUnchecked"]>,
+  });
+
+  it("answers with the neighbour's values and the option lists, and writes nothing", () => {
+    const { root, proj } = makeFixture();
+    const before = tree(root);
+    expect(newMapOptions(withTilesets(proj), "Beta", headerOptions)).toEqual({
+      groups: ["gMapGroup_TownsAndRoutes", "gMapGroup_Indoor"],
+      group: "gMapGroup_TownsAndRoutes",
+      maps: ["Alpha", "Beta", "Gamma", "Hall1", "Hall2"],
+      size: { width: 5, height: 4 },
+      primaryTilesets: ["gTileset_General", "gTileset_Building"],
+      secondaryTilesets: ["gTileset_Town", "gTileset_Cave"],
+      primary: "gTileset_General",
+      secondary: "gTileset_Cave",
+      layoutVersions: ["emerald", "frlg"],
+      header: {
+        music: "MUS_ROUTE", region_map_section: "MAPSEC_BETA", weather: "WEATHER_RAIN", map_type: "MAP_TYPE_ROUTE",
+        battle_scene: "MAP_BATTLE_SCENE_NORMAL", requires_flash: false, allow_cycling: true, allow_escaping: true,
+        allow_running: true, show_map_name: false,
+      },
+      headerOptions: {
+        music: ["MUS_TOWN"], weather: ["WEATHER_RAIN"], map_type: ["MAP_TYPE_TOWN"],
+        region_map_section: ["MAPSEC_ALPHA"], battle_scene: ["MAP_BATTLE_SCENE_NORMAL"],
+      },
+    });
+    expect(tree(root)).toEqual(before);
+  });
+
+  it("offers no layout_version for an engine without one", () => {
+    const { proj } = makeFixture({ stripLayoutKeys: ["layout_version"] });
+    expect(newMapOptions(withTilesets(proj), "Alpha", headerOptions)!.layoutVersions).toEqual([]);
+  });
+
+  it("gives a form the planner takes", () => {
+    const { proj } = makeFixture();
+    const o = newMapOptions(withTilesets(proj), "Alpha", headerOptions)!;
+    const p = planNewMap(proj, {
+      name: "Delta", group: o.group, header: o.header, layoutVersion: "frlg",
+      source: { kind: "blank", width: 3, height: 2, primary: o.primary, secondary: o.secondary },
+      connection: { neighbour: "Alpha", direction: "right", offset: 1 },
+    });
+    expect(p.refusals).toEqual([]);
+  });
+
+  it("is undefined for an unknown map and names the file of a layout it cannot find", () => {
+    const { proj } = makeFixture();
+    expect(newMapOptions(withTilesets(proj), "Nope", headerOptions)).toBeUndefined();
+    const broken = { ...proj, map: () => { throw new Error("bad JSON"); } };
+    expect(() => newMapOptions(withTilesets(broken), "Alpha", headerOptions)).toThrow(/Alpha[\\/]map\.json: bad JSON/);
+  });
+});
