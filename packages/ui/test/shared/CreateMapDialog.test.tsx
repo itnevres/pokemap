@@ -36,11 +36,12 @@ function server(options: object, answers: { plan?: [unknown, number?]; commit?: 
 }
 
 const onCreated = vi.fn();
+const onClose = vi.fn();
 function Harness({ spec }: { spec: CreateMapSpec }) {
   const [side, setSide] = useState<EdgeSide | "">("");
   const [offset, setOffset] = useState("0");
   return <CreateMapDialog spec={spec} map="Town" side={side} offset={offset} onSide={setSide} onOffset={setOffset}
-    onSize={() => {}} onClose={() => {}} onCreated={onCreated} />;
+    onSize={() => {}} onClose={onClose} onCreated={onCreated} />;
 }
 
 const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -60,7 +61,7 @@ async function gbaReady() {
   change("layout_version", "emerald");
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); onCreated.mockReset(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); onCreated.mockReset(); onClose.mockReset(); });
 
 describe("CreateMapDialog", () => {
   it("GBA: shows its spec's fields, with layout_version empty and blocking", async () => {
@@ -184,6 +185,26 @@ describe("CreateMapDialog", () => {
     await screen.findByText(text);
     expect(screen.queryByRole("region", { name: "Planned files" }) !== null).toBe(keepsReview);
     expect(onCreated).not.toHaveBeenCalled();
+  });
+
+  it.each(["Review files", "Create map"])("Escape still closes after \"%s\" ends without closing the dialog", async (name) => {
+    server(gbaOptions, { commit: [{ error: "project closed" }, 409] });
+    await gbaReady();
+    if (name === "Create map") await reviewed();
+    button(name).focus();
+    fireEvent.click(button(name));
+    if (name === "Create map") await screen.findByText("project closed");
+    else await screen.findByText(/data\/maps\.asm/, { selector: "span" });
+    // jsdom leaves focus on a disabled button where a browser drops it to the page, so pin where it went.
+    expect(document.activeElement).toBe(screen.getByRole("dialog"));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks its buttons as using Escape locally, so the world context stays open", async () => {
+    server(gbaOptions);
+    await open(gbaCreateMap);
+    expect(button("Cancel").closest('[data-escape-local="true"]')).toBe(screen.getByRole("dialog"));
   });
 
   it("reports a success that needs a reopen as a success", async () => {

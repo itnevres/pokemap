@@ -178,6 +178,8 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setError(null);
     if (hostBusy) hostBusy.current = true;
+    // The pressed button is about to be disabled, which drops focus to the page. The panel keeps Escape working.
+    panel.current?.focus();
     try { await work(); } finally { busyRef.current = false; setBusy(false); if (hostBusy) hostBusy.current = false; }
   };
 
@@ -256,7 +258,7 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
 
   return (
     <form ref={panel} className="save-dialog create-map-dialog" role="dialog" aria-label={`Add a map next to ${map}`}
-      tabIndex={-1} onKeyDown={onKeyDown} onSubmit={(e) => { e.preventDefault(); void reviewFiles(); }}>
+      tabIndex={-1} data-escape-local="true" onKeyDown={onKeyDown} onSubmit={(e) => { e.preventDefault(); void reviewFiles(); }}>
       <h2 className="save-dialog__title">Add a map next to {map}</h2>
       {!loaded && !error && <p className="save-dialog__loading">Loading...</p>}
       {loaded && loaded.sides.length === 0 && <p role="status">Every side of {map} already has a connection.</p>}
