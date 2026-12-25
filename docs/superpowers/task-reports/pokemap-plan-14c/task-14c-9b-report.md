@@ -54,3 +54,9 @@ Screenshots are in `14c-9b-screenshots/`.
   size had loaded; the test now waits, and `CreateMapDialog.test.tsx` passes 14 of 14.
 - `npm run build --workspace=@pokemap/ui`: passed before the review fixes.
 - Private corpus tests: not applicable (UI only).
+
+The first CI run failed one test, `styles.test.ts` (the panel used a raw `z-index`). It now uses `var(--z-popover)`, and
+that file passes 24 of 24.
+
+Gate at b73aca9b: lint p, typecheck p, affected 1432 pass / 1 fail / 49 files (fixed as above), corpus n/a; CI
+https://github.com/itnevres/pokemap/actions/runs/51736357689 green.
