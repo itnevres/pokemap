@@ -31,7 +31,7 @@ Each ruling says whose it is: **user** (interview of 2026-12-24), **earlier** (a
 | P11 | A save is allowed while maps have unsaved changes. It is refused only for a file that a staged block edit also holds. | writer |
 | P12 | A commit does not reload the project. It refreshes the caches in place, so open map sessions and their undo history survive. | writer |
 | P13 | A tile that the game replaces at run time can be edited, with a warning. | writer |
-| P14 | The PNG's own palette (`PLTE`) is never changed by a palette edit. | writer |
+| P14 | The PNG's own palette (`PLTE`) is never changed, by a pixel edit or a palette edit. | writer |
 
 ### Where W16 and the interview disagree
 
@@ -200,10 +200,12 @@ On `STALE` the edits stay on screen, and the person chooses between keeping the 
 
 One module, `server/tilesetArtRoutes.ts` **(new)**, mounted by both handlers (D23a), with bodies read by `jsonBody` and names by `decodeSegment` (`server/http.ts`, D23b).
 
-- `GET /api/tileset-art/:map`: the sheets as indices with their tile numbers, the palettes with the source of each colour, the palette map (GBC), the use of each tile, the files held by a block edit, and `base`. `base` covers the project folder and the bytes of each art file.
+- `GET /api/tileset-art/:map`: the sheets as indices with their tile numbers, the palettes as resolved colours, the palette map (GBC), the use of each tile, the files held by a block edit, and `base`. `base` covers the project folder and the bytes of each art file. Row 7a-4 returns the resolved colours only, which is all the pixel tab needs. Row 7b-4 adds the source of each colour, which on GBC needs `paletteSource.ts` from row 7b-2.
 - `POST /api/tileset-art/plan` with the change and `base`: refusals, report, files and `planFingerprint` (`core/write/atomic.ts`). It never writes.
 - `POST /api/tileset-art/blocks` with the change and a list of block ids: one before and one after image per block.
 - `POST /api/tileset-art/commit` with the change, `base` and the fingerprint. In one synchronous step: check the owners, plan again, compare, `writeFilesAtomically`, refresh the caches. The reply carries `tilesetVersion`, `tilesetInstance` and the new `base`, which the next save in the same window uses.
+
+**Until the palette rows are merged**, a change with a non-empty `colours` or `tilePalettes` is refused `BAD_VALUE`, saying that palette edits are not supported yet. It is never ignored silently, and nothing is written, not even the pixels sent with it. The planners refuse it from row 7a-3 until row 7b-3 teaches them to write it. The `plan`, `blocks` and `commit` routes refuse it from row 7a-4 until row 7b-4, because only then does a commit also drop the GBC colour tables.
 
 Block and tile use is read through the overlay and the staged grids, so a block that was edited but not saved counts as it looks now.
 
@@ -219,7 +221,7 @@ Block and tile use is read through the overlay and the staged grids, so a block 
 
 ### GBA
 
-- 16 colours per tile. On an 8-bit sheet the same 16 indices are offered, since the build drops the rest.
+- 16 colours per tile. On an 8-bit sheet the same 16 indices are offered, since the build drops the rest. Indices past the end of the sheet's `PLTE` are not offered, because `encodeIndexedPng` refuses an index with no `PLTE` entry and P14 keeps the `PLTE` as it is; no sheet of the subject's tilesets is affected today.
 - Written by `encodeIndexedPng` (row 6a) at the source's depth, palette and extra chunks.
 - A tile past the part of the sheet that the layout loads has no tile number and is not offered.
 
@@ -285,12 +287,12 @@ Every row is one change. High rows carry mutation checks. "After" lists what mus
 | 7a-1 | Pixel editor and tools, generic | `ui/shared/pixelTools.ts`, `ui/shared/PixelEditor.tsx` **(new)**; `ui/styles/editors.css` | Medium | `packages/ui/test/shared/pixelTools.test.ts`, `packages/ui/test/shared/PixelEditor.test.tsx` **(new)** | - |
 | 7a-2 | Use of art files, both families: maps and tilesets per sheet, and blocks, orientations and maps per tile, through overlay and staged grids | `core/blockEdit/artUsage.ts` **(new)**; `core/blockEdit/usage.ts` (exports what it shares) | High (a missing map would fail no check) | `packages/core/test/blockEdit/artUsage.test.ts` **(new)**, `packages/core/test/blockEdit/usage.test.ts` | - |
 | 7a-3 | Pixel planner, both families | `core/edit/tilesetArt.ts`, `core/gbc/edit/tilesetArt.ts` **(new)**; `core/blockEdit/gbcSheet.ts`; `core/load/tilesets.ts` (reads whether a tileset has a `.callback`) | High (subject writes) | `packages/core/test/edit/tilesetArt.test.ts`, `packages/core/test/gbc/edit/tilesetArt.test.ts` **(new)**, `packages/core/test/blockEdit/gbcSheet.test.ts`, `packages/core/test/load` | 6a, 7a-2 |
-| 7a-4 | Routes, owner check and cache refresh | `server/tilesetArtRoutes.ts` **(new)**; `server/tilesetOverlay.ts`, `server/index.ts`, `server/gbcRoutes.ts`, `server/gbcEditRoutes.ts` | High (subject writes, ownership) | `packages/server/test/tilesetArtRoutes.test.ts` **(new)**, `packages/server/test/tilesetOverlay.test.ts` | 7a-3 |
+| 7a-4 | Routes (resolved colours only, palette changes refused), owner check and cache refresh | `server/tilesetArtRoutes.ts` **(new)**; `server/tilesetOverlay.ts`, `server/index.ts`, `server/gbcRoutes.ts`, `server/gbcEditRoutes.ts` | High (subject writes, ownership) | `packages/server/test/tilesetArtRoutes.test.ts` **(new)**, `packages/server/test/tilesetOverlay.test.ts` | 7a-3 |
 | 7a-5 | The window, its save dialog and "Edit pixels" in the block editor | `ui/shared/TilesetArtDialog.tsx`, `ui/shared/TilesetSaveDialog.tsx`, `ui/shared/useTilesetArt.ts` **(new)**; `ui/shared/BlockEditorDialog.tsx`, `ui/shared/blockEditor/useBlockEditor.ts` | High (save and discard) | `packages/ui/test/shared/TilesetArtDialog.test.tsx`, `packages/ui/test/shared/TilesetSaveDialog.test.tsx` **(new)**, `packages/ui/test/shared/BlockEditorDialog.test.tsx`, `packages/ui/test/shared/useBlockEditor.test.tsx` | 7a-1, 7a-4 |
 | 7b-1 | Palette editor and 5-bit conversion, generic | `ui/shared/rgb5.ts`, `ui/shared/PaletteEditor.tsx` **(new)**; `ui/styles/editors.css` | Medium | `packages/ui/test/shared/rgb5.test.ts`, `packages/ui/test/shared/PaletteEditor.test.tsx` **(new)** | - |
 | 7b-2 | GBC: the source of each colour, the maps that show it, and the `RGB` line writer | `core/gbc/load/paletteSource.ts`, `core/gbc/write/palPatch.ts` **(new)**; `core/gbc/load/palette.ts` (keeps the file paths it resolves) | High (parsing, subject writes) | `packages/core/test/gbc/load/paletteSource.test.ts`, `packages/core/test/gbc/write/palPatch.test.ts` **(new)**, `packages/core/test/gbc/load/palette.test.ts` | - |
 | 7b-3 | Colours and palette choices in the planners; maps per palette file and slot | `core/edit/tilesetArt.ts`, `core/gbc/edit/tilesetArt.ts`, `core/blockEdit/artUsage.ts`, `core/gbc/project.ts` (`forgetPalettes`) | High (subject writes) | the tests of 7a-2 and 7a-3, `packages/core/test/gbc/project.test.ts` | 7a-3, 7b-2 |
-| 7b-4 | The palette tab, and colours through routes and save dialog | `server/tilesetArtRoutes.ts`, `server/gbcRoutes.ts`, `ui/shared/TilesetArtDialog.tsx`, `ui/shared/TilesetSaveDialog.tsx`, `ui/shared/useTilesetArt.ts` | High (subject writes) | the tests of 7a-4 and 7a-5 | 7a-5, 7b-1, 7b-3 |
+| 7b-4 | The palette tab; colours, their sources and palette choices through routes and save dialog | `server/tilesetArtRoutes.ts`, `server/gbcRoutes.ts`, `ui/shared/TilesetArtDialog.tsx`, `ui/shared/TilesetSaveDialog.tsx`, `ui/shared/useTilesetArt.ts` | High (subject writes) | the tests of 7a-4 and 7a-5 | 7a-5, 7b-1, 7b-3 |
 
 **Order.** 6a, 7a-1, 7a-2, 7b-1 and 7b-2 can start at once. Then 7a-3, 7a-4, 7a-5, which delivers pixel editing in both families. Then 7b-3 and 7b-4.
 
@@ -298,8 +300,8 @@ Every row is one change. High rows carry mutation checks. "After" lists what mus
 
 - 7a-1: each tool against a hand-written grid, at region edges and corners; every tool followed by undo gives the source; four rotations and two flips give the source; a drag is one entry; the keyboard path.
 - 7a-2: a primary tile drawn by a secondary's metatiles; a sheet shared by two tilesets; a GBC sheet whose tilesets have different palette maps; a tile used only flipped; a staged block edit that adds and one that removes a use; a border-only use. The totals above for the subject and PerfPlus are recounted by a separate, plain loop.
-- 7a-3 and 7b-3: the output decodes to exactly the change, at depth 2, 4 and 8; an unchanged file is absent; every refusal; a path that is not the map's.
-- 7a-4: a plan that never writes; `NOT_OWNER` for the same map and for another; a commit with dirty maps that keeps their sessions and undo; redo of a block edit after a commit is `FILE_CHANGED`; the next map image is new in both families, and after 7b-4 for a colour in `bg_tiles.pal`; a failed write still refreshes.
+- 7a-3 and 7b-3: the output decodes to exactly the change, at depth 2, 4 and 8; an unchanged file is absent; every refusal, including palette changes in 7a-3; a path that is not the map's.
+- 7a-4: a plan that never writes; `plan`, `blocks` and `commit` each refuse a non-empty `colours` and a non-empty `tilePalettes`, with nothing written; `NOT_OWNER` for the same map and for another; a commit with dirty maps that keeps their sessions and undo; redo of a block edit after a commit is `FILE_CHANGED`; the next map image is new in both families, and after 7b-4 for a colour in `bg_tiles.pal`; a failed write still refreshes.
 - 7a-5: the three ways to leave; the block draft and its OK survive a save; a held file is read-only and names the map; the map list is complete with 230 maps; undo after a save.
 - 7b-1: all 32 values convert to 8 bits and back; one entry per slider drag; a read-only swatch.
 - 7b-2: for every map, time and Flash state, reading the colour at its source equals `resolveFromTables`. This is the oracle, and it covers roofs, Mansion and Ice Path. Changing one colour leaves every other byte equal, for both line shapes, with LF and CRLF.
@@ -308,7 +310,7 @@ Every row is one change. High rows carry mutation checks. "After" lists what mus
 
 - Every row's tests pass, with recorded mutation checks for the High rows.
 - The corpus gates (`packages/core/test/write/corpus.test.ts`, `packages/core/test/gbc/write/writeGate.test.ts`) cover tile sheets, both kinds of `.pal` and palette maps: planning no change writes nothing, and one change decodes to exactly that change.
-- Rows 7a-5 and 7b-4 each end with a live check on scratch clones of both subjects: edit a tile that some block flips (GBA), edit a pixel and a palette choice (GBC), see the save dialog name the maps, save, and see a second map on the tileset change without a page reload. 7b-4 adds a GBA colour, a `bg_tiles.pal` colour at night and a roof colour.
+- Rows 7a-5 and 7b-4 each end with a live check on scratch clones of both subjects: edit a tile that some block flips (GBA), edit a pixel (GBC), see the save dialog name the maps, save, and see a second map on the tileset change without a page reload. 7b-4 adds a tile's palette choice (GBC), a GBA colour, a `bg_tiles.pal` colour at night and a roof colour.
 - Both clones still build (D29): `make` for GBC, `make modern` for GBA.
 
 ## Left for the user
