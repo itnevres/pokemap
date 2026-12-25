@@ -14,6 +14,8 @@ import { WarpPopup } from "../shared/WarpPopup.js";
 import { DefectsBanner } from "../shared/DefectsBanner.js";
 import type { DataDefect } from "@pokemap/core/defects/types";
 import type { EngineAdapter, Mode, ShellSlots } from "./adapter.js";
+import { CreateMapDialog, type CreatedMap, type MapSize } from "../shared/CreateMapDialog.js";
+import type { EdgeGhostSlot, EdgeSide } from "../canvas/EdgeGhost.js";
 
 /** A map blocked by a broken path: show the defect (file/message/fix) via DefectsBanner
  *  instead of the bare "Could not load" HTTP error. Shared by the canvas and warp popup. */
@@ -31,6 +33,8 @@ export interface FamilyAppProps {
   adapter: EngineAdapter;
   /** Plan 6c A2: the header's project-switcher button, supplied by Root. */
   switcher?: ReactNode;
+  /** A map's files were written (14C-9): Root reloads the project and lists them. */
+  onMapCreated?: (result: CreatedMap) => void;
 }
 
 /**
@@ -39,7 +43,7 @@ export interface FamilyAppProps {
  * SaveDialog. Everything family-specific comes from `adapter.useRuntime`; where the two shells disagreed, the
  * difference sits behind the runtime (leave, onSelected, onEnterContext, saveDialog.onCommitted) or a capability.
  */
-export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
+export function FamilyApp({ adapter, switcher, onMapCreated }: FamilyAppProps) {
   const caps = adapter.capabilities;
   // Root keys this component on family:root:gen, so every project switch unmounts it. Drop the old project's tileset
   // version here; a new project starts at 0 and never inherits a stale URL.
@@ -255,7 +259,24 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
     return merged;
   }, [placed, manualPlacementMaps]);
 
+  // 14C-9: the create dialog and the canvas ghost share the side and offset held here.
+  const [creating, setCreating] = useState<{ map: string; side: EdgeSide | ""; offset: string } | null>(null);
+  const [newSize, setNewSize] = useState<MapSize | null>(null);
+  const committing = useRef(false);
+  const addMap = useCallback((map: string) => { if (!committing.current) setCreating({ map, side: "", offset: "0" }); }, []);
+  const setSide = useCallback((side: EdgeSide) => setCreating((c) => c && { ...c, side }), []);
+  const setOffset = useCallback((offset: string) => setCreating((c) => c && { ...c, offset }), []);
+  const newMap = useMemo((): EdgeGhostSlot => ({
+    state: creating?.side && newSize
+      ? { map: creating.map, side: creating.side, offset: Math.trunc(Number(creating.offset)) || 0, ...newSize }
+      : null,
+    onPick: (map, side) => !committing.current && setCreating((c) => (c?.map === map ? { ...c, side } : { map, side, offset: "0" })),
+    onOffset: (offset) => { if (!committing.current) setOffset(String(offset)); },
+    onCancel: () => { if (!committing.current) setCreating(null); },
+  }), [creating, newSize, setOffset]);
+
   const slots: ShellSlots = {
+    newMap, addMap,
     jumpTarget, jumpToken: selectVersion, selectMap, selectMapFromWorld, openMapFromWorld, enterContext,
     requestExitContext: ctx.requestExit, contextMap: ctx.contextMap, tileVersions: ctx.tileVersions,
     onStrokeChain, markManualPlacement,
@@ -403,6 +424,12 @@ export function FamilyApp({ adapter, switcher }: FamilyAppProps) {
               }} />
           )}
           {runtime.modals}
+          {creating && adapter.createMap && (
+            <CreateMapDialog key={creating.map} spec={adapter.createMap} map={creating.map} side={creating.side}
+              offset={creating.offset} onSide={setSide} onOffset={setOffset} onSize={setNewSize}
+              onClose={() => setCreating(null)} busyRef={committing}
+              onCreated={(result) => { setCreating(null); onMapCreated?.(result); }} />
+          )}
         </main>
       </div>
     </div>

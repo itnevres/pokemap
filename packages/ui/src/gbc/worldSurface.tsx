@@ -272,7 +272,7 @@ function useGbcSurfaceCoverage() {
 }
 
 /** GBC allows one connection per direction, so only unconnected sides are offered. */
-async function freeGbcSides(map: string): Promise<EdgeSide[]> {
+export async function freeGbcSides(map: string): Promise<EdgeSide[]> {
   const url = `/api/map/${encodeURIComponent(map)}`;
   const payload = await fetchGuarded(url, isConnectionsPayload, url);
   const taken = new Set(payload.map.connections.map((c) => c.direction));
