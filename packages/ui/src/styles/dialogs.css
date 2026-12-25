@@ -262,7 +262,7 @@
   right: var(--space-3);
   bottom: var(--space-3);
   width: min(360px, 90vw);
-  z-index: 20;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
