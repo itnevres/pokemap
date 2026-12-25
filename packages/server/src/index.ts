@@ -29,6 +29,7 @@ import { sidecarRoutes } from "./sidecarRoutes.js";
 import { patternRoutes } from "./patternRoutes.js";
 import { mapCreateRoutes } from "./mapCreateRoutes.js";
 import { planNewMap } from "@pokemap/core/edit/newMap";
+import { newMapOptions } from "@pokemap/core/edit/newMapOptions";
 import { terrainRoutes } from "./terrainRoutes.js";
 import { trainerPartyRoutes } from "./trainerPartyRoutes.js";
 import { gbaReadRoutes } from "./gbaReadRoutes.js";
@@ -140,6 +141,7 @@ export function createProjectHandler(root: string, hooks: HubHooks = {}): Projec
     root: project.paths.root,
     family: "gba",
     plan: (form: Parameters<typeof planNewMap>[1]) => planNewMap(project, form),
+    options: (map) => newMapOptions(project, map, getHeaderOptions),
     dirtyMaps: () => editSessions.dirty(),
     disposed: () => disposed,
     reload: hooks.reload,
