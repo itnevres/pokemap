@@ -133,10 +133,11 @@ describe("corpus: re-encoding every GBA tileset", () => {
     it.skipIf(!hasProject(root))(`${root.split("/").pop()}: identity, then exactly one change`, () => {
       // Walk the files rather than the parsed tileset list: pokeclassic has no C tileset headers.
       const dir = `${root}/data/tilesets`;
-      let sheets = 0, palettes = 0;
+      let sheets = 0, otherSheets = 0, palettes = 0;
       for (const name of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
-        if (basename(name) === "tiles.png") {
-          const png = readFileSync(`${dir}/${name}`);
+        // Every indexed sheet (colour type 3), whatever its name: animation frames are art too.
+        const png = name.endsWith(".png") ? readFileSync(`${dir}/${name}`) : undefined;
+        if (png?.[25] === 3) {
           const image = readIndexedPng(png);
           expect(encodeIndexedPng(png, image), name).toBe(png);
           const indices = image.indices.slice();
@@ -150,6 +151,7 @@ describe("corpus: re-encoding every GBA tileset", () => {
           expect(Buffer.from(decoded.indices).equals(indices), name).toBe(true);
           expect(decoded.palette, name).toEqual(palette);
           sheets++;
+          if (basename(name) !== "tiles.png") otherSheets++;
         } else if (name.endsWith(".pal")) {
           const text = readFileSync(`${dir}/${name}`, "utf8");
           const pal = parseJascPal(text);
@@ -160,8 +162,9 @@ describe("corpus: re-encoding every GBA tileset", () => {
         }
       }
       expect(sheets).toBeGreaterThan(0);
+      expect(otherSheets).toBeGreaterThan(0);
       expect(palettes).toBeGreaterThan(0);
-      console.log(`${root.split("/").pop()}: ${sheets} sheets, ${palettes} palettes`);
+      console.log(`${root.split("/").pop()}: ${sheets} sheets (${otherSheets} not tiles.png), ${palettes} palettes`);
     }, 120_000);
   }
 });
