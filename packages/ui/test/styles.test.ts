@@ -121,6 +121,12 @@ describe("styles.css", () => {
     expect(out).not.toMatch(/(^|\})\s*\.gbc-metatile-palette__grid\s*\{/);
     expect(ruleBody(".metatile-palette__boundary")).not.toMatch(/nowrap/);
   });
+  // No layout in jsdom: these pin the rules; the heights themselves are checked live in the app.
+  it("keeps the rail palette's scroll area at least 160 px and scrolls the lower panels instead", () => {
+    expect(ruleBody(".edit-rail .palette__scroll")).toMatch(/min-height\s*:\s*160px/);
+    for (const family of [".edit-rail > .metatile-palette", ".edit-rail > .gbc-metatile-palette"]) expect(ruleBody(family)).toMatch(/min-height\s*:\s*auto/);
+    expect(ruleBody(".edit-rail__lower")).toMatch(/overflow-y\s*:\s*auto/);
+  });
   it("the edit rail is 272 px (256 px of columns + rule + thin scrollbar + border)", () => {
     expect(ruleBody(".edit-rail")).toMatch(/width\s*:\s*272px/);
   });

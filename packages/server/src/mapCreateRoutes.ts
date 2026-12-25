@@ -5,14 +5,15 @@ import { errorMessage } from "@pokemap/core/errorMessage";
 import { jsonBody } from "./http.js";
 
 /**
- * Plan 14C task 14C-7: the two new-map routes both server families mount.
+ * Plan 14C task 14C-7: the new-map routes both server families mount.
  *
+ *   GET  /api/map-create/options?map=<name>           -> 200 the dialog's choices and defaults (400 no map, 404 unknown)
  *   POST /api/map-create/plan    body: the form          -> 200 { files, warnings, refusals, fingerprint }
  *   POST /api/map-create/commit  body: { form, fingerprint } -> 200 { ok: true, files, reopenRequired?, warning? }
  *
  * 400 a form that is not well formed (the field is named), 409 `REOPEN_REQUIRED` / `DIRTY_MAPS` / `REFUSED` /
  * `PLAN_CHANGED` (nothing written), 503 when the handler was replaced while the body was arriving.
- * The planner is passed in, so this module depends on neither family.
+ * The family functions are passed in, so this module depends on neither family.
  */
 export interface MapCreatePlan {
   files: AtomicEntry[];
@@ -25,6 +26,8 @@ export interface MapCreateDeps<Form> {
   family: "gba" | "gbc";
   /** Reads only; receives a form that passed the shape check. */
   plan(form: Form): MapCreatePlan;
+  /** Reads only; undefined for an unknown map, throws (naming the file) for one that cannot be read. */
+  options(map: string): object | undefined;
   dirtyMaps(): string[];
   /** True once the hub has replaced this handler: its sessions are closed, so it must not write. */
   disposed(): boolean;
@@ -216,6 +219,21 @@ export function mapCreateRoutes<Form>(
   };
 
   return (req, url, send): boolean => {
+    if (url.pathname === "/api/map-create/options" && req.method === "GET") {
+      const map = url.searchParams.get("map");
+      if (!map) {
+        send(400, { error: "the map query is required" });
+        return true;
+      }
+      try {
+        const options = deps.options(map);
+        if (options === undefined) send(404, { error: `no map named ${map}` });
+        else send(200, options);
+      } catch (error) {
+        send(500, { error: errorMessage(error) });
+      }
+      return true;
+    }
     const route = /^\/api\/map-create\/(plan|commit)$/.exec(url.pathname)?.[1];
     if (route === undefined || req.method !== "POST") return false;
 

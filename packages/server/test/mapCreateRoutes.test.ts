@@ -66,7 +66,10 @@ async function bare(over: Partial<MapCreateDeps<typeof FORM>> = {}) {
     };
   };
   const route = mapCreateRoutes<typeof FORM>({
-    root, family: "gbc", plan, dirtyMaps: () => [], disposed: () => false, reload: () => log.push("reload"), ...over,
+    root, family: "gbc", plan, options: (map) => {
+      if (map === "Broken") throw new Error("cannot read maps/Broken.blk: short");
+      return map === "Alpha" ? { group: "TOWNS" } : undefined;
+    }, dirtyMaps: () => [], disposed: () => false, reload: () => log.push("reload"), ...over,
   });
   const server: Server = createHttp((req, res) => {
     const send = (code: number, body: unknown) => { log.push("send"); sendJson(res, code, body); };
@@ -94,6 +97,20 @@ describe("mapCreateRoutes (made-up project)", () => {
     ]);
     expect(body).toMatchObject({ warnings: ["W"], refusals: [] });
     expect(body.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(tree(t.root)).toEqual(before);
+  });
+
+  it.each([
+    ["?map=Alpha", 200, { group: "TOWNS" }],
+    ["?map=Nope", 404, { error: "no map named Nope" }],
+    ["", 400, { error: "the map query is required" }],
+    ["?map=", 400, { error: "the map query is required" }],
+    ["?map=Broken", 500, { error: "cannot read maps/Broken.blk: short" }],
+  ])("GET options%s answers %i and writes nothing", async (query, status, body) => {
+    const t = await bare();
+    const before = tree(t.root);
+    const r = await fetch(`http://127.0.0.1:${t.port}/api/map-create/options${query}`);
+    expect([r.status, await r.json()]).toEqual([status, body]);
     expect(tree(t.root)).toEqual(before);
   });
 
@@ -324,6 +341,9 @@ for (const c of CASES) {
 
     it("plans without writing, then commits and lists the new map", { timeout: 120_000 }, async () => {
       const { hub, scratch, form, planned } = await open();
+      const options = await getJson(hub.port, `/api/map-create/options?map=${c.copyFrom}`);
+      expect(options.group).toBe(form.group);
+      expect(options.maps).toContain(c.copyFrom);
       const files = planned.files as { path: string; status: string; diff?: string }[];
       const fresh = files.filter((f) => f.status === "new");
       const modified = files.filter((f) => f.status === "modified");

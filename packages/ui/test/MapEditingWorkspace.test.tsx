@@ -148,17 +148,17 @@ describe("MapEditingWorkspace", () => {
     expect(srcs.every((s) => s.startsWith("/api/metatile/Foo_Layout/"))).toBe(true);
   });
 
-  // Plan 9 (D4): one right-hand rail -- [collision palette] over the metatile palette over the inspector.
+  // Plan 9 (D4): one right-hand rail -- [collision palette] over the metatile palette over the lower panels.
   const railOrder = (container: HTMLElement) =>
     [...container.querySelector(".edit-rail")!.children].map((el) => el.className.split(" ")[0]);
 
-  it("rail order: collision palette (Collision only), then the metatile palette, then the inspector", () => {
+  it("rail order: collision palette (Collision only), then the metatile palette, then the lower panels", () => {
     const { container, rerender } = render(
       <MapEditingWorkspace mapName="Foo" data={DATA} editSession={editSession} editing={makeEditing({ activeToolKind: "collision" })} />,
     );
-    expect(railOrder(container)).toEqual(["collision-palette", "metatile-palette", "add-event-bar", "event-inspector"]);
+    expect(railOrder(container)).toEqual(["collision-palette", "metatile-palette", "edit-rail__lower"]);
     rerender(<MapEditingWorkspace mapName="Foo" data={DATA} editSession={editSession} editing={makeEditing({ activeToolKind: "shift" })} />);
-    expect(railOrder(container)).toEqual(["metatile-palette", "add-event-bar", "event-inspector"]);
+    expect(railOrder(container)).toEqual(["metatile-palette", "edit-rail__lower"]);
     expect(container.querySelector(".app__metatile-strip, .app__collision-strip")).toBeNull();
   });
 
