@@ -4,7 +4,7 @@ Tileset-pixel, palette and layout editors in both families, through the save fun
 
 ## Status
 
-In progress. Tasks 2 and 3 (map header and wild encounters, rows 2a-3i) are merged: [archive/plan-03-tasks-2-and-3.md](archive/plan-03-tasks-2-and-3.md). Rows 6a, 7c and 8a-8h have a spec, [2026-12-23-pokemap-plan-3-layout-editor-design.md](../specs/2026-12-23-pokemap-plan-3-layout-editor-design.md), and are ready to be cut into cards. Rows 7a and 7b have no spec yet and need their own interview (`superpowers:brainstorming`). The Task requirements below hold the detail; where the spec, a trap or a ruling disagrees with them, the spec, trap or ruling wins.
+In progress. Tasks 2 and 3 (map header and wild encounters, rows 2a-3i) are merged: [archive/plan-03-tasks-2-and-3.md](archive/plan-03-tasks-2-and-3.md). Rows 6a, 7c and 8a-8h have a spec, [2026-12-23-pokemap-plan-3-layout-editor-design.md](../specs/2026-12-23-pokemap-plan-3-layout-editor-design.md), and are ready to be cut into cards. Rows 7a and 7b are split into 7a-1 to 7a-5 and 7b-1 to 7b-4 by their own spec, [2026-12-24-pokemap-plan-3-pixel-palette-editor-design.md](../specs/2026-12-24-pokemap-plan-3-pixel-palette-editor-design.md), and are ready to be cut into cards. The Task requirements below hold the detail; where the spec, a trap or a ruling disagrees with them, the spec, trap or ruling wins.
 
 ## Depends on
 
@@ -47,16 +47,31 @@ The trap numbers are fixed names; the ones missing here belong to the archived t
 
 How a border pattern is tiled and where an odd size change puts the old content are the spec writer's calls, marked as such in the [spec](../specs/2026-12-23-pokemap-plan-3-layout-editor-design.md).
 
-**Open:** rows 7a and 7b need their own interview.
+**Pixel and palette decisions (user, interview of 2026-12-24):**
+- The pixel editor opens from the block editor: pick a tile, then "Edit pixels".
+- Tile and palette edits have their own save dialog, which lists every map that uses the tileset. They are separate from the edits of a map.
+- The GBC palette editor edits the colours in the `.pal` files and each tile's palette-map choice, and warns which maps share them.
+- Tileset sheets keep their size. No new tiles.
+- Tools and undo are those of Plan 15b's ruling W16. Its "no palette editor" for GBC sheets does not apply to tilesets.
+
+**Open:** three small questions with recommended answers, at the end of the [pixel and palette spec](../specs/2026-12-24-pokemap-plan-3-pixel-palette-editor-design.md). None blocks a row.
 
 ## Subtasks
 
-Rows 6a, 7c and 8a-8h are specified in the [layout editor spec](../specs/2026-12-23-pokemap-plan-3-layout-editor-design.md); rows 7a and 7b still wait for an interview, which may change or delete them. Both families are named in every row. The Verify column lists the test paths the row must pass; run them, and everything else, through the `gate` skill.
+Rows 6a, 7c and 8a-8h are specified in the [layout editor spec](../specs/2026-12-23-pokemap-plan-3-layout-editor-design.md); rows 7a-1 to 7b-4 in the [pixel and palette editor spec](../specs/2026-12-24-pokemap-plan-3-pixel-palette-editor-design.md), which also holds what each row's tests must show. Both families are named in every row. The Verify column lists the test paths the row must pass; run them, and everything else, through the `gate` skill.
 
 | Id | What | Files | Tier | Verify (test paths) | After |
 |---|---|---|---|---|---|
 | 6a | Indexed PNG writer at the source depth (tile sheets are 4-bit or 8-bit; also the 8-bit town-map art for Plan 15b) and JASC `.pal` writer; rule per trap 11. GBA formats only: GBC sheets have a writer (`encodeGrayPng`) and GBC palettes are assembly text (rows 7a, 7b) | new `packages/core/src/write/{indexedPng,pal}.ts` and tests; `packages/core/src/blockEdit/gbcSheet.ts` (shares its PNG chunk code) | High (subject writes) | `packages/core/test/write packages/core/test/blockEdit` | - |
-| 7a, 7b | Tile-pixel editor; palette editor with 5-bit quantising, both shared with Plan 15b's town-map art and offered in both families (issue #54 asks to open other indexed PNGs in it later) | needs its own spec and interview (tools, undo, how a sheet edit is staged and owned, GBC's 2-bit sheets and palette files) | High (subject writes, save ownership) | - | 6a |
+| 7a-1 | Pixel editor and its tools, generic, shared with Plan 15b's row 15-7a | new `packages/ui/src/shared/{pixelTools.ts,PixelEditor.tsx}`; `packages/ui/src/styles/editors.css` | Medium | `packages/ui/test/shared/{pixelTools.test.ts,PixelEditor.test.tsx}` | - |
+| 7a-2 | Which maps, blocks and orientations use a sheet and a tile, both families | new `packages/core/src/blockEdit/artUsage.ts`; `packages/core/src/blockEdit/usage.ts` | High (a missing map would not fail a check) | `packages/core/test/blockEdit` | - |
+| 7a-3 | Pixel planner, both families: GBA through row 6a's writer, GBC's 2-bit grey sheets through `gbcSheet.ts` | new `packages/core/src/edit/tilesetArt.ts`, new `packages/core/src/gbc/edit/tilesetArt.ts`; `packages/core/src/blockEdit/gbcSheet.ts`, `packages/core/src/load/tilesets.ts` | High (subject writes) | `packages/core/test/edit packages/core/test/gbc/edit packages/core/test/blockEdit packages/core/test/load` | 6a, 7a-2 |
+| 7a-4 | Plan and commit routes, both families: owner check against staged block edits, cache refresh without a reload | new `packages/server/src/tilesetArtRoutes.ts`; `packages/server/src/{tilesetOverlay,index,gbcRoutes,gbcEditRoutes}.ts` | High (subject writes, save ownership) | `packages/server/test/tilesetArtRoutes.test.ts packages/server/test/tilesetOverlay.test.ts` | 7a-3 |
+| 7a-5 | The window, its save dialog and "Edit pixels" in the block editor, both families | new `packages/ui/src/shared/{TilesetArtDialog.tsx,TilesetSaveDialog.tsx,useTilesetArt.ts}`; `packages/ui/src/shared/BlockEditorDialog.tsx`, `packages/ui/src/shared/blockEditor/useBlockEditor.ts` | High (save and discard) | `packages/ui/test/shared` | 7a-1, 7a-4 |
+| 7b-1 | Palette editor with 5-bit quantising, generic, shared with Plan 15b's row 15-7a | new `packages/ui/src/shared/{rgb5.ts,PaletteEditor.tsx}`; `packages/ui/src/styles/editors.css` | Medium | `packages/ui/test/shared/{rgb5.test.ts,PaletteEditor.test.tsx}` | - |
+| 7b-2 | GBC: the file and position each colour comes from, the maps that show it, and the `RGB` line writer. GBA reads its colours straight from the tileset's `.pal` files | new `packages/core/src/gbc/load/paletteSource.ts`, new `packages/core/src/gbc/write/palPatch.ts`; `packages/core/src/gbc/load/palette.ts` | High (parsing, subject writes) | `packages/core/test/gbc/load packages/core/test/gbc/write` | - |
+| 7b-3 | Colours, and GBC palette-map choices, in the planners of row 7a-3 | `packages/core/src/edit/tilesetArt.ts`, `packages/core/src/gbc/edit/tilesetArt.ts`, `packages/core/src/blockEdit/artUsage.ts`, `packages/core/src/gbc/project.ts` | High (subject writes) | `packages/core/test/edit packages/core/test/gbc/edit packages/core/test/blockEdit packages/core/test/gbc/project.test.ts` | 7a-3, 7b-2 |
+| 7b-4 | The palette tab, both families, through the routes and the save dialog | `packages/server/src/{tilesetArtRoutes,gbcRoutes}.ts`, `packages/ui/src/shared/{TilesetArtDialog.tsx,TilesetSaveDialog.tsx,useTilesetArt.ts}` | High (subject writes) | `packages/server/test/tilesetArtRoutes.test.ts packages/ui/test/shared` | 7a-5, 7b-1, 7b-3 |
 | 7c | FireRed terrain and encounter-type fields in the block editor's field spec, from the profile masks. GBC has no such attribute | `packages/core/src/load/tilesetData.ts`, `packages/core/src/blockEdit/{gbaPatch,gbaOps}.ts`, `packages/server/src/blockEditRoutes.ts`, `packages/ui/src/gba/adapter.tsx`, `packages/ui/src/shell/adapter.ts`, `packages/ui/src/shared/BlockEditorDialog.tsx`; tests on a scratch copy of the pokefirered reference | High (subject writes) | `packages/core/test/blockEdit packages/server/test/blockEditRoutes.test.ts packages/ui/test/shared/BlockEditorDialog.test.tsx` | - |
 | 8a | GBA resize: the shared change types, anchor and fill rules; `layouts.json`, `map.bin`, and the events and connection offsets of every map on the layout and its neighbours; the refusals | new `packages/core/src/edit/{layoutChange,resizeGrid,layouts}.ts`; tests | High (subject writes) | `packages/core/test/edit` | - |
 | 8b | GBC resize: `.blk`, the `map_const` line of every map on it, events, and connection offsets in `attributes.asm` | new `packages/core/src/gbc/edit/layouts.ts`; `packages/core/src/gbc/write/{attributesPatch,mapListPatch}.ts`, `packages/core/src/gbc/edit/newMap.ts` (exports its size limit); tests | High (subject writes) | `packages/core/test/gbc/edit packages/core/test/gbc/write` | 8a |
@@ -76,7 +91,13 @@ New files only; the files each row modifies are in its row.
 | File | Responsibility | Row |
 |---|---|---|
 | `packages/core/src/write/{indexedPng,pal}.ts` | Indexed `tiles.png` and JASC `.pal` writing. The `.bin` writers are `core/src/blockEdit/gbaPatch.ts` | 6a |
-| `packages/core/src/edit/tileset.ts` (provisional) | Tile-pixel and palette edits; their own spec names the final files. Metatile composition and attributes are in `core/src/blockEdit/` | 7a, 7b |
+| `packages/ui/src/shared/{pixelTools.ts,PixelEditor.tsx}` | Pixel tools and editor, generic (shared with Plan 15b) | 7a-1 |
+| `packages/ui/src/shared/{rgb5.ts,PaletteEditor.tsx}` | 5-bit colours and palette editor, generic (shared with Plan 15b) | 7b-1 |
+| `packages/core/src/blockEdit/artUsage.ts` | Who uses a sheet, a tile, a palette file | 7a-2, 7b-3 |
+| `packages/core/src/edit/tilesetArt.ts`, `packages/core/src/gbc/edit/tilesetArt.ts` | The change and plan types, and the pixel and palette planners. Metatile composition and attributes are in `core/src/blockEdit/` | 7a-3, 7b-3 |
+| `packages/core/src/gbc/load/paletteSource.ts`, `packages/core/src/gbc/write/palPatch.ts` | Where a GBC colour comes from, and the `RGB` line writer | 7b-2 |
+| `packages/server/src/tilesetArtRoutes.ts` | Read, plan and commit routes for tile and palette edits | 7a-4, 7b-4 |
+| `packages/ui/src/shared/{TilesetArtDialog.tsx,TilesetSaveDialog.tsx,useTilesetArt.ts}` | The window, its undo stack and its save dialog | 7a-5, 7b-4 |
 | `packages/core/src/edit/layoutChange.ts` | The change, plan and report types both families share | 8a |
 | `packages/core/src/edit/resizeGrid.ts` | Anchor, fill and offset rules, both families | 8a |
 | `packages/core/src/edit/layouts.ts` | GBA resize, border size, tilesets, layout switch and delete | 8a, 8c, 8e, 8f, 8g |
@@ -98,8 +119,8 @@ The indexed `tiles.png` writer and the `.pal` writer (row 6a), built once and sh
 
 Tile pixel editing and palette editing (rows 7a and 7b, shared with Plan 15b) and the FireRed attribute fields (row 7c). Metatile composition, behaviour, layer type, the usage warning and cache invalidation are in the block editor (`ui/src/shared/BlockEditorDialog.tsx`, `core/src/blockEdit/`).
 
-- Edit tile pixels (row 7a). Its own spec and interview settle the tools, undo, how a sheet edit is staged and owned, and GBC's 2-bit sheets.
-- Edit palettes as 16 colours; colours are GBA BGR555, so the editor must quantise to 5 bits per channel and show the quantised value. A colour picker offering 24-bit precision that silently rounds is a lie about what the hardware will show.
+- Edit tile pixels (row 7a). The [pixel and palette editor spec](../specs/2026-12-24-pokemap-plan-3-pixel-palette-editor-design.md) settles the tools, undo, how a sheet edit is staged and owned, and GBC's 2-bit sheets.
+- Edit palettes as 16 colours on GBA and as 4 on GBC, where the tile's palette-map choice is edited too (row 7b); colours are BGR555 in both, so the editor must quantise to 5 bits per channel and show the quantised value. A colour picker offering 24-bit precision that silently rounds is a lie about what the hardware will show.
 - Before a save, the save dialog names every map that uses the edited tileset.
 - On FireRed, edit the terrain and encounter-type attributes in the block editor's field spec, read from the profile masks, never hardcoded (row 7c).
 - Only if the whole-cache clear (`pngCache.clear()` on every overlay change, `server/src/index.ts`) measures as a stall after a tileset edit: invalidate by tileset instead, with a test that a layout on another tileset keeps its cached image. With 1,020 layouts, re-rendering everything is a several-second stall.
