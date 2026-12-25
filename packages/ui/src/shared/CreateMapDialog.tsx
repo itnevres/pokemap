@@ -99,14 +99,16 @@ export interface CreateMapDialogProps {
   onSize(size: MapSize | null): void;
   onClose(): void;
   onCreated(result: CreatedMap): void;
+  /** Set while a request runs, so the host does not close or re-pick the dialog under its answer. */
+  busyRef?: { current: boolean };
 }
 
 /** A non-modal panel, so the ghost on the canvas stays draggable while it is open. */
-export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onSize, onClose, onCreated }: CreateMapDialogProps) {
+export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onSize, onClose, onCreated, busyRef: hostBusy }: CreateMapDialogProps) {
   useRestoreFocus();
   const [loaded, setLoaded] = useState<{ options: CreateMapOptions; sides: EdgeSide[] } | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [copySize, setCopySize] = useState<{ map: string; size: MapSize } | null>(null);
+  const [copySize, setCopySize] = useState<{ map: string; size: MapSize; border: unknown } | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -129,6 +131,7 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
     if (sides?.length && !sides.includes(side as EdgeSide)) onSide(sides[0]!);
   }, [sides, side, onSide]);
 
+  useEffect(() => { panel.current?.focus(); }, []);
   const ready = loaded !== null;
   useEffect(() => { if (ready) panel.current?.querySelector<HTMLElement>("select, input")?.focus(); }, [ready]);
 
@@ -138,7 +141,7 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
     if (!fromMap) return;
     let live = true;
     optionsFor(fromMap).then(
-      (o) => { if (live) setCopySize({ map: fromMap, size: o.size }); },
+      (o) => { if (live) setCopySize({ map: fromMap, size: o.size, border: o.header.border }); },
       (e: unknown) => { if (live) setError(errorMessage(e)); });
     return () => { live = false; };
   }, [fromMap]);
@@ -146,13 +149,16 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
   const positive = (v: string | undefined) => (/^[1-9]\d*$/.test(v ?? "") ? Number(v) : null);
   const width = copy ? (copySize?.map === fromMap ? copySize.size.width : null) : positive(values.width);
   const height = copy ? (copySize?.map === fromMap ? copySize.size.height : null) : positive(values.height);
+  // A copy keeps its source's border unless the person types one, so that is the default to show and compare with.
+  const shown = loaded && copy && copySize?.map === fromMap
+    ? { ...loaded.options, header: { ...loaded.options.header, border: copySize.border } } : loaded?.options;
   useEffect(() => { onSize(width === null || height === null ? null : { width, height }); }, [width, height, onSize]);
 
   // The constants follow the name until the person writes their own.
   const all: Record<string, string> = { ...spec.constants(values.name ?? ""), ...values, side, offset };
-  const fields = loaded ? createMapFields(spec, loaded.options, all, loaded.sides) : [];
-  const valid = loaded !== null && loaded.sides.includes(side as EdgeSide) && fields.every((f) => complete(f, all[f.key] ?? ""));
-  const form = valid ? spec.form(all, loaded.options, { neighbour: map, side: side as EdgeSide, offset: Number(offset) }) : null;
+  const fields = loaded ? createMapFields(spec, shown!, all, loaded.sides) : [];
+  const valid = loaded !== null && width !== null && height !== null && loaded.sides.includes(side as EdgeSide) && fields.every((f) => complete(f, all[f.key] ?? ""));
+  const form = valid ? spec.form(all, shown!, { neighbour: map, side: side as EdgeSide, offset: Number(offset) }) : null;
   const key = JSON.stringify(form);
 
   // Any change to what would be sent, from a field or from the ghost, retires the review.
@@ -161,6 +167,8 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
 
   const set = (field: string, value: string) => {
     setError(null);
+    sequence.current++;
+    setReview(null);
     if (field === "side") onSide(value as EdgeSide);
     else if (field === "offset") onOffset(value);
     else setValues((v) => ({ ...v, [field]: value }));
@@ -169,7 +177,8 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
   const run = async (work: () => Promise<void>) => {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setError(null);
-    try { await work(); } finally { busyRef.current = false; setBusy(false); }
+    if (hostBusy) hostBusy.current = true;
+    try { await work(); } finally { busyRef.current = false; setBusy(false); if (hostBusy) hostBusy.current = false; }
   };
 
   const reviewFiles = () => run(async () => {
@@ -228,7 +237,7 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
   };
 
   const control = (field: FieldSpec) => {
-    const header = field.key.startsWith("header.") ? String(loaded!.options.header[field.key.slice("header.".length)] ?? "") : "";
+    const header = field.key.startsWith("header.") ? String(shown!.header[field.key.slice("header.".length)] ?? "") : "";
     let value = all[field.key] ?? header;
     if (field.locked) value = String((field.key === "width" ? width : height) ?? "");
     if (field.kind !== "select") {
@@ -247,7 +256,7 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
 
   return (
     <form ref={panel} className="save-dialog create-map-dialog" role="dialog" aria-label={`Add a map next to ${map}`}
-      onKeyDown={onKeyDown} onSubmit={(e) => { e.preventDefault(); void reviewFiles(); }}>
+      tabIndex={-1} onKeyDown={onKeyDown} onSubmit={(e) => { e.preventDefault(); void reviewFiles(); }}>
       <h2 className="save-dialog__title">Add a map next to {map}</h2>
       {!loaded && !error && <p className="save-dialog__loading">Loading...</p>}
       {loaded && loaded.sides.length === 0 && <p role="status">Every side of {map} already has a connection.</p>}
@@ -281,7 +290,7 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
 export function CreatedMapDialog({ result, onClose }: { result: CreatedMap; onClose(): void }) {
   useRestoreFocus();
   return (
-    <div className="warp-modal">
+    <div className="warp-modal__backdrop">
       <div className="save-dialog warp-modal__panel" role="dialog" aria-modal="true" aria-label="Map created"
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } else trapDialogFocus(e); }}>
         <h2 className="save-dialog__title">Map created</h2>

@@ -223,6 +223,8 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
       if (hasSize(p)) {
         if (!mapFilter && !adapter.drawnByDefault(p)) setRevealed((old) => (old.has(p.map) ? old : new Set(old).add(p.map)));
         setJumpHighlight({ map: p.map, token: jumpToken });
+        // A map picked in the tree is the selected one, so the world bar's buttons work from the keyboard.
+        setSelected(new Set([p.map]));
       }
     }
     const name = pendingJumpFit.current;

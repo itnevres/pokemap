@@ -62,7 +62,8 @@ export function Root() {
   // A written map reloads the shell as an open does; a server that could not reload has nothing new to serve.
   const onMapCreated = (result: CreatedMap) => {
     setCreated(result);
-    if (!result.reopenRequired) onOpened(current);
+    // Bumps the latest project, not this closure's: a switch may have landed while the commit was pending.
+    if (!result.reopenRequired) setOpened((o) => ({ info: o?.info ?? current, gen: (o?.gen ?? 0) + 1 }));
   };
 
   return (

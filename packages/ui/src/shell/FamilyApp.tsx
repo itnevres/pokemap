@@ -262,16 +262,17 @@ export function FamilyApp({ adapter, switcher, onMapCreated }: FamilyAppProps) {
   // 14C-9: the create dialog and the canvas ghost share the side and offset held here.
   const [creating, setCreating] = useState<{ map: string; side: EdgeSide | ""; offset: string } | null>(null);
   const [newSize, setNewSize] = useState<MapSize | null>(null);
-  const addMap = useCallback((map: string) => setCreating({ map, side: "", offset: "0" }), []);
+  const committing = useRef(false);
+  const addMap = useCallback((map: string) => { if (!committing.current) setCreating({ map, side: "", offset: "0" }); }, []);
   const setSide = useCallback((side: EdgeSide) => setCreating((c) => c && { ...c, side }), []);
   const setOffset = useCallback((offset: string) => setCreating((c) => c && { ...c, offset }), []);
   const newMap = useMemo((): EdgeGhostSlot => ({
     state: creating?.side && newSize
       ? { map: creating.map, side: creating.side, offset: Math.trunc(Number(creating.offset)) || 0, ...newSize }
       : null,
-    onPick: (map, side) => setCreating((c) => (c?.map === map ? { ...c, side } : { map, side, offset: "0" })),
-    onOffset: (offset) => setOffset(String(offset)),
-    onCancel: () => setCreating(null),
+    onPick: (map, side) => !committing.current && setCreating((c) => (c?.map === map ? { ...c, side } : { map, side, offset: "0" })),
+    onOffset: (offset) => { if (!committing.current) setOffset(String(offset)); },
+    onCancel: () => { if (!committing.current) setCreating(null); },
   }), [creating, newSize, setOffset]);
 
   const slots: ShellSlots = {
@@ -426,7 +427,7 @@ export function FamilyApp({ adapter, switcher, onMapCreated }: FamilyAppProps) {
           {creating && adapter.createMap && (
             <CreateMapDialog key={creating.map} spec={adapter.createMap} map={creating.map} side={creating.side}
               offset={creating.offset} onSide={setSide} onOffset={setOffset} onSize={setNewSize}
-              onClose={() => setCreating(null)}
+              onClose={() => setCreating(null)} busyRef={committing}
               onCreated={(result) => { setCreating(null); onMapCreated?.(result); }} />
           )}
         </main>

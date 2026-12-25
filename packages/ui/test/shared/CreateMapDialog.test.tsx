@@ -138,8 +138,25 @@ describe("CreateMapDialog", () => {
     expect(posted.at(-1)!.body).toEqual(form);
     change("Contents", "copy");
     change("Copy from", "Gate");
+    await waitFor(() => expect((screen.getByLabelText("Width") as HTMLInputElement).value).toBe("4"));
     await reviewed();
     expect(posted.at(-1)!.body).toEqual({ ...form, source: { kind: "copy", fromMap: "Gate" } });
+  });
+
+  it("GBC: a copy shows its source's border and sends a typed one that equals the neighbour's", async () => {
+    const posted = server(gbcOptions);
+    vi.mocked(fetch).mockImplementationOnce(() => reply(gbcOptions)).mockImplementationOnce(() => reply({ map: { connections: [] } }))
+      .mockImplementationOnce(() => reply({ ...gbcOptions, header: { ...gbcOptions.header, border: 9 } }));
+    await open(gbcCreateMap);
+    change("Name", "Copy");
+    change("Contents", "copy");
+    change("Copy from", "Gate");
+    await waitFor(() => expect((screen.getByLabelText("Border block") as HTMLInputElement).value).toBe("9"));
+    change("Border block", "5");
+    await reviewed();
+    expect(posted.at(-1)!.body.header).toEqual({ border: 5 });
+    change("Border block", "");
+    expect(screen.queryByRole("region", { name: "Planned files" })).toBeNull();
   });
 
   it("clears the review on any edit, and refusals block Create", async () => {
