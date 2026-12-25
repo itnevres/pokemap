@@ -285,11 +285,13 @@ export function MapEditingWorkspace({ active = true, mapName, data, editSession,
           onEditBlock={blockEditorSpec && mapName !== null && "blockCheck" in editSession ? onPaletteEditBlock : undefined}
         />
       )}
+      <div className="edit-rail__lower">
       {patterns && data && <PatternPanel key={`patterns:${mapName ?? ""}`} family="gba" library={patterns} brush={currentStamp} onLoad={setCurrentStamp} tilesetFiles={data.tilesetFiles} split={data.split} />}
       {terrain && data && <TerrainPanel key={`terrain:${mapName ?? ""}`} family="gba" library={terrain} tilesetFiles={data.tilesetFiles} split={data.split} selectedId={terrainSel.brushId} mode={terrainSel.mode} onBrush={setTerrainBrush} thumbnailSrc={(id) => `/api/metatile/${encodeURIComponent(data.layout.name)}/${id}.png`} onSelect={(id) => { setTerrainSel((s) => ({ ...s, brushId: id })); if (id !== null) { placement.clear(); setActiveToolKind("terrain"); } }} onMode={(mode) => setTerrainSel((s) => ({ ...s, mode }))} editorContext={{ stamp: currentStamp }} />}
       <AddEventBar ref={placement.barRef} placing={placement.placing} onToggle={placement.onToggle}
         disabled={addDisabled} />
       <EventInspector indicatorSource={currentMap} mapName={mapName ?? undefined} onEditIndicator={(edit) => { editing.setIndicatorEdit(edit); setIndicatorOpen(true); }} selected={selectedEvent} onMove={"createEvent" in editSession ? onTrackedMove : onMoveEventFromInspector} onDelete={ref => trackEdit(() => onDeleteEvent(ref))} onDuplicate={onDuplicate} duplicateDisabledReason={duplicateDisabledReason} />
+      </div>
     </>
   );
   return (

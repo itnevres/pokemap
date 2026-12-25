@@ -128,8 +128,9 @@
 }
 
 /* Plan 9 (D4): one 272px right-hand rail for both families -- [collision palette, Collision tool only] over the
-   metatile palette (takes the spare height, scrolls inside) over the event inspector (at most half the height,
-   scrolls inside); the canvas keeps the rest of the row. min-width: 0 on every flex child so long text cannot
+   metatile palette (takes the spare height, scrolls inside, never under 160px) over .edit-rail__lower (patterns,
+   terrain, event inspector: at most half the height, scrolls inside). The rail itself scrolls only when even the
+   minimums do not fit. The canvas keeps the rest of the row. min-width: 0 on every flex child so long text cannot
    widen the rail (LESSONS: React / UI Patterns). */
 .edit-rail {
   width: 272px; /* Plan 9F: 2 x 128 px columns + 2 px rule + thin scrollbar + 1 px border. */
@@ -138,6 +139,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
   border-left: 1px solid var(--border);
   background: var(--bg-panel);
 }
@@ -151,22 +153,42 @@
 .edit-rail > .metatile-palette {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 0;
+  min-height: auto; /* content minimum: pinned header + the scroll area's 160px */
 }
 
 .edit-rail > .gbc-metatile-palette {
   width: auto;
   flex: 1 1 0;
   min-width: 0;
-  min-height: 0;
+  min-height: auto;
   border-left: none;
 }
 
-.edit-rail > .event-inspector {
-  width: auto;
+.edit-rail .palette__scroll {
+  min-height: 160px;
+}
+
+.edit-rail__lower {
   flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 96px;
   max-height: 50%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--border);
+}
+
+/* The wrapper scrolls; its panels keep their natural height, so none is squeezed to nothing or overlaps. */
+.edit-rail__lower > * {
+  flex-shrink: 0;
+}
+
+.edit-rail__lower > .event-inspector {
+  width: auto;
+  min-width: 0;
+  overflow: visible;
   border-left: none;
   border-top: 1px solid var(--border);
 }
