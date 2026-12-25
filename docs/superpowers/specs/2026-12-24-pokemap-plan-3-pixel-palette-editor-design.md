@@ -1,6 +1,6 @@
 # Plan 3 pixel and palette editor design: rows 7a and 7b
 
-Design spec for the tile-pixel editor (row 7a) and the palette editor (row 7b) of [Plan 3](../plans/plan-03-data-editors.md), in both families. It builds on row 6a's two writers, specified in the [layout editor spec](2026-12-23-pokemap-plan-3-layout-editor-design.md), and shares its generic parts with the town-map art of [Plan 15b](2026-12-09-pokemap-plan-15b-town-map-tools-design.md).
+Design spec for the tile-pixel editor (row 7a) and the palette editor (row 7b) of [Plan 3](../plans/plan-03-data-editors.md), in both families. It builds on row 6a's two writers, which are merged (#173) and specified in the [layout editor spec](2026-12-23-pokemap-plan-3-layout-editor-design.md), and shares its generic parts with the town-map art of [Plan 15b](2026-12-09-pokemap-plan-15b-town-map-tools-design.md).
 
 Measurements are read-only, taken 2026-12-24 at master `41882865` on the two subjects in `pokemap.config.json` (`game` for GBA, PerfPlus for GBC) and some reference checkouts. Paths are repo-relative; `core/`, `server/` and `ui/` mean `packages/<name>/src/`. Anything that does not exist yet is marked **(new)**.
 
@@ -227,7 +227,7 @@ Block and tile use is read through the overlay and the staged grids, so a block 
 
 - 16 colours per tile. On an 8-bit sheet the same 16 indices are offered, since the build drops the rest. Indices past the end of the sheet's `PLTE` are not offered, because `encodeIndexedPng` refuses an index with no `PLTE` entry and P14 keeps the `PLTE` as it is; no sheet of the subject's tilesets is affected today.
 - Written by `encodeIndexedPng` (row 6a), keeping the source's depth, palette and extra chunks.
-- **`encodeIndexedPng` covers depth 4 and 8 only**, and so does `readIndexedPng` (`core/load/png.ts`), which it reads with. That is enough here: every GBA tile sheet is one or the other. A 2-bit indexed PNG needs both functions extended. **Plan 15b's row 15-5a does that**, since 15b's W1 and its image tests already ask for depth 2. If row 6a is built first, 15-5a shrinks to this extension and is not dropped. No row of this spec needs it. GBC's 2-bit sheets are grey, not indexed, and have their own writer.
+- **`encodeIndexedPng` covers depth 4 and 8 only**, and so does `readIndexedPng` (`core/load/png.ts`), which it reads with. That is enough here: every GBA tile sheet is one or the other. A 2-bit indexed PNG needs both functions extended. **Plan 15b's row 15-5a does that**, since 15b's W1 and its image tests already ask for depth 2. Row 6a is merged, so 15-5a shrinks to this extension; it is not dropped. No row of this spec needs it. GBC's 2-bit sheets are grey, not indexed, and have their own writer.
 - A tile past the part of the sheet that the layout loads has no tile number and is not offered.
 
 ### GBC
@@ -277,9 +277,9 @@ The pixel tab uses the edited colours at once, and the palette tab shows the cur
 
 | Part | File | Built by |
 |---|---|---|
-| Indexed PNG writer, depth 4 and 8 | `core/write/indexedPng.ts` **(new)** | row 6a |
+| Indexed PNG writer, depth 4 and 8 | `core/write/indexedPng.ts` | row 6a, merged (#173) |
 | Its extension to depth 2 | `core/write/indexedPng.ts`, `core/load/png.ts` | Plan 15b's row 15-5a |
-| JASC `.pal` writer | `core/write/pal.ts` **(new)** | row 6a |
+| JASC `.pal` writer | `core/write/pal.ts` | row 6a, merged (#173) |
 | Tools and their undo entries | `ui/shared/pixelTools.ts` **(new)** | row 7a-1 |
 | Pixel editor | `ui/shared/PixelEditor.tsx` **(new)** | row 7a-1 |
 | Palette editor and 5-bit conversion | `ui/shared/PaletteEditor.tsx`, `ui/shared/rgb5.ts` **(new)** | row 7b-1 |
@@ -300,7 +300,7 @@ Every row is one change. High rows carry mutation checks. "After" lists what mus
 |---|---|---|---|---|---|
 | 7a-1 | Pixel editor and tools, generic | `ui/shared/pixelTools.ts`, `ui/shared/PixelEditor.tsx` **(new)**; `ui/styles/editors.css` | Medium | `packages/ui/test/shared/pixelTools.test.ts`, `packages/ui/test/shared/PixelEditor.test.tsx` **(new)** | - |
 | 7a-2 | Use of art files, both families: maps and tilesets per sheet, and blocks, orientations and maps per tile, through overlay and staged grids | `core/blockEdit/artUsage.ts` **(new)**; `core/blockEdit/usage.ts` (exports what it shares) | High (a missing map would fail no check) | `packages/core/test/blockEdit/artUsage.test.ts` **(new)**, `packages/core/test/blockEdit/usage.test.ts` | - |
-| 7a-3 | Pixel planner, both families, with the conversion of an RGBA GBC sheet | `core/edit/tilesetArt.ts`, `core/gbc/edit/tilesetArt.ts` **(new)**; `core/blockEdit/gbcSheet.ts`; `core/load/tilesets.ts` (reads whether a tileset has a `.callback`) | High (subject writes) | `packages/core/test/edit/tilesetArt.test.ts`, `packages/core/test/gbc/edit/tilesetArt.test.ts` **(new)**, `packages/core/test/blockEdit/gbcSheet.test.ts`, `packages/core/test/load` | 6a, 7a-2 |
+| 7a-3 | Pixel planner, both families, with the conversion of an RGBA GBC sheet | `core/edit/tilesetArt.ts`, `core/gbc/edit/tilesetArt.ts` **(new)**; `core/blockEdit/gbcSheet.ts`; `core/load/tilesets.ts` (reads whether a tileset has a `.callback`) | High (subject writes) | `packages/core/test/edit/tilesetArt.test.ts`, `packages/core/test/gbc/edit/tilesetArt.test.ts` **(new)**, `packages/core/test/blockEdit/gbcSheet.test.ts`, `packages/core/test/load` | 7a-2 |
 | 7a-4 | Routes (resolved colours only, palette changes refused), owner check and cache refresh | `server/tilesetArtRoutes.ts` **(new)**; `server/tilesetOverlay.ts`, `server/index.ts`, `server/gbcRoutes.ts`, `server/gbcEditRoutes.ts` | High (subject writes, ownership) | `packages/server/test/tilesetArtRoutes.test.ts` **(new)**, `packages/server/test/tilesetOverlay.test.ts` | 7a-3 |
 | 7a-5 | The window, its save dialog and "Edit pixels" in the block editor | `ui/shared/TilesetArtDialog.tsx`, `ui/shared/TilesetSaveDialog.tsx`, `ui/shared/useTilesetArt.ts` **(new)**; `ui/shared/BlockEditorDialog.tsx`, `ui/shared/blockEditor/useBlockEditor.ts` | High (save and discard) | `packages/ui/test/shared/TilesetArtDialog.test.tsx`, `packages/ui/test/shared/TilesetSaveDialog.test.tsx` **(new)**, `packages/ui/test/shared/BlockEditorDialog.test.tsx`, `packages/ui/test/shared/useBlockEditor.test.tsx` | 7a-1, 7a-4 |
 | 7b-1 | Palette editor and 5-bit conversion, generic | `ui/shared/rgb5.ts`, `ui/shared/PaletteEditor.tsx` **(new)**; `ui/styles/editors.css` | Medium | `packages/ui/test/shared/rgb5.test.ts`, `packages/ui/test/shared/PaletteEditor.test.tsx` **(new)** | - |
@@ -308,7 +308,7 @@ Every row is one change. High rows carry mutation checks. "After" lists what mus
 | 7b-3 | Colours and palette choices in the planners; maps per palette file and slot | `core/edit/tilesetArt.ts`, `core/gbc/edit/tilesetArt.ts`, `core/blockEdit/artUsage.ts`, `core/gbc/project.ts` (`forgetPalettes`) | High (subject writes) | the tests of 7a-2 and 7a-3, `packages/core/test/gbc/project.test.ts` | 7a-3, 7b-2 |
 | 7b-4 | The palette tab; colours, their sources and palette choices through routes and save dialog | `server/tilesetArtRoutes.ts`, `server/gbcRoutes.ts`, `ui/shared/TilesetArtDialog.tsx`, `ui/shared/TilesetSaveDialog.tsx`, `ui/shared/useTilesetArt.ts` | High (subject writes) | the tests of 7a-4 and 7a-5 | 7a-5, 7b-1, 7b-3 |
 
-**Order.** 6a, 7a-1, 7a-2, 7b-1 and 7b-2 can start at once. Then 7a-3, 7a-4, 7a-5, which delivers pixel editing in both families. Then 7b-3 and 7b-4.
+**Order.** Row 6a is merged (#173). 7a-1, 7a-2, 7b-1 and 7b-2 can start at once. Then 7a-3, 7a-4, 7a-5, which delivers pixel editing in both families. Then 7b-3 and 7b-4.
 
 **What the tests must show.**
 
