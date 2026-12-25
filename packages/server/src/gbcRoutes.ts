@@ -74,6 +74,8 @@ import { warmEach, type WarmResult } from "./warmUp.js";
 import { createGbcEditRoutes } from "./gbcEditRoutes.js";
 import { sidecarRoutes } from "./sidecarRoutes.js";
 import { patternRoutes } from "./patternRoutes.js";
+import { regionMapRoutes, GBC_REGION_MAP_INPUTS } from "./regionMapRoutes.js";
+import { loadGbcRegionMap, renderGbcRegionMapPage } from "@pokemap/core/gbc/load/regionMap";
 import { mapCreateRoutes } from "./mapCreateRoutes.js";
 import { planNewGbcMap } from "@pokemap/core/gbc/edit/newMap";
 import { newGbcMapOptions } from "@pokemap/core/gbc/edit/newMapOptions";
@@ -405,6 +407,9 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
   // Plan 14A task 14A-3: the pattern LIBRARY routes both families share
   // (`pokemap/patterns.json`), mounted once next to `sidecarRoute`.
   const patternRoute = patternRoutes({ root: proj.root, family: "gbc" });
+  const regionMapRoute = regionMapRoutes({
+    root: proj.root, inputs: GBC_REGION_MAP_INPUTS, load: loadGbcRegionMap, render: renderGbcRegionMapPage,
+  });
   // Plan 14B task 14B-3: the terrain brush LIBRARY routes both families share
   // (`pokemap/terrain-brushes.json`), mounted once next to `patternRoute`.
   const terrainRoute = terrainRoutes({ root: proj.root, family: "gbc" });
@@ -582,6 +587,7 @@ export function createGbcProjectHandler(root: string, hooks: AddEventHooks & { d
 
       // Plan 14A task 14A-3: the pattern LIBRARY routes (list/create/rename/delete).
       if (patternRoute(req, url, send)) return;
+      if (regionMapRoute(req, res, url, send)) return;
       if (mapCreateRoute(req, url, send)) return;
       // Plan 14B task 14B-3: the terrain brush LIBRARY routes (list/create/replace/rename/delete).
       if (terrainRoute(req, url, send)) return;
