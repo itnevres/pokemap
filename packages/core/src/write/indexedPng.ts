@@ -69,13 +69,14 @@ export function encodeIndexedPng(source: Buffer, next: { indices: Uint8Array; pa
   const { indices, palette } = next;
   if (indices.length !== width * height) refuse(`expected ${width * height} pixels, got ${indices.length}`);
   if (palette.length !== image.palette.length) refuse(`expected ${image.palette.length} colours, got ${palette.length}`);
-  const samePalette = palette.every((c, i) => sameColour(c, image.palette[i]!));
-  if (samePalette && indices.every((v, i) => v === image.indices[i])) return source;
-
+  // Before the identity return: the reader accepts indices with no palette entry.
   const depth = source[24]!;
   const limit = Math.min(palette.length, 1 << depth);
   const bad = indices.findIndex((v) => v >= limit);
   if (bad >= 0) refuse(`pixel ${bad} has index ${indices[bad]}; depth ${depth} with ${palette.length} colours allows 0-${limit - 1}`);
+  const samePalette = palette.every((c, i) => sameColour(c, image.palette[i]!));
+  if (samePalette && indices.every((v, i) => v === image.indices[i])) return source;
+
   if (palette.some((c) => [c.r, c.g, c.b].some((n) => !Number.isInteger(n) || n < 0 || n > 255))) {
     refuse("colour components must be whole numbers from 0 to 255");
   }

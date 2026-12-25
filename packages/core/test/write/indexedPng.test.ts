@@ -119,6 +119,8 @@ describe("encodeIndexedPng", () => {
     const trimmed = Buffer.concat([PNG_SIGNATURE, ...pngChunks(short.png).map((c) =>
       c.type === "PLTE" ? chunk("PLTE", c.bytes.subarray(8, 8 + 30)) : c.bytes)]);
     bad(trimmed, { indices: Uint8Array.from([10, 0, 0, 0]), palette: colours(10) }, /index 10/);
+    // Nothing edited, but the source itself holds that index.
+    bad(trimmed, readIndexedPng(trimmed), /index /);
 
     const corrupt = Buffer.from(png);
     corrupt[corrupt.length - 1]! ^= 1;
