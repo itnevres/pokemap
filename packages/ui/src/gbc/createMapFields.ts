@@ -28,6 +28,6 @@ export const gbcCreateMap: CreateMapSpec = {
       ? { kind: "copy", fromMap: v.fromMap! }
       : { kind: "blank", width: Number(v.width), height: Number(v.height), tileset: v.tileset! },
     ...changedHeader(v, o, (key, value) => (key === "border" ? Number(value) : value)),
-    connection: { neighbour, direction: DIRECTIONS[side], offset },
+    connection: { neighbour, direction: DIRECTIONS[side], offset: -offset },
   }),
 };

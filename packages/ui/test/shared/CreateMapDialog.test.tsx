@@ -202,14 +202,17 @@ describe("the app", () => {
     fireEvent.click(await screen.findByRole("button", { name: "World" }));
     const add = await screen.findByRole("button", { name: "Add adjacent map" }) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
-    fireEvent.click(document.querySelector("canvas.world-canvas__stage")!, { clientX: 400, clientY: 300 });
-    await waitFor(() => expect(add.disabled).toBe(false));
+    // The sidecar's view puts the world origin at the canvas corner; retried until the placements have loaded.
+    await waitFor(() => {
+      fireEvent.click(document.querySelector("canvas.world-canvas__stage")!, { clientX: 5, clientY: 5 });
+      expect(add.disabled).toBe(false);
+    });
 
     fireEvent.click(await screen.findByRole("button", { name: "Add a map to the east of Town" }));
     await screen.findByLabelText("Name");
     expect((screen.getByLabelText("Side") as HTMLSelectElement).value).toBe("right");
     const ghost = () => screen.getByRole("slider", { name: "New map to the east of Town" });
-    fireEvent.keyDown(ghost(), { key: "ArrowDown" });
+    fireEvent.keyDown(await screen.findByRole("slider"), { key: "ArrowDown" });
     expect((screen.getByLabelText("Offset") as HTMLInputElement).value).toBe("1");
     change("Offset", "-4");
     expect(ghost().getAttribute("aria-valuenow")).toBe("-4");
