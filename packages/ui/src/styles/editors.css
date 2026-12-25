@@ -671,7 +671,7 @@
 .edit-rail > .header-panel {
   flex: 0 1 auto;
   min-width: 0;
-  min-height: 0;
+  min-height: 32px;
   max-height: 40%;
   overflow-y: auto;
   border-bottom: 1px solid var(--border);
