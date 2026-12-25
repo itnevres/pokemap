@@ -391,6 +391,21 @@ describe("planGbaResize refusals", () => {
     expectRefused(plan(root, 5, 3), ["BROKEN_PATH"]);
   });
 
+  it("SHARED_GRID names every other layout that uses the same map.bin", () => {
+    const shared = "data/layouts/MAIN/map.bin";
+    const { root: two } = build((s) => { s.layouts[2]!.blockdata_filepath = shared; });
+    const p = plan(two, 5, 3);
+    expectRefused(p, ["SHARED_GRID"]);
+    expect(p.refusals[0]!.subject).toBe("MAIN_Layout");
+    expect(p.refusals[0]!.message).toBe(
+      "MAIN_Layout shares its block file data/layouts/MAIN/map.bin with another layout: WEST_Layout. A resize would change those blocks too.");
+
+    const { root: three } = build((s) => { s.layouts[0]!.blockdata_filepath = shared; s.layouts[2]!.blockdata_filepath = shared; });
+    const q = plan(three, 5, 3);
+    expectRefused(q, ["SHARED_GRID"]);
+    expect(q.refusals[0]!.message).toContain("with other layouts: NORTH_Layout, WEST_Layout.");
+  });
+
   it("GENERATED_UNREADABLE when a file cannot take or show the change", () => {
     // Two "width" keys: the splice changes the first, and JSON readers use the last.
     const { root } = build();
@@ -404,9 +419,6 @@ describe("planGbaResize refusals", () => {
 
     const { root: short } = build((s) => { s.bins.MAIN = MAIN_CELLS.slice(0, 11); });
     expectRefused(plan(short, 5, 3), ["GENERATED_UNREADABLE"]);
-
-    const { root: twin } = build((s) => { s.layouts[2]!.blockdata_filepath = "data/layouts/MAIN/map.bin"; });
-    expectRefused(plan(twin, 5, 3), ["GENERATED_UNREADABLE"]);
 
     const { root: unreadable } = build();
     const proj = openProject(unreadable);

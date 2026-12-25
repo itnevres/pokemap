@@ -16,7 +16,7 @@ Implemented inline by the driver's worker, because the card is one self-containe
 - **Shared events inside one layout** are allowed: when the borrowing map and the lending map are both on the resized layout, the events follow the content of both. `SHARED_EVENTS` covers the cases where only one of the two is on it.
 - **A refused plan has no report items.** It lists every refusal it found, not only the first.
 - **`EVENTS_OUTSIDE` is one refusal** whose message has a heading and then one line per event.
-- **`GENERATED_UNREADABLE` also covers files the planner cannot trust**: a `map.json` that does not parse, a `map.bin` shorter than its declared size, and a `map.bin` that a second layout also uses. None of these occurs in the six measured projects.
+- **`GENERATED_UNREADABLE` also covers files the planner cannot trust**: a `map.json` that does not parse, and a `map.bin` shorter than its declared size. Neither occurs in the six measured projects.
 - **`guardLayoutSave` keeps its own codes** (`metatile-out-of-range`, `border-size-mismatch`, `missing-layout-version`), so a plan can carry them next to the spec's codes.
 - **Splicing goes through latin1**, so a byte that is not valid UTF-8 survives.
 - **`SIZE_CHANGE` names `map.bin` only when its bytes change**, since an unchanged file is not in the plan.
@@ -66,3 +66,11 @@ The new test failed before the change. Mutation checks, run in one lock hold wit
 | Column not checked | 1 |
 
 Gate for this change: lint pass, typecheck pass, affected tests 83 passed, 0 failed, 2 files. Private-corpus tests: n/a. CI skip count: unchanged.
+
+## Follow-up after the PR was read: shared block files
+
+A `map.bin` used by two layouts was refused as `GENERATED_UNREADABLE`, which did not say why. `planGbaResize` now refuses it with `SHARED_GRID`, the code the block editor already uses for a shared grid file. The message names the block file and every other layout that uses it. The plan still has no files. The refusal comes before the block file is read, so a problem in that file cannot hide the reason.
+
+The new test, `SHARED_GRID names every other layout that uses the same map.bin`, failed on the old code and was the only test that did (26 passed). It covers one and two other layouts.
+
+Gate for this change: lint pass, typecheck pass, affected tests 27 passed, 0 failed, 1 file. Run as one call, not three shards, because only one test file imports the module. Private-corpus tests: n/a. CI skip count: unchanged.

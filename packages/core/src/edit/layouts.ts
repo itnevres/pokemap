@@ -165,8 +165,15 @@ function planResize(proj: Project, change: Extract<LayoutChange, { kind: "resize
   const impact: ImpactItem[] = [];
 
   // ---------------------------------------------------------------- blocks
-  const twin = layouts.find((l, i) => i !== layoutIndex && l.blockdataFilepath === layout.blockdataFilepath);
-  if (twin !== undefined) throw new Error(`the layout ${twin.name} also stores its blocks in ${layout.blockdataFilepath}`);
+  const sharing = layouts.filter((l, i) => i !== layoutIndex && l.blockdataFilepath === layout.blockdataFilepath).map((l) => l.name);
+  if (sharing.length > 0) {
+    return refused([{
+      code: "SHARED_GRID", subject: layout.name,
+      message: `${layout.name} shares its block file ${layout.blockdataFilepath} with ${sharing.length === 1 ? "another layout" : "other layouts"}: `
+        + `${sharing.join(", ")}. A resize would change those blocks too.`,
+      fix: `Give ${layout.name} its own copy of the block file in data/layouts/layouts.json first.`,
+    }]);
+  }
   const binPath = `${root}/${layout.blockdataFilepath}`;
   const binBytes = readFileSync(binPath);
   const oldBlocks = parseBlocks(binBytes, proj.profile);
