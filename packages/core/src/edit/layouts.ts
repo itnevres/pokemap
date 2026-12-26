@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
+import { canonicalTilesetPath } from "../blockEdit/canonicalTilesetPath.js";
 import { brokenPathOfLayout } from "../brokenComponents.js";
 import { errorMessage } from "../errorMessage.js";
 import type { Block, Layout } from "../model/types.js";
@@ -165,7 +166,8 @@ function planResize(proj: Project, change: Extract<LayoutChange, { kind: "resize
   const impact: ImpactItem[] = [];
 
   // ---------------------------------------------------------------- blocks
-  const sharing = layouts.filter((l, i) => i !== layoutIndex && l.blockdataFilepath === layout.blockdataFilepath).map((l) => l.name);
+  const gridFile = canonicalTilesetPath(layout.blockdataFilepath);
+  const sharing = layouts.filter((l, i) => i !== layoutIndex && canonicalTilesetPath(l.blockdataFilepath) === gridFile).map((l) => l.name);
   if (sharing.length > 0) {
     return refused([{
       code: "SHARED_GRID", subject: layout.name,

@@ -91,7 +91,7 @@ function effectiveGrid(
   byFile: Map<string, string[]>,
   cache: Map<string, readonly number[]>,
 ): GridIds {
-  const file = layout.blockdataFilepath;
+  const file = canonicalTilesetPath(layout.blockdataFilepath);
   const stagedName = (byFile.get(file) ?? []).find((name) => grids.has(name));
   if (stagedName !== undefined) return grids.get(stagedName)!;
   return cells(proj, file, cache);
@@ -308,7 +308,7 @@ function planGbaBlockEditInner(proj: Project, req: GbaBlockEditRequest, staged: 
 
   const byFile = gbaMapsByGridFile(proj);
   if (req.mode === "saveAsNew" && req.from === "map") {
-    const sharing = byFile.get(layout.blockdataFilepath) ?? [];
+    const sharing = byFile.get(canonicalTilesetPath(layout.blockdataFilepath)) ?? [];
     if (sharing.length >= 2) {
       throw new BlockEditRefusal("SHARED_GRID", `${req.map}: shared grid used by ${sharing.join(", ")}`);
     }

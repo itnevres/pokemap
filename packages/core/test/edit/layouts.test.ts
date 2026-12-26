@@ -406,6 +406,21 @@ describe("planGbaResize refusals", () => {
     expect(q.refusals[0]!.message).toContain("with other layouts: NORTH_Layout, WEST_Layout.");
   });
 
+  it("SHARED_GRID when two layouts spell the same map.bin differently", () => {
+    for (const spelling of ["data/layouts/./MAIN/map.bin", "data/layouts/WEST/../MAIN/map.bin", "data//layouts/MAIN/map.bin"]) {
+      // The odd spelling may sit on either side of the comparison.
+      for (const [odd, plain] of [[2, 1], [1, 2]] as const) {
+        const { root } = build((s) => {
+          s.layouts[odd]!.blockdata_filepath = spelling;
+          s.layouts[plain]!.blockdata_filepath = "data/layouts/MAIN/map.bin";
+        });
+        const p = plan(root, 5, 3);
+        expectRefused(p, ["SHARED_GRID"]);
+        expect(p.refusals[0]!.message).toContain("with another layout: WEST_Layout.");
+      }
+    }
+  });
+
   it("GENERATED_UNREADABLE when a file cannot take or show the change", () => {
     // Two "width" keys: the splice changes the first, and JSON readers use the last.
     const { root } = build();
