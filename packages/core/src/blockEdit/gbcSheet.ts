@@ -1,23 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { crc32, deflateSync } from "node:zlib";
+import { deflateSync } from "node:zlib";
 import { codeLines, findDefEquLine, parseNum, stripComment } from "../gbc/load/asm.js";
 import { readShadesPng, type ShadeImage } from "../gbc/load/png.js";
+import { chunk, PNG_SIGNATURE, pngChunks } from "../write/indexedPng.js";
 import { BlockEditRefusal } from "./types.js";
 
-const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const ROOFS = "engine/tilesets/mapgroup_roofs.asm";
 const ANIMS = "engine/tilesets/tileset_anims.asm";
 const CONSTANTS = "constants/tileset_constants.asm";
-
-function chunk(type: string, data: Buffer): Buffer {
-  const out = Buffer.alloc(data.length + 12);
-  out.writeUInt32BE(data.length);
-  out.write(type, 4, "ascii");
-  data.copy(out, 8);
-  out.writeUInt32BE(crc32(out.subarray(4, -4)), out.length - 4);
-  return out;
-}
 
 /** PNG grayscale samples are the inverse of the editor's GBC shades. */
 export function encodeGrayPng(img: ShadeImage): Buffer {
@@ -37,34 +28,6 @@ export function encodeGrayPng(img: ShadeImage): Buffer {
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 2;
   return Buffer.concat([PNG_SIGNATURE, chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
-}
-
-interface PngChunk { type: string; bytes: Buffer }
-
-/** Validate framing before the shared decoder, which assumes IHDR's fixed offset. */
-function pngChunks(png: Buffer): PngChunk[] {
-  if (!png.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error("invalid PNG signature");
-  const chunks: PngChunk[] = [];
-  let ended = false;
-  for (let off = 8; off < png.length;) {
-    if (ended || off + 12 > png.length) throw new Error("invalid PNG chunk framing");
-    const length = png.readUInt32BE(off);
-    const end = off + 12 + length;
-    if (end > png.length) throw new Error("truncated PNG chunk");
-    const type = png.toString("ascii", off + 4, off + 8);
-    if (chunks.length === 0 ? type !== "IHDR" || length !== 13 : type === "IHDR") {
-      throw new Error("first chunk must be the only IHDR (13 bytes)");
-    }
-    if (crc32(png.subarray(off + 4, end - 4)) !== png.readUInt32BE(end - 4)) throw new Error(`${type}: invalid CRC`);
-    chunks.push({ type, bytes: png.subarray(off, end) });
-    if (type === "IEND") {
-      if (length !== 0) throw new Error("invalid IEND length");
-      ended = true;
-    }
-    off = end;
-  }
-  if (!ended || !chunks.some((c) => c.type === "IDAT")) throw new Error("missing IDAT or IEND");
-  return chunks;
 }
 
 /** Sheet indices use 16 eight-pixel tiles per row, independent of VRAM bank. */

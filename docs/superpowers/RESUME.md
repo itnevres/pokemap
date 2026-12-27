@@ -1,11 +1,11 @@
-# PokeMap: current state (2026-12-23, read first)
+# PokeMap: current state (2026-12-24, read first)
 
 | Plan | Merged | Left |
 |---|---|---|
-| [14B](plans/plan-14b-terrain-painting.md) | 14B-1 to 14B-6 (#115, #118, #125, #134, #139, #142, #157, #160) | 14B-7, 14B-8 |
-| [14C](plans/plan-14c-adjacent-maps.md) | 14C-0 to 14C-6 (#117, #121, #127, #129, #133, #143, #159, #161) | 14C-7 to 14C-14 |
-| [3](plans/plan-03-data-editors.md) | Tasks 2 and 3 (#120, #122, #126, #128, #130-#132, #135, #136, #146) | 6a, 7a-7c, 8a-8h: need an interview and a spec |
-| [15a](plans/plan-15a-town-map-view.md) | 15-L1 to 15-L4, 15-0, 15-1a, 15-1b, 15-4a (#137, #138, #140, #141, #144, #145, #148, #152) | 15-1c (before 15-3), 15-2a, 15-2b, 15-3, 15-4b |
+| [14B](plans/plan-14b-terrain-painting.md) | 14B-1 to 14B-7 (#115, #118, #125, #134, #139, #142, #157, #160, #162, #165) | 14B-8 |
+| [14C](plans/plan-14c-adjacent-maps.md) | 14C-0 to 14C-8 (#117, #121, #127, #129, #133, #143, #159, #161, #167, #168) | 14C-9 to 14C-14 |
+| [3](plans/plan-03-data-editors.md) | Tasks 2 and 3 (#120, #122, #126, #128, #130-#132, #135, #136, #146) | 6a, 7c, 8a-8h (spec merged, #164); 7a and 7b need a spec |
+| [15a](plans/plan-15a-town-map-view.md) | 15-L1 to 15-L4, 15-0, 15-1a to 15-1c, 15-2a, 15-2b, 15-4a (#137, #138, #140, #141, #144, #145, #148, #152, #166, #169, #170) | 15-3, 15-4b |
 | [5](plans/plan-05-future-work.md) | 1a (#153), 1b (#158), 5a (#150) | sections 3 and 4 are not scheduled |
 
 Plans 16, 15b, 17 and 17A are not started; their specs are written and their questions are settled. Plan 4 is finished except the Electron app and installer, which are deferred (D32).
