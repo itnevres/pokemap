@@ -79,7 +79,7 @@ Gate for this change: lint pass, typecheck pass, affected tests 27 passed, 0 fai
 
 Sharing was found by exact path text, so `data/layouts/./MAIN/map.bin` and `data/layouts/MAIN/map.bin` counted as two files. `planGbaResize` and `gbaMapsByGridFile` now both compare paths through `canonicalTilesetPath`, the helper the block editor already uses for tileset files. The map from `gbaMapsByGridFile` is keyed by the normalised path, so its readers in `gbaOps.ts` and `usage.ts` look files up the same way.
 
-New tests: `SHARED_GRID when two layouts spell the same map.bin differently` (`layouts.test.ts`) and `two spellings of one map.bin count as one shared grid` (`gbaOps.test.ts`). Mutation checks, run in one lock hold with both files (99 passed on the unchanged code):
+New tests: `SHARED_GRID when two layouts spell the same map.bin differently` (`layouts.test.ts`) and `two spellings of one map.bin count as one shared grid` (`gbaOps.test.ts`). Mutation checks, each run against the test file named in the row (99 passed across both files on the unchanged code):
 
 | Mutant | Tests failed |
 |---|---|
