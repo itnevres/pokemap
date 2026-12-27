@@ -87,3 +87,5 @@ New tests: `SHARED_GRID when two layouts spell the same map.bin differently` (`l
 | Exact text as the key in `gbaMapsByGridFile` | 1, the `gbaOps.test.ts` test |
 
 Left as it is, because the card rules out `packages/server`: `blockEditRoutes.ts` still compares exact text when it looks for a staged grid of another map on the same file.
+
+Gate for this change, at 404735fe with `origin/master` merged: lint pass, typecheck pass. Affected tests, in three shards: 1,841 passed, 1 failed, 0 skipped, 74 files. The failure was an 8-second timeout in `gbcAddEventRoutes.test.ts`, which covers GBC event routes this change does not touch; that file passed when run again alone (72 passed). Private-corpus tests ran within the shards, with none skipped. CI skip count: unchanged.
