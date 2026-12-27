@@ -105,3 +105,14 @@ Mutation checks, all killed:
 - Removing the close on a mode change fails the view change test.
 
 These three fixes were not rechecked live in the browser.
+
+## PR 178 second review fixes (2026-12-26)
+
+- The create panel now closes at once when the view changes during "Review files". Only a create in flight keeps it, so that its answer can be shown. After a failed create the panel stays with the answer until it is closed or the view changes again.
+- The flaky GBC forms test had the suspected cause. The effect that retires a review ran after the commit, so a "Review files" click in that gap had its answer dropped. It is now a layout effect.
+
+Each fix has a new test, and both tests failed before their fix. `CreateMapDialog.test.tsx` then passed 10 runs out of 10 (23 tests each, one worker).
+
+Gate on this change: lint pass, typecheck pass, affected tests 713 passed and 0 failed in 33 files.
+
+Live check, real app on a scratch copy of `refs/pokeemerald`: with the plan request held for 3 seconds, switching to Map view during the review closed the panel, and it stayed closed after the answer arrived.

@@ -160,6 +160,19 @@ describe("CreateMapDialog", () => {
     expect(screen.queryByRole("region", { name: "Planned files" })).toBeNull();
   });
 
+  it("keeps the answer of a review clicked the moment a copy's size arrives", async () => {
+    server(gbcOptions);
+    await open(gbcCreateMap);
+    change("Name", "Copy");
+    change("Contents", "copy");
+    // A MutationObserver runs right after the commit, before React's deferred effects: the click that lost its answer.
+    const submit = button("Review files");
+    const observer = new MutationObserver(() => { if (!submit.disabled) { observer.disconnect(); submit.click(); } });
+    observer.observe(submit, { attributes: true });
+    change("Copy from", "Gate");
+    await screen.findByText(/data\/maps\.asm/, { selector: "span" });
+  });
+
   it("GBC: a cleared header field blocks the review instead of being silently replaced", async () => {
     server(gbcOptions);
     await open(gbcCreateMap);
@@ -241,7 +254,7 @@ describe("CreateMapDialog", () => {
 });
 
 /** The whole app in World view with Town selected. */
-async function openWorld() {
+async function openWorld(planAnswer = () => reply(plan)) {
   stubViewport(800, 600);
   let reads = 0;
   const world = {
@@ -254,7 +267,7 @@ async function openWorld() {
     if (url === "/api/groups") { reads++; return reply({ groupOrder: ["All"], groups: { All: ["Town"] } }); }
     if (url === "/api/world") return reply(world);
     if (url.startsWith("/api/map-create/options")) return reply(gbaOptions);
-    if (url === "/api/map-create/plan") return reply(plan);
+    if (url === "/api/map-create/plan") return planAnswer();
     if (url === "/api/map-create/commit") return reply({ ok: true, files: ["data/new.blk"] });
     return reply({}, 404);
   }));
@@ -277,6 +290,18 @@ describe("the app", () => {
     const { add } = await openWorld();
     fireEvent.click(add);
     await screen.findByLabelText("Name");
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a map next to Town" })).toBeNull());
+  });
+
+  it("closes the create panel when the view changes during a review", async () => {
+    const { add } = await openWorld(() => new Promise<Response>(() => {}));
+    fireEvent.click(add);
+    await screen.findByLabelText("Name");
+    change("Name", "NewTown");
+    change("layout_version", "emerald");
+    fireEvent.click(button("Review files"));
+    expect(button("Cancel").disabled).toBe(true); // the review is in flight
     fireEvent.click(screen.getByRole("button", { name: "Map" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a map next to Town" })).toBeNull());
   });

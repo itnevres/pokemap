@@ -14,7 +14,7 @@ import { WarpPopup } from "../shared/WarpPopup.js";
 import { DefectsBanner } from "../shared/DefectsBanner.js";
 import type { DataDefect } from "@pokemap/core/defects/types";
 import type { EngineAdapter, Mode, ShellSlots } from "./adapter.js";
-import { CreateMapDialog, type CreatedMap, type MapSize } from "../shared/CreateMapDialog.js";
+import { CreateMapDialog, type CreatedMap, type CreateMapRequest, type MapSize } from "../shared/CreateMapDialog.js";
 import type { EdgeGhostSlot, EdgeSide } from "../canvas/EdgeGhost.js";
 
 /** A map blocked by a broken path: show the defect (file/message/fix) via DefectsBanner
@@ -262,12 +262,12 @@ export function FamilyApp({ adapter, switcher, onMapCreated }: FamilyAppProps) {
   // 14C-9: the create dialog and the canvas ghost share the side and offset held here.
   const [creating, setCreating] = useState<{ map: string; side: EdgeSide | ""; offset: string } | null>(null);
   const [newSize, setNewSize] = useState<MapSize | null>(null);
-  const committing = useRef(false);
+  const committing = useRef<CreateMapRequest>(false);
   const addMap = useCallback((map: string) => { if (!committing.current) setCreating({ map, side: "", offset: "0" }); }, []);
   const setSide = useCallback((side: EdgeSide) => setCreating((c) => c && { ...c, side }), []);
   const setOffset = useCallback((offset: string) => setCreating((c) => c && { ...c, offset }), []);
-  // The ghost is on the world canvas only, so the panel goes with the view. A running request keeps it, for its answer.
-  useEffect(() => { if (!committing.current) setCreating(null); }, [mode]);
+  // The ghost is on the world canvas only, so the panel goes with the view. A running create keeps it, for its answer.
+  useEffect(() => { if (committing.current !== "create") setCreating(null); }, [mode]);
   const newMap = useMemo((): EdgeGhostSlot => ({
     state: creating?.side && newSize
       ? { map: creating.map, side: creating.side, offset: Math.trunc(Number(creating.offset)) || 0, ...newSize }

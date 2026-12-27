@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { errorMessage } from "@pokemap/core/errorMessage";
 import type { EdgeSide } from "../canvas/EdgeGhost.js";
 import { fetchGuarded, postJson } from "../hooks/useGuardedFetch.js";
@@ -40,6 +40,8 @@ export interface CreateMapSpec {
 
 export interface CreatedMap { files: string[]; warning?: string; reopenRequired?: boolean }
 export interface MapSize { width: number; height: number }
+/** The request in flight. Only "create" writes files. */
+export type CreateMapRequest = false | "review" | "create";
 
 const SIDE_LABELS: Record<string, string> = { up: "North", down: "South", left: "West", right: "East" };
 
@@ -100,7 +102,7 @@ export interface CreateMapDialogProps {
   onClose(): void;
   onCreated(result: CreatedMap): void;
   /** Set while a request runs, so the host does not close or re-pick the dialog under its answer. */
-  busyRef?: { current: boolean };
+  busyRef?: { current: CreateMapRequest };
 }
 
 /** A non-modal panel, so the ghost on the canvas stays draggable while it is open. */
@@ -164,7 +166,8 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
   const key = JSON.stringify(form);
 
   // Any change to what would be sent, from a field or from the ghost, retires the review.
-  useEffect(() => { sequence.current++; setReview(null); }, [key]);
+  // In the commit, not after it: a later bump would drop the answer of a review clicked straight away.
+  useLayoutEffect(() => { sequence.current++; setReview(null); }, [key]);
   const reviewed = review !== null && review.key === key ? review : null;
 
   const set = (field: string, value: string) => {
@@ -176,16 +179,16 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
     else setValues((v) => ({ ...v, [field]: value }));
   };
 
-  const run = async (work: () => Promise<void>) => {
+  const run = async (request: "review" | "create", work: () => Promise<void>) => {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setError(null);
-    if (hostBusy) hostBusy.current = true;
+    if (hostBusy) hostBusy.current = request;
     // The pressed button is about to be disabled, which drops focus to the page. The panel keeps Escape working.
     panel.current?.focus();
     try { await work(); } finally { busyRef.current = false; setBusy(false); if (hostBusy) hostBusy.current = false; }
   };
 
-  const reviewFiles = () => run(async () => {
+  const reviewFiles = () => run("review", async () => {
     if (!form) return;
     setReview(null);
     const ticket = ++sequence.current;
@@ -195,7 +198,7 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
     } catch (e) { if (sequence.current === ticket) setError(errorMessage(e)); }
   });
 
-  const create = () => run(async () => {
+  const create = () => run("create", async () => {
     if (!reviewed || reviewed.refusals.length > 0) return;
     let response: Response;
     let body: unknown;
