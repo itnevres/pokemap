@@ -91,3 +91,17 @@ Seen during the live check and not caused by this change: on an unmodified copy 
 `GET /api/coverage` answers 500 (`data/wild/treemons.asm: treemon list: ran out of lines before a "db -1" terminator`).
 
 Gate at bd72f71d: lint p, typecheck p, affected 707 pass / 0 fail / 33 files, corpus n/a.
+
+## PR 178 review fixes (3e28675c, 2026-12-26)
+
+The three fixes are: a cleared header field now blocks the review with a message, the options and plan requests show the server's error text, and the create panel closes when the view changes. Each fix has a test in `CreateMapDialog.test.tsx`.
+
+Gate at 3e28675c: lint pass, typecheck pass, affected tests 2128 passed and 0 failed in 92 files.
+
+Mutation checks, all killed:
+
+- Removing `cleared.length === 0 &&` fails the cleared header field test.
+- Dropping the server's reason in `fetchGuarded` fails both server message tests.
+- Removing the close on a mode change fails the view change test.
+
+These three fixes were not rechecked live in the browser.
