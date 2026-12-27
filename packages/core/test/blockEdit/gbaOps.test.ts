@@ -255,6 +255,24 @@ it("staged original determines changed entries and unchanged edits", () => {
   const out = plan(p, r, staged); expect(out.edits).toEqual([]); expect(out.warnings).toEqual([]); expect(out.confirm).toBe(false);
 });
 
+it("two spellings of one map.bin count as one shared grid", () => {
+  const root = makeGbaFixture(); roots.push(root);
+  const layoutsPath = join(root, "data/layouts/layouts.json"), text = readFileSync(layoutsPath, "utf8");
+  // Extra's layout X now uses the file SharedA and SharedB use, spelled another way.
+  const respelled = text.replace("data/layouts/X/map.bin", "data/layouts/X/../H/./map.bin");
+  expect(respelled).not.toBe(text); writeFileSync(layoutsPath, respelled);
+  const p = openProject(root), names = ["Extra", "SharedA", "SharedB"];
+  for (const map of names) {
+    const r = request(p, map); r.mode = "saveAsNew";
+    expect(refusal(() => plan(p, r), "SHARED_GRID").message).toBe(`${map}: shared grid used by Extra, SharedA, SharedB`);
+  }
+  // The file's cells are counted once, and its one staged grid is seen from every layout.
+  const out = plan(p, request(p, "Extra"), empty, new Map([["SharedB", [1, 1, 1, 0]]]));
+  expect(out.usage.sharedGrids).toEqual([{ file: "data/layouts/H/map.bin", maps: names }]);
+  expect(out.usage.maps.filter(m => names.includes(m.map))).toEqual([{ map: "Extra", interior: 3, border: 2, block0AsBorder: 0 }]);
+  expect(out.revision).toBe(revision(p, "gTileset_A", [1, 1, 1, 0]));
+});
+
 it("shared grid uses the alphabetically first staged map for usage and confirmation", () => {
   const p = fixture(), r = changed(request(p, "Emerald"));
   const grids = new Map([["SharedB", [1, 1, 1]], ["SharedA", [0, 0, 0]], ["Frlg", [0]], ["Extra", [0]]]);

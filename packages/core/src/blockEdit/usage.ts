@@ -371,9 +371,10 @@ function buildGbaMapsByGridFile(proj: Project, relations: GbaRelations): Map<str
   const mapsByLayout = buildGbaMapsByLayout(proj, relations);
   const byFile = new Map<string, string[]>();
   for (const layout of proj.layouts) {
-    const list = byFile.get(layout.blockdataFilepath) ?? [];
+    const file = canonicalTilesetPath(layout.blockdataFilepath);
+    const list = byFile.get(file) ?? [];
     list.push(...(mapsByLayout.get(layout.id) ?? []));
-    byFile.set(layout.blockdataFilepath, list);
+    byFile.set(file, list);
   }
   for (const list of byFile.values()) list.sort(compare);
   relations.mapsByGridFile = byFile;
@@ -390,7 +391,8 @@ export function gbaMapsByLayout(proj: Project): Map<string, string[]> {
 }
 
 /**
- * Blockdata file -> every map name backed by it, sorted. Derived from defined
+ * Blockdata file -> every map name backed by it, sorted. Keyed by
+ * `canonicalTilesetPath`, so look files up the same way. Derived from defined
  * layouts only, so a dangling layout id contributes no maps (Q4).
  */
 export function gbaMapsByGridFile(proj: Project): Map<string, string[]> {
@@ -461,7 +463,7 @@ export function gbaBlockUsage(
     const names = mapsByLayout.get(use.layout.id) ?? [];
     if (names.length === 0) continue;
     const target = use.role === "primary" ? localIndex : proj.splitFor(use.layout).metatiles + localIndex;
-    const file = use.layout.blockdataFilepath;
+    const file = canonicalTilesetPath(use.layout.blockdataFilepath);
     const existing = byFile.get(file);
     if (existing === undefined) {
       const allMapNames = mapsByGridFile.get(file) ?? [];
