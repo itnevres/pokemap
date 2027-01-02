@@ -174,6 +174,15 @@ describe("validateBrush (T18: a broken brush is listed disabled with its reasons
     expect(validateBrush(gbcBrush(), { blockCount: 53 })).toEqual(["block 53 is past the tileset's 53 saved blocks"]);
   });
 
+  it("a block id in the gap between a short primary tileset and the split", () => {
+    const brush = gbaBrush({ extraMembers: [300, 511, 512], erase: { metatileId: 299, collision: 0, elevation: 0 } });
+    // ids 0-299 exist in the primary, 300-511 exist nowhere, 512 is the secondary's first block
+    expect(validateBrush(brush, { blockCount: 600, primary: { count: 300, split: 512 } })).toEqual([
+      "block 300 is past the primary tileset's 300 saved blocks",
+      "block 511 is past the primary tileset's 300 saved blocks",
+    ]);
+  });
+
   it("several problems are all reported, in the order centre, keys, erase, blocks", () => {
     const brush = gbcBrush({ roles: { "124": { metatileId: 49 }, "9": { metatileId: 77 } }, erase: { metatileId: 49 } });
     expect(validateBrush(brush, { blockCount: 60 })).toEqual([

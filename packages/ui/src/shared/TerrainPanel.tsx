@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type React from "react";
 import { errorMessage } from "@pokemap/core/errorMessage";
-import { isBrushCompatible, validateBrush } from "@pokemap/core/terrain/library";
+import { isBrushCompatible, validateBrush, type BrushBlockCounts } from "@pokemap/core/terrain/library";
 import type { TerrainBrush } from "@pokemap/core/terrain/model";
 import type { TerrainLibrary } from "./terrainApi.js";
 import { TerrainBrushEditor, type TerrainEditorGbcCollision, type TerrainEditorStamp } from "./TerrainBrushEditor.js";
@@ -13,6 +13,8 @@ export interface TerrainPanelProps {
   tilesetFiles: string[] | undefined;
   /** GBA layout split of the open map (absent on GBC). */
   split?: unknown;
+  /** The open map's live block counts, as the hub checks them: a brush that names a missing block is listed disabled. */
+  blockCounts?: BrushBlockCounts;
   /** The brush currently in hand; null until one is picked. */
   selectedId: string | null;
   mode: "paint" | "erase";
@@ -39,7 +41,7 @@ function incompatibility(brush: TerrainBrush, family: "gba" | "gbc", tilesetFile
   return result.compatible ? null : result.reason ?? null;
 }
 
-export function TerrainPanel({ family, library, tilesetFiles, split, selectedId, mode, onBrush, onSelect, onMode, thumbnailSrc, editorContext }: TerrainPanelProps): React.JSX.Element {
+export function TerrainPanel({ family, library, tilesetFiles, split, blockCounts, selectedId, mode, onBrush, onSelect, onMode, thumbnailSrc, editorContext }: TerrainPanelProps): React.JSX.Element {
   const [brushes, setBrushes] = useState<TerrainBrush[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -79,7 +81,7 @@ export function TerrainPanel({ family, library, tilesetFiles, split, selectedId,
 
   // The canvas paints with the chosen brush only while it is usable on the open map.
   const chosen = brushes?.find((item) => item.id === selectedId);
-  const usable = chosen && incompatibility(chosen, family, tilesetFiles, split) === null && validateBrush(chosen).length === 0 ? chosen : null;
+  const usable = chosen && incompatibility(chosen, family, tilesetFiles, split) === null && validateBrush(chosen, blockCounts).length === 0 ? chosen : null;
   useEffect(() => {
     onBrush?.(usable);
     return () => onBrush?.(null);
@@ -141,7 +143,7 @@ export function TerrainPanel({ family, library, tilesetFiles, split, selectedId,
       return prev.some((item) => item.id === result.id) ? prev.map((item) => (item.id === result.id ? result : item)) : [...prev, result];
     });
     // A repaired brush that still does not fit the open map must not be put in hand.
-    if (incompatibility(result, family, tilesetFiles, split) === null && validateBrush(result).length === 0) onSelect(result.id);
+    if (incompatibility(result, family, tilesetFiles, split) === null && validateBrush(result, blockCounts).length === 0) onSelect(result.id);
     setEditorOpen(false);
     setEditingBrush(null);
   };
@@ -178,7 +180,7 @@ export function TerrainPanel({ family, library, tilesetFiles, split, selectedId,
         <ul className="terrain-panel__list" aria-label="Terrain brushes">
           {brushes.map((brush, index) => {
             const reason = incompatibility(brush, family, tilesetFiles, split);
-            const broken = validateBrush(brush);
+            const broken = validateBrush(brush, blockCounts);
             const disabled = reason !== null || broken.length > 0;
             const stop = (event: { stopPropagation(): void }) => event.stopPropagation();
             const centre = brush.roles["255"];
