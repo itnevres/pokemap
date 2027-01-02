@@ -19,8 +19,20 @@ import { checkNewConnection, reciprocal } from "./connections.js";
  * that is on disk, so every byte the change does not touch survives.
  */
 
-/** `MAX_MAP_DATA_SIZE` in include/fieldmap.h: the block count one map may hold. */
+/** `MAX_MAP_DATA_SIZE` in include/fieldmap.h: the block count one loaded map may hold, its padding included. */
 export const MAX_MAP_DATA_SIZE = 10240;
+
+/** `MAP_OFFSET_W` and `MAP_OFFSET_H` in include/fieldmap.h: the border the engine keeps around a loaded map. */
+const MAP_OFFSET_W = 15;
+const MAP_OFFSET_H = 14;
+
+/** Why the engine cannot load a map of this size, or undefined when it can. */
+export function gbaSizeProblem(width: number, height: number): string | undefined {
+  if (Number.isInteger(width) && Number.isInteger(height) && width >= 1 && height >= 1
+    && (width + MAP_OFFSET_W) * (height + MAP_OFFSET_H) <= MAX_MAP_DATA_SIZE) return undefined;
+  return `${width}x${height} is not a size the game can load: a map needs at least 1x1 whole blocks, and `
+    + `(width + ${MAP_OFFSET_W}) x (height + ${MAP_OFFSET_H}) may be at most ${MAX_MAP_DATA_SIZE}.`;
+}
 
 export type NewMapSource =
   | { kind: "blank"; width: number; height: number; fill?: Block; primary: string; secondary: string }
@@ -250,9 +262,8 @@ export function planNewMap(
   if (blankSource !== undefined) {
     const w = blankSource.width;
     const h = blankSource.height;
-    if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w * h > MAX_MAP_DATA_SIZE) {
-      return refuse("SIZE_LIMIT", `${w}x${h} is ${w * h} blocks; a map needs at least 1x1 and at most ${MAX_MAP_DATA_SIZE} blocks (128x80).`);
-    }
+    const problem = gbaSizeProblem(w, h);
+    if (problem !== undefined) return refuse("SIZE_LIMIT", problem);
     width = w;
     height = h;
   } else {
