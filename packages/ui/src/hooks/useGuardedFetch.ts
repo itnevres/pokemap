@@ -27,8 +27,8 @@ export function describeReceived(x: unknown): string {
 /**
  * The non-hook core of `useGuardedFetch` below (fix round, spec review F4):
  * fetches `url`, throws a real `Error` (never a silent value) on a non-OK
- * status or a body that fails `guard`, otherwise resolves the guarded
- * value. Exported so a caller that needs the exact same "fetch, ok-check,
+ * status (with the body's `error` text, if any) or a body that fails `guard`,
+ * otherwise resolves the guarded value. Exported so a caller that needs the exact same "fetch, ok-check,
  * guard, real Error" logic OUTSIDE a hook -- a per-item cache-by-ref fetch
  * loop, e.g. `GbcWorldCanvas`'s own per-map encounter fetch, which runs
  * inside a `useEffect`'s `for` loop and can't itself be a second hook call
@@ -42,7 +42,13 @@ export function fetchGuarded<T>(url: string, guard: (x: unknown) => x is T, labe
   const method = init?.method ?? "GET";
   return (init ? fetch(url, init) : fetch(url))
     .then((r) => {
-      if (!r.ok) throw new Error(`${method} ${effectiveLabel} -> ${r.status}`);
+      if (!r.ok) {
+        // The server's own reason, when the body carries one.
+        return Promise.resolve().then(() => r.json()).catch(() => null).then((body: { error?: unknown } | null) => {
+          const reason = typeof body?.error === "string" ? `: ${body.error}` : "";
+          throw new Error(`${method} ${effectiveLabel} -> ${r.status}${reason}`);
+        });
+      }
       return r.json() as Promise<unknown>;
     })
     .then((d) => {

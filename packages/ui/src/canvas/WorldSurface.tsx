@@ -81,6 +81,8 @@ export interface WorldSurfaceProps<P extends SurfacePlacement, C extends WireCon
   onJumpToMap?(name: string): void;
   onPlacementsSaved?(names: string[]): void;
   onLayoutChanged?(): void;
+  /** The world bar's "Add adjacent map", enabled when exactly one map is selected. Unset: no button. */
+  onAddMap?(map: string): void;
   onEditHere?(name: string): void;
   onOpenWarpDestination?(map: string): void;
   context?: {
@@ -221,6 +223,8 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
       if (hasSize(p)) {
         if (!mapFilter && !adapter.drawnByDefault(p)) setRevealed((old) => (old.has(p.map) ? old : new Set(old).add(p.map)));
         setJumpHighlight({ map: p.map, token: jumpToken });
+        // A map picked in the tree is the selected one, so the world bar's buttons work from the keyboard.
+        setSelected(new Set([p.map]));
       }
     }
     const name = pendingJumpFit.current;
@@ -749,6 +753,13 @@ export function WorldSurface<P extends SurfacePlacement, C extends WireConflict,
       <div className="world-canvas__toolbar">
         {adapter.fitFirst && <div className="world-canvas__toolbar-group">{fitButton}</div>}
         {adapter.toolbarExtras}
+        {props.onAddMap && (
+          <div className="world-canvas__toolbar-group">
+            <button type="button" className="map-canvas__btn" disabled={!only} onClick={() => props.onAddMap!(only!)}>
+              <span aria-hidden="true">+ </span>Add adjacent map
+            </button>
+          </div>
+        )}
         {adapter.postDungeons && !mapFilter && <DungeonAutoLayoutSwitch on={dungeonsOn} onToggle={toggleDungeons} />}
         {perMapErrors && toolbarError(layoutError ? `Could not save dungeon auto-layout: ${layoutError}` : null)}
         <WorldToolbarSwitch label="Warps" on={warpsOn} onToggle={() => {

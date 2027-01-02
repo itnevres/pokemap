@@ -54,6 +54,9 @@ export interface ShellSlots {
   selectMapFromWorld(name: string): void;
   openMapFromWorld(name: string): void;
   openWarpDestination(name: string): void;
+  /** The create dialog's ghost and world-bar entry (14C-9); the World view passes both to its canvas. */
+  newMap?: import("../canvas/EdgeGhost.js").EdgeGhostSlot;
+  addMap?(name: string): void;
   enterContext(name: string): void;
   requestExitContext(): void;
   contextMap: string | null;
@@ -98,7 +101,7 @@ export interface FamilyRuntime {
 }
 
 export type FieldSpec = { key: string; label: string; kind: "select" | "text" | "number" | "multiline" | "source";
-  options?: string[]; modes?: ("existing" | "copy" | "new")[]; showIf?: (v: Record<string, string>) => boolean };
+  options?: string[]; locked?: boolean; modes?: ("existing" | "copy" | "new")[]; showIf?: (v: Record<string, string>) => boolean };
 export interface AddEventContext { mapName: string; x: number; y: number; options: import("@pokemap/core/addEvent/types").EventOptions; map: import("@pokemap/core/addEvent/types").MapEventOptions }
 export interface AddEventFieldAdapter {
   family: Family;
@@ -117,6 +120,7 @@ export interface BlockEditorSpec {
 
 export interface EngineAdapter {
   blockEditorSpec?: BlockEditorSpec;
+  createMap?: import("../shared/CreateMapDialog.js").CreateMapSpec;
   /** Plan 14A 14A-6 (B9): the saved-pattern library (list, create, rename, delete). Both families call the same
    *  `/api/patterns` routes; the hub mounts the right family's project behind them. */
   patterns?: PatternLibrary;

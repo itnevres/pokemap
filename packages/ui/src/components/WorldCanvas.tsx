@@ -59,6 +59,8 @@ export interface WorldCanvasProps {
   tileVersions?: Record<string, number>;
   /** The create dialog's edge pick (14C-9). Unset: no handles and no outline. Keep the object stable between changes. */
   newMap?: EdgeGhostSlot;
+  /** The world bar's "Add adjacent map" (14C-9). */
+  onAddMap?: (name: string) => void;
   /** Once per placement commit, with every acknowledged name (a tree or rail drop, a Shift-drag or group move);
    *  not called when none was acknowledged. The app mirrors them into tree visibility. */
   onPlacementsSaved?: (names: string[]) => void;

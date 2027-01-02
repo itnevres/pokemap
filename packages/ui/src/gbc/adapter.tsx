@@ -24,6 +24,7 @@ import { GBC_HIDDEN_MAP_TYPES } from "../world/visibility.js";
 import { useTilesetVersion } from "../shared/tilesetVersion.js";
 import { GBC_CAPABILITIES, type BlockEditorSpec, type EngineAdapter, type FamilyRuntime, type RuntimeArgs, type ShellSlots } from "../shell/adapter.js";
 import { errorMessage } from "@pokemap/core/errorMessage";
+import { gbcCreateMap } from "./createMapFields.js";
 
 const TIME_ORDER: readonly GbcTimeOfDay[] = ["morn", "day", "nite"];
 const TIME_LABEL: Record<GbcTimeOfDay, string> = { morn: "Morn", day: "Day", nite: "Nite" };
@@ -128,6 +129,8 @@ export function useGbcRuntime({ selected, mode, requestPrompt }: RuntimeArgs): F
     const world = (canvasProps: GbcMapEditingCanvasProps | null) => (
       <GbcWorldCanvas
         key="world"
+        newMap={s.newMap}
+        onAddMap={s.addMap}
         time={time}
         jumpToMap={s.jumpTarget}
         jumpToken={s.jumpToken}
@@ -255,6 +258,7 @@ const terrain = createTerrainLibrary();
 
 export const gbcAdapter = {
   blockEditorSpec,
+  createMap: gbcCreateMap,
   patterns,
   terrain,
   addEventFields, addEventDefaults,
