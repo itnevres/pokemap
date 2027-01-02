@@ -648,7 +648,10 @@ const refusalCases: RefusalCase[] = [
   },
   { label: "width 0", code: "SIZE_LIMIT", form: blank({ source: blankSource(0, 1) }) },
   { label: "height 0", code: "SIZE_LIMIT", form: blank({ source: blankSource(1, 0) }) },
-  { label: "209x49 = 10241 blocks, one over the limit", code: "SIZE_LIMIT", form: blank({ source: blankSource(209, 49) }) },
+  // The limit counts the padded map, (width + 15) x (height + 14) <= 10240.
+  { label: "114x66: 129 x 80 = 10320, one column over", code: "SIZE_LIMIT", form: blank({ source: blankSource(114, 66) }) },
+  { label: "113x67: 128 x 81 = 10368, one row over", code: "SIZE_LIMIT", form: blank({ source: blankSource(113, 67) }) },
+  { label: "128x80: 143 x 94 = 13442, although 128 * 80 = 10240", code: "SIZE_LIMIT", form: blank({ source: blankSource(128, 80) }) },
   { label: "no layoutVersion when the siblings carry layout_version", code: "LAYOUT_VERSION_REQUIRED", form: blank({ layoutVersion: undefined }) },
   { label: "a layoutVersion outside emerald|frlg|hns", code: "LAYOUT_VERSION_REQUIRED", form: blank({ layoutVersion: "bogus" as unknown as NewMapForm["layoutVersion"] }) },
   {
@@ -674,12 +677,20 @@ describe("refusals (each leaves files empty and the fixture untouched)", () => {
     expect(tree(f.root)).toEqual(before);
   });
 
-  it("accepts exactly MAX_MAP_DATA_SIZE blocks (128x80 = 10240)", () => {
+  // Swapped paddings would give 127 x 81 = 10287 and refuse it.
+  it("accepts a padded size of exactly MAX_MAP_DATA_SIZE (113x66: 128 x 80 = 10240)", () => {
     expect(MAX_MAP_DATA_SIZE).toBe(10240);
     const f = makeFixture();
-    const plan = planNewMap(f.proj, blank({ source: blankSource(128, 80) }));
+    const plan = planNewMap(f.proj, blank({ source: blankSource(113, 66) }));
     expect(plan.refusals).toEqual([]);
     expect(plan.files.length).toBe(7);
+  });
+
+  it("the size refusal states the size asked for and the padded rule", () => {
+    const f = makeFixture();
+    expect(planNewMap(f.proj, blank({ source: blankSource(128, 80) })).refusals[0]?.message).toBe(
+      "128x80 is not a size the game can load: a map needs at least 1x1 whole blocks, and (width + 15) x (height + 14) may be at most 10240.",
+    );
   });
 
   it("accepts a 1x1 blank map", () => {

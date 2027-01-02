@@ -13,7 +13,7 @@ import { guardLayoutSave, type Refusal } from "../write/guards.js";
 import { editJson, type JsonEdit } from "../write/jsonEdit.js";
 import { edgeSpan, isPlanar, placeFromConnection, type Size } from "./connectionMaths.js";
 import type { ImpactItem, LayoutChange, LayoutChangePlan } from "./layoutChange.js";
-import { MAX_MAP_DATA_SIZE } from "./newMap.js";
+import { gbaSizeProblem } from "./newMap.js";
 import { borderCellAt, isAnchor, isInside, resizeCells, resizeShift, shiftOffset, type Shift } from "./resizeGrid.js";
 
 /**
@@ -23,9 +23,6 @@ import { borderCellAt, isAnchor, isInside, resizeCells, resizeShift, shiftOffset
 
 type Json = Record<string, unknown>;
 
-/** `MAP_OFFSET_W` and `MAP_OFFSET_H` in include/fieldmap.h: the border the engine keeps around a loaded map. */
-const MAP_OFFSET_W = 15;
-const MAP_OFFSET_H = 14;
 
 const EVENT_LISTS = [
   ["object_events", "object"], ["warp_events", "warp"], ["coord_events", "trigger"], ["bg_events", "sign"],
@@ -150,12 +147,11 @@ function planResize(proj: Project, change: Extract<LayoutChange, { kind: "resize
       fix: `Set the tilesets of ${layout.name} to ones the project defines.`, subject: layout.name,
     }]);
   }
-  if (!Number.isInteger(to.width) || !Number.isInteger(to.height) || to.width < 1 || to.height < 1
-    || (to.width + MAP_OFFSET_W) * (to.height + MAP_OFFSET_H) > MAX_MAP_DATA_SIZE) {
+  const problem = gbaSizeProblem(to.width, to.height);
+  if (problem !== undefined) {
     return refused([{
       code: "SIZE_LIMIT",
-      message: `${to.width}x${to.height} is not a size the game can load: a map needs at least 1x1 whole blocks, and `
-        + `(width + ${MAP_OFFSET_W}) x (height + ${MAP_OFFSET_H}) may be at most ${MAX_MAP_DATA_SIZE}.`,
+      message: problem,
       fix: "Choose a smaller width or height, or at least 1x1.", subject: layout.name,
     }]);
   }
