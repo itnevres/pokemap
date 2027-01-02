@@ -88,7 +88,15 @@ export function isTerrainLibraryFile(data: unknown): data is TerrainLibraryFile 
   }
 }
 
-export function validateBrush(brush: TerrainBrush, ctx: { blockCount?: number } = {}): string[] {
+/** The blocks the open map's tilesets hold; a brush that names any other block is broken (T18). */
+export interface BrushBlockCounts {
+  /** One past the last block id: the GBC tileset's count, or the GBA split plus the secondary's count. */
+  blockCount?: number;
+  /** GBA: a primary tileset may hold fewer blocks than the split, so the ids from `count` up to `split` do not exist. */
+  primary?: { count: number; split: number };
+}
+
+export function validateBrush(brush: TerrainBrush, ctx: BrushBlockCounts = {}): string[] {
   const reasons: string[] = [];
 
   if (!Object.hasOwn(brush.roles, "255")) {
@@ -108,17 +116,12 @@ export function validateBrush(brush: TerrainBrush, ctx: { blockCount?: number } 
     reasons.push("the erase block is also a terrain block, so erase would never erase");
   }
 
-  if (typeof ctx.blockCount === "number") {
-    const past = new Set<number>();
-    for (const cell of Object.values(brush.roles)) {
-      if (cell.metatileId >= ctx.blockCount) past.add(cell.metatileId);
-    }
-    for (const member of brush.extraMembers) {
-      if (member >= ctx.blockCount) past.add(member);
-    }
-    if (brush.erase.metatileId >= ctx.blockCount) past.add(brush.erase.metatileId);
-    for (const id of [...past].sort((a, b) => a - b)) {
-      reasons.push(`block ${id} is past the tileset's ${ctx.blockCount} saved blocks`);
+  const { blockCount, primary } = ctx;
+  for (const id of [...new Set([...terrainIds, brush.erase.metatileId])].sort((a, b) => a - b)) {
+    if (primary && id >= primary.count && id < primary.split) {
+      reasons.push(`block ${id} is past the primary tileset's ${primary.count} saved blocks`);
+    } else if (blockCount !== undefined && id >= blockCount) {
+      reasons.push(`block ${id} is past the tileset's ${blockCount} saved blocks`);
     }
   }
 

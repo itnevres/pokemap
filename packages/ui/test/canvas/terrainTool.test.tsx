@@ -339,6 +339,38 @@ describe.each(FAMILIES)("$family terrain tool", ({ family, px, name, element }) 
     await click();
     expect(sent(s)).toEqual([body(2, 2)]);
   });
+
+  it("the rail: a brush with a block the tileset no longer has is disabled, and follows the session's live count", async () => {
+    // The fixtures hold 6 blocks (gbc) or 512 primary and no secondary ones (gba), so this centre is the next, appended id.
+    const appended = family === "gba" ? 512 : 6;
+    const terrain = { list: async () => [brush(family, { roles: { "255": { metatileId: appended } } })],
+      create: vi.fn(), replace: vi.fn(), rename: vi.fn(), remove: vi.fn() };
+    const s = session();
+    const events = gbcEvents([]);
+    const data = gbaData([]);
+    function Gba({ live }: { live: boolean }) {
+      const gbaSession = { ...s, canRedo: false, blocks: BLANK, border: [], map: data.map, ...(live ? { secondaryCount: 1 } : {}) } as unknown as UseEditSessionResult;
+      const editing = useMapEditing({ editSession: gbaSession, layoutData: data, mapName: "A" });
+      return <MapEditingWorkspace mapName="A" data={data} editSession={gbaSession} editing={editing} terrain={terrain}
+        renderCanvas={(props) => <MapCanvas {...props} view={VIEW} />} />;
+    }
+    const element = (live: boolean) => family === "gba" ? <Gba live={live} /> : <GbcMapEditing mapName="A" data={stable("counts", () => gbcData(events))} time="day" terrain={terrain}
+      session={{ ...s, canRedo: false, blocks: BLANK, events, ...(live ? { metatileCount: 7 } : {}) } as unknown as UseGbcEditSessionResult}
+      hoveredMetatileId={null} onHoverMetatile={() => {}} onOpenSave={() => {}} renderCanvas={(props) => <GbcMapCanvas {...props!} view={VIEW} />} />;
+    const host = render(element(true));
+    const click = async () => {
+      const canvas = host.container.querySelector("canvas.map-canvas__stage") as HTMLCanvasElement;
+      fireEvent.mouseDown(canvas, at(2, 2)); fireEvent.mouseUp(canvas, at(2, 2, 0));
+      await act(async () => {});
+    };
+    fireEvent.click(await screen.findByText("Water"));
+    await click();
+    expect(sent(s)).toEqual([body(2, 2)]);
+    host.rerender(element(false)); // the append is discarded while the brush is in hand
+    expect(screen.getByText("Water").closest("li")!.textContent).toContain(`block ${appended} is past the tileset's ${appended} saved blocks`);
+    await click();
+    expect(sent(s)).toHaveLength(1);
+  });
 });
 
 // One 32px block holds four 16px event steps; block (2,2) starts at step (4,4).

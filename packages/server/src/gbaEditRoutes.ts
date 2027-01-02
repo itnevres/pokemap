@@ -195,6 +195,7 @@ export function gbaEditRoutes(ctx: GbaEditRouteContext): (req: IncomingMessage, 
                 openTilesetFiles: [project.tilesetPaths(layout.primaryTileset).metatilesBin,
                   project.tilesetPaths(layout.secondaryTileset).metatilesBin],
                 blockCount: split.metatiles + project.tileset(layout.secondaryTileset).metatileCount,
+                primary: { count: project.tileset(layout.primaryTileset).metatileCount, split: split.metatiles },
               });
               if (!loaded.ok) return send(409, { error: `brush ${brushId}: ${loaded.error}`, kind: loaded.kind });
               const result = applyTerrain(entry.session.blocks, w, h, loaded.brush, mode, targets);

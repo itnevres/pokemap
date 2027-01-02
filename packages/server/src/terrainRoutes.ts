@@ -7,6 +7,7 @@ import {
   isTerrainLibraryFile,
   validateBrush,
   isBrushCompatible,
+  type BrushBlockCounts,
   type TerrainLibraryFile,
 } from "@pokemap/core/terrain/library";
 import type { TerrainBrush } from "@pokemap/core/terrain/model";
@@ -106,7 +107,7 @@ export type TerrainLoad =
 export function loadBrushForMap(
   root: string,
   id: string,
-  ctx: { family: "gba" | "gbc"; openTilesetFiles: string[]; split: unknown; blockCount?: number },
+  ctx: { family: "gba" | "gbc"; openTilesetFiles: string[]; split: unknown } & BrushBlockCounts,
 ): TerrainLoad {
   // A corrupt library is reported as a result; a plain I/O failure (unreadable file) throws, so the apply routes catch it.
   let brushes: TerrainBrush[];
@@ -127,7 +128,7 @@ export function loadBrushForMap(
   }
   const compatible = isBrushCompatible(brush, ctx.openTilesetFiles, ctx.split);
   if (!compatible.compatible) return { ok: false, kind: "incompatible", error: compatible.reason! };
-  const reasons = validateBrush(brush, { blockCount: ctx.blockCount });
+  const reasons = validateBrush(brush, ctx);
   if (reasons.length > 0) return { ok: false, kind: "invalid", error: reasons.join("; ") };
   return { ok: true, brush };
 }

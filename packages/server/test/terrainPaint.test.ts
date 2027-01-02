@@ -373,6 +373,27 @@ function suite(family: Family): void {
       expect(body.error).toContain(`block ${blockCount}`);
     }, 300_000);
 
+    if (gba) it("5g. GBA: a block id between a short primary's count and the split -> invalid", async () => {
+      const project = openProject(root);
+      const map = project.mapNames().find((name) => {
+        const layout = project.layoutForMap(name);
+        return project.tileset(layout.primaryTileset).metatileCount < project.splitFor(layout).metatiles;
+      })!;
+      expect(map, "a map whose primary tileset is not full").toBeDefined();
+      const layout = project.layoutForMap(map);
+      const missing = project.tileset(layout.primaryTileset).metatileCount;
+      const bad = buildBrush((b) => {
+        b.roles = { 255: cellOf(missing) };
+        b.split = project.splitFor(layout);
+        b.tilesetFiles = [layout.primaryTileset, layout.secondaryTileset].map((t) => canonicalTilesetPath(project.tilesetPaths(t).metatilesBin));
+      });
+      writeLibrary([good, bad]);
+      await edit("paint/begin", {}, map);
+      const res = await edit("paint/apply", { tool: "terrain", brushId: bad.id, mode: "paint", targets: [{ x: 0, y: 0 }] }, map);
+      expect(res.status).toBe(409);
+      expect((await jsonOf(res)).kind).toBe("invalid");
+    }, 300_000);
+
     it("5f. a block id just inside the effective block count is accepted", async () => {
       const edge = buildBrush((b) => { b.extraMembers = [blockCount - 1]; });
       writeLibrary([good, edge]);
@@ -421,6 +442,39 @@ function suite(family: Family): void {
     const erased = (await session()).blocks[1 * width + 1]!;
     expect(erased).toMatchObject(eraseCell);
     if (gba) expect([erased.collision, erased.elevation]).toEqual([2, 5]);
+  }, 300_000);
+
+  it("11. map edges, a centre-only and a partial brush, over events: the preview's replay equals the hub, one undo, same redo", async () => {
+    const sparse = buildBrush((b) => { b.roles = { 255: cellOf(10) }; });
+    const partial = buildBrush((b) => { b.roles = { 255: cellOf(10), 124: cellOf(11), 7: cellOf(17), 68: cellOf(12) }; });
+    writeLibrary([sparse, partial]);
+    await clearArea();
+    const before = (await session()) as Body & { map?: Record<string, { x: number; y: number }[]>; events?: Record<string, { x: number; y: number }[]> };
+    const lists = (gba ? ["objectEvents", "warpEvents", "coordEvents", "bgEvents"].map((k) => before.map![k]) : ["objects", "warps", "coords", "bgs"].map((k) => before.events![k]));
+    const held = lists.flatMap((l) => l ?? []).map((e) => (gba ? { x: e.x, y: e.y } : { x: e.x >> 1, y: e.y >> 1 }));
+    expect(held.length, "the map has events to cover").toBeGreaterThan(0);
+    const edge = gridTargets(0, 0, width, height).filter(({ x, y }) => x === 0 || y === 0 || x === width - 1 || y === height - 1);
+    for (const brush of [sparse, partial]) {
+      const start = (await session()).blocks;
+      let preview = start;
+      await edit("paint/begin");
+      for (const [mode, cells] of [["paint", [...edge, ...held]], ["erase", [edge[0]!, edge[edge.length - 1]!]]] as const) {
+        for (const cell of mode === "paint" ? cells.filter((_, i) => i % 3 !== 1) : cells) {
+          preview = applyTerrain(preview, width, height, brush, mode, [cell]).blocks;
+          const res = await terrain(brush.id, mode, [cell]);
+          expect(res.status).toBe(200);
+          expect((await res.json() as Body).blocks).toEqual(preview);
+        }
+      }
+      await edit("paint/end");
+      expect(preview).not.toEqual(start);
+      await edit("undo");
+      expect((await session()).blocks).toEqual(start);
+      await edit("redo");
+      const after = await session();
+      expect(after.blocks).toEqual(preview);
+      expect(gba ? after.map : after.events).toEqual(gba ? before.map : before.events);
+    }
   }, 300_000);
 
   describe("a malformed body is 400 naming the field", () => {
