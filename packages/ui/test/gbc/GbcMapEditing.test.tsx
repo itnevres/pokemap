@@ -557,7 +557,7 @@ describe("GbcMapEditing Terrain panel (Plan 14B-5a)", () => {
     id: "t1", name: "Grass", family: "gbc" as const,
     tilesetFiles: ["data/tilesets/johto_metatiles.bin"],
     roles: { "255": { metatileId: 5 } }, extraMembers: [],
-    erase: { metatileId: 6 }, createdAt: 1,
+    erase: { metatileId: 4 }, createdAt: 1,
   };
   const terrainLibrary = () => ({ list: vi.fn(() => Promise.resolve([brush])), create: vi.fn(), replace: vi.fn(), rename: vi.fn(), remove: vi.fn() });
   const mountWithTerrain = (lib: ReturnType<typeof terrainLibrary> | undefined, tilesetFiles: string[] | undefined) =>
