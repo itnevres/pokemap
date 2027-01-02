@@ -179,13 +179,23 @@ export function CreateMapDialog({ spec, map, side, offset, onSide, onOffset, onS
     else setValues((v) => ({ ...v, [field]: value }));
   };
 
+  // Whether the host lock is this panel's. The next panel's request takes the same lock.
+  const holdsHost = useRef(false);
+  // A panel closed during a review releases its lock: nothing waits for that answer. A create keeps it.
+  useEffect(() => () => {
+    if (holdsHost.current && hostBusy?.current === "review") { holdsHost.current = false; hostBusy.current = false; }
+  }, [hostBusy]);
+
   const run = async (request: "review" | "create", work: () => Promise<void>) => {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setError(null);
-    if (hostBusy) hostBusy.current = request;
+    if (hostBusy) { hostBusy.current = request; holdsHost.current = true; }
     // The pressed button is about to be disabled, which drops focus to the page. The panel keeps Escape working.
     panel.current?.focus();
-    try { await work(); } finally { busyRef.current = false; setBusy(false); if (hostBusy) hostBusy.current = false; }
+    try { await work(); } finally {
+      busyRef.current = false; setBusy(false);
+      if (hostBusy && holdsHost.current) { holdsHost.current = false; hostBusy.current = false; }
+    }
   };
 
   const reviewFiles = () => run("review", async () => {

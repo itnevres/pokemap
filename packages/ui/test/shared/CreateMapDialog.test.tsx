@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent,render, screen, waitFor } from "@testing-library/react";
 import { Root } from "../../src/Root.js";
 import { CreateMapDialog, type CreateMapSpec } from "../../src/shared/CreateMapDialog.js";
 import type { EdgeSide } from "../../src/canvas/EdgeGhost.js";
@@ -273,6 +273,12 @@ async function openWorld(planAnswer = () => reply(plan)) {
   }));
   render(<Root />);
   fireEvent.click(await screen.findByRole("button", { name: "World" }));
+  const add = await selectTown();
+  return { add, groupReads: () => reads };
+}
+
+/** Clicks Town on the world canvas, which enables "Add adjacent map"; a remounted World has no selection. */
+async function selectTown() {
   const add = await screen.findByRole("button", { name: "Add adjacent map" }) as HTMLButtonElement;
   expect(add.disabled).toBe(true);
   // The sidecar's view puts the world origin at the canvas corner; retried until the placements have loaded.
@@ -280,7 +286,7 @@ async function openWorld(planAnswer = () => reply(plan)) {
     fireEvent.click(document.querySelector("canvas.world-canvas__stage")!, { clientX: 5, clientY: 5 });
     expect(add.disabled).toBe(false);
   });
-  return { add, groupReads: () => reads };
+  return add;
 }
 
 describe("the app", () => {
@@ -304,6 +310,42 @@ describe("the app", () => {
     expect(button("Cancel").disabled).toBe(true); // the review is in flight
     fireEvent.click(screen.getByRole("button", { name: "Map" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a map next to Town" })).toBeNull());
+  });
+
+  /** Fills the open panel, starts a review, then leaves World (closing the panel) and comes back. */
+  async function abandonReview() {
+    await screen.findByLabelText("Name");
+    change("Name", "NewTown");
+    change("layout_version", "emerald");
+    fireEvent.click(button("Review files"));
+    expect(button("Cancel").disabled).toBe(true); // the review is in flight
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a map next to Town" })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "World" }));
+    return selectTown();
+  }
+
+  it("opens the panel again after the view change closed it during a review", async () => {
+    const { add } = await openWorld(() => new Promise<Response>(() => {}));
+    fireEvent.click(add);
+    fireEvent.click(await abandonReview());
+    await screen.findByRole("dialog", { name: "Add a map next to Town" });
+  });
+
+  it("keeps a newer review's lock when an abandoned review settles", async () => {
+    const answers: ((r: Response) => void)[] = [];
+    const { add } = await openWorld(() => new Promise<Response>((resolve) => { answers.push(resolve); }));
+    fireEvent.click(add);
+    const again = await abandonReview();
+    fireEvent.click(again);
+    await screen.findByLabelText("Name");
+    change("Name", "NewTown");
+    change("layout_version", "emerald");
+    change("Offset", "3");
+    fireEvent.click(button("Review files"));
+    await act(async () => { answers[0]!(await reply(plan)); });
+    fireEvent.click(again); // Unlocked, this would start the panel over with offset 0.
+    expect((screen.getByLabelText("Offset") as HTMLInputElement).value).toBe("3");
   });
 
   it("opens from the handle and the button, keeps ghost and offset in step, and reloads after a create", async () => {
