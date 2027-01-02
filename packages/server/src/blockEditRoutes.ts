@@ -7,6 +7,7 @@ import { planGbaBlockEdit, type GbaBlockDraft, type GbaBlockEditRequest } from "
 import { gbcSheetToTileId, planGbcBlockEdit, resolveGbcEditTarget, type GbcBlockDraft, type GbcBlockEditRequest } from "@pokemap/core/blockEdit/gbcOps";
 import { gbaGridIds, gbcGridIds } from "@pokemap/core/blockEdit/grids";
 import { gbaConsumingLayouts } from "@pokemap/core/blockEdit/usage";
+import { canonicalTilesetPath } from "@pokemap/core/blockEdit/canonicalTilesetPath";
 import { loadGbcReservedTiles } from "@pokemap/core/blockEdit/gbcSheet";
 import { gbaDefineValues } from "@pokemap/core/addEvent/gbaOptions";
 import { parseConstDefs } from "@pokemap/core/gbc/load/asm";
@@ -258,7 +259,8 @@ export function createGbaBlockEditRoutes(
     if ("id" in selection) id = selection.id;
     else {
       if (selection.x >= c.layout.width || selection.y >= c.layout.height) return bad("cell: outside the map");
-      const sharing = project.mapNames().filter(map => project.layoutForMap(map).blockdataFilepath === c.layout.blockdataFilepath)
+      const file = canonicalTilesetPath(c.layout.blockdataFilepath);
+      const sharing = project.mapNames().filter(map => canonicalTilesetPath(project.layoutForMap(map).blockdataFilepath) === file)
         .sort().find(map => stagedGrids.has(map));
       const ids = sharing === undefined ? gbaGridIds(parseBlocks(readFileSync(`${project.paths.root}/${c.layout.blockdataFilepath}`), project.profile), project.profile.blockMetatileIdMask) : stagedGrids.get(sharing)!;
       requireGridCell(c.layout.blockdataFilepath, ids.length, c.layout.width, c.layout.height, selection.y * c.layout.width + selection.x);
